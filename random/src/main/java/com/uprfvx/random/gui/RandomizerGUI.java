@@ -29,6 +29,7 @@ import com.uprfvx.random.customnames.OldCustomNamesImporter;
 import com.uprfvx.random.exceptions.RandomizationException;
 import com.uprfvx.random.random.SeedPicker;
 import com.uprfvx.random.updaters.TypeEffectivenessUpdater;
+import com.uprfvx.random.yao.YaoSettings;
 import com.uprfvx.romio.MiscTweak;
 import com.uprfvx.romio.RootPath;
 import com.uprfvx.romio.constants.GlobalConstants;
@@ -395,6 +396,8 @@ public class RandomizerGUI {
     private final ResourceBundle bundle;
     protected RomHandler.Factory[] checkHandlers;
     private RomHandler romHandler;
+    // modified from FVX (19/10/2026): preserve fork options that the legacy controls do not expose.
+    private YaoSettings loadedYaoSettings = new YaoSettings();
 
     private Theme theme = Theme.DEFAULT;
     private boolean presetMode = false;
@@ -1706,6 +1709,11 @@ public class RandomizerGUI {
     }
 
     private void restoreStateFromSettings(Settings settings) {
+        loadedYaoSettings = settings.getYaoSettings() == null ? new YaoSettings() : settings.getYaoSettings().copy();
+        if (!loadedYaoSettings.getWarnings().isEmpty()) {
+            JOptionPane.showMessageDialog(frame, String.join("\n", loadedYaoSettings.getWarnings()),
+                    bundle.getString("GUI.yaoSettingsWarnings"), JOptionPane.WARNING_MESSAGE);
+        }
 
         limitPokemonCheckBox.setSelected(settings.isLimitPokemon());
         currentRestrictions = settings.getCurrentRestrictions();
@@ -2041,6 +2049,7 @@ public class RandomizerGUI {
 
     private Settings createSettingsFromState() {
         Settings settings = new Settings();
+        settings.setYaoSettings(loadedYaoSettings.copy());
         settings.setRomName(this.romHandler.getROMName());
 
         settings.setLimitPokemon(limitPokemonCheckBox.isSelected() && limitPokemonCheckBox.isVisible());
@@ -2357,6 +2366,7 @@ public class RandomizerGUI {
     }
 
     private void initialState() {
+        loadedYaoSettings = new YaoSettings();
 
         romNameLabel.setText(bundle.getString("GUI.noRomLoaded"));
         romCodeLabel.setText("");

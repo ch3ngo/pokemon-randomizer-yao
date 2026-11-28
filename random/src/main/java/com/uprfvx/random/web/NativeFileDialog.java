@@ -50,6 +50,13 @@ final class NativeFileDialog {
      * @param startDir the folder to start in, or blank for the OS default
      */
     static Map<String, Object> choose(String mode, String filter, String title, String startDir) {
+        // Check headless before launching any OS-specific helper (Windows PowerShell, macOS osascript,
+        // Linux zenity/kdialog, or Swing), so headless environments and automated tests fail cleanly
+        // instead of blocking on a native dialog.
+        if (Boolean.getBoolean("java.awt.headless") || GraphicsEnvironment.isHeadless()) {
+            return error("No graphical display is available on this machine, so the native file dialog cannot open. "
+                    + "Type the path by hand instead.");
+        }
         // Added (13/10/2026, web UI feedback): on Windows the real Windows dialogs are used, through PowerShell and
         // System.Windows.Forms, instead of AWT's. AWT showed the Java logo as the window icon (as if Java were the
         // program asking), and cannot pick a folder at all, which forced people to type a file name just to choose
@@ -74,10 +81,6 @@ final class NativeFileDialog {
         }
         if ("folder".equalsIgnoreCase(mode)) {
             return chooseFolderSwing(title, startDir);
-        }
-        if (GraphicsEnvironment.isHeadless()) {
-            return error("No graphical display is available on this machine, so the native file dialog cannot open. "
-                    + "Type the path by hand instead.");
         }
         boolean save = "save".equalsIgnoreCase(mode);
         String[] chosen = new String[1];

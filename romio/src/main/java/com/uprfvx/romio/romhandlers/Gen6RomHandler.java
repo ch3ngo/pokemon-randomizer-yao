@@ -87,8 +87,21 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
     private Move[] moves;
     private Gen6RomEntry romEntry;
     private byte[] code;
+
+    @Override
+    public FeatureAvailability checkEarlyPlayerMega() {
+        return checkEarlyPlayerMega(romEntry.getFile("Battle"), code,
+                romEntry.getRomType() == Gen6Constants.Type_XY ? 1 : 2);
+    }
+
+    @Override
+    public PatchResult applyEarlyPlayerMega() {
+        return applyEarlyPlayerMega(romEntry.getFile("Battle"), code,
+                romEntry.getRomType() == Gen6Constants.Type_XY ? 1 : 2);
+    }
     private List<String> abilityNames;
     private boolean loadedWildMapNames;
+    private boolean simplifiedEvolutionRequirements;
     private Map<Integer, String> wildMapNames;
     private int moveTutorMovesOffset;
     private List<String> shopNames;
@@ -149,6 +162,7 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
         shopNames = Gen6Constants.getShopNames(romEntry.getRomType());
 
         loadedWildMapNames = false;
+        simplifiedEvolutionRequirements = false;
 
         try {
             computeCRC32sForRom();
@@ -494,6 +508,15 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
                 moves[i].target = moveData[20] & 0xFF;
                 moves[i].category = Gen6Constants.moveCategoryIndices[moveData[2] & 0xFF];
                 moves[i].priority = moveData[6];
+                // Modified from FVX 15/10/2026: YAO move modifier fields.
+                moves[i].criticalStage = moveData[14] & 0xFF;
+                moves[i].minHits = moveData[7] & 0x0F;
+                moves[i].maxHits = (moveData[7] & 0xFF) >> 4;
+                if (i == MoveIDs.toxic) {
+                    toxicInflictCount = moveData[11] & 0xFF;
+                } else if (i == MoveIDs.poisonSting) {
+                    poisonInflictCount = moveData[11] & 0xFF;
+                }
 
                 int critStages = moveData[14] & 0xFF;
                 if (critStages == 6) {
@@ -587,6 +610,7 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
                     }
                 }
             }
+            snapshotLoadedMoves(moves); // modified from FVX 15/10/2026: YAO move modifier
         } catch (IOException e) {
             throw new RomIOException(e);
         }
@@ -715,7 +739,8 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
 
                 if (pk.getNumber() == SpeciesIDs.nincada) {
                     writeShedinjaEvolution();
-                } else if (pk.getNumber() == SpeciesIDs.feebas && romEntry.getRomType() == Gen6Constants.Type_ORAS) {
+                } else if (pk.getNumber() == SpeciesIDs.feebas && romEntry.getRomType() == Gen6Constants.Type_ORAS
+                        && !simplifiedEvolutionRequirements) {
                     recreateFeebasBeautyEvolution();
                 }
 
@@ -845,8 +870,38 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
         feebasEvolution.getEvolutionsTo().add(beautyEvolution);
     }
 
+    // Modified from FVX 15/10/2026: YAO move modifier (Phase 14).
+    private int toxicInflictCount = -1;
+    private int poisonInflictCount = -1;
+
+    @Override
+    public MoveEditCapabilities getMoveEditCapabilities() {
+        return MoveDataEditEncoder.gen5PlusCapabilities(6);
+    }
+
+    @Override
+    public List<String> checkMoveEdits() {
+        List<String> warnings = new ArrayList<>();
+        try {
+            int moveCount = Gen6Constants.getMoveCount(romEntry.getRomType());
+            byte[][] miniArchive = romEntry.getRomType() == Gen6Constants.Type_ORAS
+                    ? Mini.UnpackMini(moveGarc.getFile(0), "WD") : null;
+            for (int i = 1; i <= moveCount && i < moves.length; i++) {
+                byte[] data = miniArchive != null ? miniArchive[i] : moveGarc.getFile(i).clone();
+                data[3] = (byte) MoveDataEditEncoder.powerByte(moves[i], loadedMoveSnapshot(i), warnings);
+                data[5] = (byte) MoveDataEditEncoder.ppByte(moves[i], loadedMoveSnapshot(i), warnings);
+                MoveDataEditEncoder.safeEncodeGen5Plus(moves[i], loadedMoveSnapshot(i), data,
+                        toxicInflictCount, poisonInflictCount, warnings);
+            }
+        } catch (IOException | RuntimeException e) {
+            warnings.add("Move data could not be checked: " + e);
+        }
+        return warnings;
+    }
+
     @Override
     public void saveMoves() {
+        List<String> moveEditWarnings = new ArrayList<>(); // modified from FVX 15/10/2026
         try {
             List<String> moveNames = getStrings(false, romEntry.getIntValue("MoveNamesTextOffset"));
             int moveCount = Gen6Constants.getMoveCount(romEntry.getRomType());
@@ -864,7 +919,7 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
                 String newMoveName = moves[i].name;
                 moveNames.set(i, newMoveName);
                 data[2] = Gen6Constants.moveCategoryToByte(moves[i].category);
-                data[3] = (byte) moves[i].power;
+                data[3] = (byte) MoveDataEditEncoder.powerByte(moves[i], loadedMoveSnapshot(i), moveEditWarnings);
                 data[0] = Gen6Constants.typeToByte(moves[i].type);
                 int hitratio = (int) Math.round(moves[i].hitratio);
                 if (hitratio < 0) {
@@ -874,8 +929,13 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
                     hitratio = 100;
                 }
                 data[4] = (byte) hitratio;
-                data[5] = (byte) moves[i].pp;
+                data[5] = (byte) MoveDataEditEncoder.ppByte(moves[i], loadedMoveSnapshot(i), moveEditWarnings);
+                // Modified from FVX 15/10/2026: YAO move modifier, write the other edited fields.
+                MoveDataEditEncoder.safeEncodeGen5Plus(moves[i], loadedMoveSnapshot(i), data,
+                        toxicInflictCount, poisonInflictCount, moveEditWarnings);
             }
+            lastMoveSaveWarnings = moveEditWarnings;
+            MoveDataEditEncoder.printWarnings(moveEditWarnings);
             setStrings(false, romEntry.getIntValue("MoveNamesTextOffset"), moveNames);
             setStrings(false, romEntry.getIntValue("MoveNamesTextOffset") + 1, moveNames);
 
@@ -1822,6 +1882,50 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
         }
     }
 
+    @Override
+    public Map<Integer, List<TrainerLocation>> getTrainerLocations() {
+        if (!trainerLocations.isEmpty()) return trainerLocations;
+        try {
+            GARCArchive maps = readGARC(romEntry.getFile("WildPokemon"), false);
+            int count = romEntry.getIntValue("MapTableFileOffset");
+            byte[] table = maps.getFile(count);
+            List<String> names = getStrings(false, romEntry.getIntValue("MapNamesTextOffset"));
+            List<String> spanish = readSecondaryText("es", romEntry.getIntValue("MapNamesTextOffset"));
+            Map<Integer, Set<Integer>> globalReferences = new HashMap<>(), globalCalls = new HashMap<>();
+            GARCArchive scripts = readGARC(romEntry.getFile("Scripts"), true);
+            for (int i = 0; i < scripts.size(); i++) {
+                var references = AmxTrainerReferences.analyze(scripts.getFile(i), trainers.size());
+                references.scripts().forEach((id, refs) -> globalReferences.computeIfAbsent(id, key -> new HashSet<>()).addAll(refs));
+                references.callsByScript().forEach((id, refs) -> globalCalls.computeIfAbsent(id, key -> new HashSet<>()).addAll(refs));
+            }
+            for (int map = 0; map < count && map * 56 + 30 <= table.length; map++) {
+                int name = readWord(table, map * 56 + 28) & 511;
+                if (name >= names.size()) continue;
+                // Modified from FVX (23/10/2026): literal story battles in the map's AMX call graph.
+                for (var refs : AmxTrainerReferences.inContainer(maps.getFile(map), trainers.size())) {
+                    Set<Integer> found = new TreeSet<>(refs.trainers());
+                    found.addAll(AmxTrainerReferences.resolveScripts(refs.globalCalls(), globalReferences, globalCalls));
+                    for (int trainer : found) addTrainerLocation(trainer, map, names.get(name),
+                            spanish != null && name < spanish.size() ? spanish.get(name) : null);
+                }
+                byte[][] parts = Mini.UnpackMini(maps.getFile(map), "ZO");
+                if (parts == null || parts.length < 2 || parts[1].length < 12) continue;
+                byte[] events = parts[1];
+                int start = 12 + (events[4] & 255) * 20;
+                for (int i = 0; i < (events[5] & 255) && start + (i + 1) * 48 <= events.length; i++) {
+                    int trainer = readWord(events, start + i * 48 + 10) - 3000;
+                    if (trainer > 0 && trainer <= trainers.size()) {
+                        addTrainerLocation(trainer, map, names.get(name),
+                                spanish != null && name < spanish.size() ? spanish.get(name) : null);
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            System.err.println("Trainer locations: could not read some map events: " + e.getMessage());
+        }
+        return trainerLocations;
+    }
+
     private void loadWildMapNames() {
         try {
             wildMapNames = new HashMap<>();
@@ -1857,16 +1961,14 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
     public void saveTrainerClasses() {
         List<String> names = trainerClasses.stream().map(TrainerClass::getName).toList();
         setStrings(false, romEntry.getIntValue("TrainerClassesTextOffset"), names);
-        try {
-            writeStringsForAllLanguages(names, romEntry.getIntValue("TrainerClassesTextOffset"));
-        } catch (IOException e) {
-            throw new RomIOException(e);
-        }
+        // modified from FVX (15/10/2026): other languages keep their own names, see Abstract3DSRomHandler
+        writePendingSecondaryClassNames();
     }
 
     @Override
     public void loadTrainers() {
         trainers.clear();
+        trainerLocations.clear();
         boolean isORAS = romEntry.getRomType() == Gen6Constants.Type_ORAS;
         try {
             GARCArchive trs = readGARC(romEntry.getFile("TrainerData"),true);
@@ -2146,11 +2248,8 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
         List<String> newTNames = new ArrayList<>(trainerNames);
         newTNames.addFirst(tnames.getFirst()); // the 0-entry, preserve it
         setStrings(false, romEntry.getIntValue("TrainerNamesTextOffset"), newTNames);
-        try {
-            writeStringsForAllLanguages(newTNames, romEntry.getIntValue("TrainerNamesTextOffset"));
-        } catch (IOException e) {
-            throw new RomIOException(e);
-        }
+        // modified from FVX (15/10/2026): other languages keep their own names, see Abstract3DSRomHandler
+        writePendingSecondaryTrainerNames();
     }
 
     @Override
@@ -2679,12 +2778,70 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
             available |= MiscTweak.FAST_EGG_HATCHING.getValue();
         }
         available |= MiscTweak.NO_EV_YIELDS.getValue();
+        // Modified from FVX (15/10/2026): forgettable HMs, only offered when the patch is verified for this ROM.
+        if (checkForgettableHMs().ok()) {
+            available |= MiscTweak.FORGETTABLE_HMS.getValue();
+        }
         return available;
+    }
+
+    /** Added 15/10/2026: cached result of {@link CtrForgettableHmsPatch#check}, see that class. */
+    private CtrForgettableHmsPatch.Check forgettableHMsCheck;
+
+    private String battleCroName() {
+        String name = romEntry.getFile("Battle");
+        return name == null || name.isEmpty() ? CtrForgettableHmsPatch.DEFAULT_BATTLE_CRO : name;
+    }
+
+    private CtrForgettableHmsPatch.Check checkForgettableHMs() {
+        if (forgettableHMsCheck == null) {
+            try {
+                int tmTable = find(code, Gen6Constants.tmDataPrefix);
+                if (tmTable >= 0) {
+                    tmTable += Gen6Constants.tmDataPrefix.length() / 2;
+                }
+                forgettableHMsCheck = CtrForgettableHmsPatch.check(code, tmTable,
+                        readFile(CtrForgettableHmsPatch.MOVE_LEARN_CRO), readFile(battleCroName()));
+            } catch (IOException | RuntimeException e) {
+                forgettableHMsCheck = new CtrForgettableHmsPatch.Check(null,
+                        "The game files the patch needs could not be read (" + e.getMessage() + ").");
+            }
+        }
+        return forgettableHMsCheck;
+    }
+
+    /**
+     * Added 15/10/2026: lets HM moves be forgotten like any other move. The CROs are read again here, so other
+     * patches written to the same files earlier are kept; if they no longer match the checked plan, nothing is
+     * written and a warning is printed.
+     */
+    private void applyForgettableHMs() {
+        try {
+            int tmTable = find(code, Gen6Constants.tmDataPrefix);
+            if (tmTable >= 0) {
+                tmTable += Gen6Constants.tmDataPrefix.length() / 2;
+            }
+            byte[] learn = readFile(CtrForgettableHmsPatch.MOVE_LEARN_CRO);
+            byte[] battle = readFile(battleCroName());
+            CtrForgettableHmsPatch.Check check = CtrForgettableHmsPatch.check(code, tmTable, learn, battle);
+            if (!check.ok()) {
+                System.err.println("WARNING: Forgettable HMs was not applied to " + romEntry.getName() + ": "
+                        + check.reason() + " The game is left unchanged for this option.");
+                return;
+            }
+            CtrForgettableHmsPatch.apply(check.plan(), learn, battle);
+            writeFile(CtrForgettableHmsPatch.MOVE_LEARN_CRO, learn);
+            writeFile(battleCroName(), battle);
+        } catch (IOException e) {
+            throw new RomIOException(e);
+        }
     }
 
     @Override
     public void applyMiscTweak(MiscTweak tweak) {
-        if (tweak == MiscTweak.FASTEST_TEXT) {
+        if (tweak == MiscTweak.FORGETTABLE_HMS) {
+            applyForgettableHMs();
+        } else if (tweak == MiscTweak.FASTEST_TEXT) {
             applyFastestText();
         } else if (tweak == MiscTweak.BAN_LUCKY_EGG) {
             items.get(ItemIDs.luckyEgg).setAllowed(false);
@@ -2938,25 +3095,9 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
                 writeWord(code, offset + i * 2, moveIndexes.get(i + Gen6Constants.tmBlockOneCount));
             }
 
-            // Update TM item descriptions
-            List<String> itemDescriptions = getStrings(false, romEntry.getIntValue("ItemDescriptionsTextOffset"));
-            List<String> moveDescriptions = getStrings(false, romEntry.getIntValue("MoveDescriptionsTextOffset"));
-            // TM01 is item 328 and so on
-            for (int i = 0; i < Gen6Constants.tmBlockOneCount; i++) {
-                itemDescriptions.set(i + Gen6Constants.tmBlockOneOffset, moveDescriptions.get(moveIndexes.get(i)));
-            }
-            // TM93-95 are 618-620
-            for (int i = 0; i < Gen6Constants.tmBlockTwoCount; i++) {
-                itemDescriptions.set(i + Gen6Constants.tmBlockTwoOffset,
-                        moveDescriptions.get(moveIndexes.get(i + Gen6Constants.tmBlockOneCount)));
-            }
-            // TM96-100 are 690 and so on
-            for (int i = 0; i < Gen6Constants.tmBlockThreeCount; i++) {
-                itemDescriptions.set(i + Gen6Constants.tmBlockThreeOffset,
-                        moveDescriptions.get(moveIndexes.get(i + Gen6Constants.tmBlockOneCount + Gen6Constants.tmBlockTwoCount)));
-            }
-            // Save the new item descriptions
-            setStrings(false, romEntry.getIntValue("ItemDescriptionsTextOffset"), itemDescriptions);
+            // Update TM item descriptions. Modified from FVX (15/10/2026): in every text language of the cartridge,
+            // each from its own move descriptions, not only the primary (English) bank.
+            moveDescriptionBanks.refreshTMItemsAllLanguages();
             // Palettes
             String palettePrefix = Gen6Constants.itemPalettesPrefix;
             int offsPals = find(code, palettePrefix);
@@ -3000,6 +3141,119 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
             return -2; // not unique
         } else {
             return found.getFirst();
+        }
+    }
+
+    // Move descriptions, modified from FVX (15/10/2026). See CtrMoveDescriptionBanks.
+    private final CtrMoveDescriptionBanks moveDescriptionBanks = new CtrMoveDescriptionBanks() {
+        @Override
+        boolean hasTextFile(String key) {
+            return romEntry.getFileKeys().contains(key);
+        }
+
+        @Override
+        List<String> readStrings(String key, int fileIndex) {
+            if (key.equals("TextStrings")) {
+                return getStrings(stringsGarc, fileIndex);
+            }
+            try {
+                return getStrings(readGARC(romEntry.getFile(key), true), fileIndex);
+            } catch (IOException e) {
+                throw new RomIOException(e);
+            }
+        }
+
+        @Override
+        void writeStrings(String key, int fileIndex, List<String> strings) {
+            if (key.equals("TextStrings")) {
+                setStrings(stringsGarc, fileIndex, strings);
+                return;
+            }
+            try {
+                GARCArchive garc = readGARC(romEntry.getFile(key), true);
+                setStrings(garc, fileIndex, strings);
+                writeGARC(romEntry.getFile(key), garc);
+            } catch (IOException e) {
+                throw new RomIOException(e);
+            }
+        }
+
+        @Override
+        int moveDescriptionsFile() {
+            return romEntry.getIntValue("MoveDescriptionsTextOffset");
+        }
+
+        @Override
+        int itemDescriptionsFile() {
+            return romEntry.getIntValue("ItemDescriptionsTextOffset");
+        }
+
+        @Override
+        List<int[]> tmItems() {
+            List<int[]> pairs = new ArrayList<>();
+            List<Integer> tms = getTMMoves();
+            for (int i = 0; tms != null && i < tms.size(); i++) {
+                int item;
+                if (i < Gen6Constants.tmBlockOneCount) {
+                    item = Gen6Constants.tmBlockOneOffset + i;
+                } else if (i < Gen6Constants.tmBlockOneCount + Gen6Constants.tmBlockTwoCount) {
+                    item = Gen6Constants.tmBlockTwoOffset + i - Gen6Constants.tmBlockOneCount;
+                } else {
+                    item = Gen6Constants.tmBlockThreeOffset + i - Gen6Constants.tmBlockOneCount
+                            - Gen6Constants.tmBlockTwoCount;
+                }
+                pairs.add(new int[]{item, tms.get(i)});
+            }
+            return pairs;
+        }
+
+        @Override
+        List<int[]> hmItems() {
+            List<int[]> pairs = new ArrayList<>();
+            List<Integer> hms = getHMMoves();
+            for (int i = 0; hms != null && i < hms.size(); i++) {
+                // HM01 to HM06 are items 420 to 425, the ORAS HM07 (Dive) is item 737
+                int item = i < 6 ? ItemIDs.hm01 + i : ItemIDs.hm07ORAS;
+                pairs.add(new int[]{item, hms.get(i)});
+            }
+            return pairs;
+        }
+    };
+
+    @Override
+    List<String> getTMHMItemDescriptions(String language) {
+        return moveDescriptionBanks.getTMHMItemDescriptions(language);
+    }
+
+    @Override
+    public List<String> getMoveDescriptionLanguages() {
+        return moveDescriptionBanks.languages();
+    }
+
+    @Override
+    public List<String> getMoveDescriptions(String language) {
+        try {
+            return moveDescriptionBanks.getMoveDescriptions(language);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    @Override
+    public int maxMoveDescriptionLength(String language) {
+        try {
+            return moveDescriptionBanks.maxMoveDescriptionLength(language);
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    @Override
+    public Set<Integer> setMoveDescriptions(String language, Map<Integer, String> descriptionsByMoveNumber) {
+        try {
+            return moveDescriptionBanks.setMoveDescriptions(language, descriptionsByMoveNumber);
+        } catch (RuntimeException e) {
+            return new TreeSet<>();
         }
     }
 
@@ -3299,20 +3553,13 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
             }
         }
 
-        for (Species pkmn : pokes) {
-            if (pkmn != null) {
-                for (Evolution evo : pkmn.getEvolutionsFrom()) {
-                    if (evo.getType() == EvolutionType.LEVEL_UPSIDE_DOWN) {
-                        markImprovedEvolutions(pkmn);
-                        evo.updateEvolutionMethod(EvolutionType.LEVEL, evo.getExtraInfo());
-                    } else if (changeWithOtherEvos && evo.getType() == EvolutionType.WITH_OTHER) {
-                        // Replace w/ level 35 or the estimated evo level if useEstimatedLevels
-                        markImprovedEvolutions(pkmn);
-                        evo.updateEvolutionMethod(EvolutionType.LEVEL, 35, useEstimatedLevels);
-                    }
-                }
-            }
+
+        // modified from FVX (19/10/2026): easier evolution removes environmental restrictions.
+        if (romEntry.getRomType() == Gen6Constants.Type_ORAS && !simplifiedEvolutionRequirements) {
+            recreateFeebasBeautyEvolution();
         }
+        simplifyEvolutionRequirements(useEstimatedLevels);
+        simplifiedEvolutionRequirements = true;
     }
 
     @Override
@@ -3342,14 +3589,31 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
         return 10;
     }
 
-    private void writeStringsForAllLanguages(List<String> strings, int index) throws IOException {
-        List<String> nonEnglishLanguages = Arrays.asList("JaKana", "JaKanji", "Fr", "It", "De", "Es", "Ko");
-        for (String nonEnglishLanguage : nonEnglishLanguages) {
-            String key = "TextStrings" + nonEnglishLanguage;
-            GARCArchive stringsGarcForLanguage = readGARC(romEntry.getFile(key),true);
-            setStrings(stringsGarcForLanguage, index, strings);
-            writeGARC(romEntry.getFile(key), stringsGarcForLanguage);
-        }
+    // modified from FVX (15/10/2026): writeStringsForAllLanguages overwrote the text of every other language
+    // with the English list. It is gone, see Abstract3DSRomHandler (extra language text banks).
+    @Override
+    protected String secondaryBankPath(String fileKey) {
+        return romEntry.getFileKeys().contains(fileKey) ? romEntry.getFile(fileKey) : null;
+    }
+
+    @Override
+    protected int secondaryBankRomType() {
+        return romEntry.getRomType();
+    }
+
+    @Override
+    protected int trainerClassNamesTextIndex() {
+        return romEntry.getIntValue("TrainerClassesTextOffset");
+    }
+
+    @Override
+    protected int trainerNamesTextIndex() {
+        return romEntry.getIntValue("TrainerNamesTextOffset");
+    }
+
+    @Override
+    protected int trainerCount() {
+        return trainers.size();
     }
 
     @Override
@@ -3680,6 +3944,40 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
         }
     }
 
+    // modified from FVX (20/10/2026): Gen 6's trade request getter treats species zero as any.
+    // X/Y already use zero for several native trades. The identical check is present in OR/AS.
+    private static final String ANY_SPECIES_TRADE_CHECK = "B002D0E1000050E30100A0030000A0131080BDE8";
+
+    private int anySpeciesTradeTableOffset() {
+        if (find(code, ANY_SPECIES_TRADE_CHECK) < 0) return -1;
+        String prefix = Gen6Constants.getIngameTradesPrefix(romEntry.getRomType());
+        int before = find(code, prefix);
+        if (before < 0) return -1;
+        int offset = before + prefix.length() / 2;
+        int count = romEntry.getIntValue("IngameTradeCount");
+        return count > 0 && offset + (count - 1) * Gen6Constants.ingameTradeSize + 0x22 <= code.length
+                ? offset : -1;
+    }
+
+    @Override
+    public FeatureAvailability checkAnySpeciesInGameTrades() {
+        if (anySpeciesInGameTradeEnabled) return FeatureAvailability.yes();
+        return anySpeciesTradeTableOffset() >= 0 ? FeatureAvailability.yes()
+                : FeatureAvailability.no("The Gen 6 NPC trade table or any-species check does not match the expected layout.");
+    }
+
+    @Override
+    public PatchResult applyAnySpeciesInGameTrades() {
+        if (anySpeciesInGameTradeEnabled) return PatchResult.applied("NPC trades already accept any offered species.");
+        int offset = anySpeciesTradeTableOffset();
+        if (offset < 0) return PatchResult.notApplied(checkAnySpeciesInGameTrades().reason());
+        for (int i = 0, count = romEntry.getIntValue("IngameTradeCount"); i < count; i++) {
+            IOFunctions.write2ByteInt(code, offset + i * Gen6Constants.ingameTradeSize + 0x20, 0);
+        }
+        anySpeciesInGameTradeEnabled = true;
+        return PatchResult.applied("NPC trades accept any offered species; the reward remains unchanged.");
+    }
+
     @Override
     public List<InGameTrade> getInGameTrades() {
         List<InGameTrade> trades = new ArrayList<>();
@@ -3839,9 +4137,22 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
         return new ArrayList<>();
     }
 
+    // Modified from FVX, 24/10/2026: relocate secondary-shop stock inside its original storage budget.
+    private CtrShopTable.Plan randomShopTable(byte[] data) {
+        Set<Integer> fixed=new HashSet<>();
+        for(int id:romEntry.getArrayValue("RegularShops"))fixed.add(id);
+        for(int id:romEntry.getArrayValue("TMShops"))fixed.add(id);
+        return CtrShopTable.code(data, getShopItemsOffset(), romEntry.getArrayValue("ShopItemSizes"),fixed);
+    }
+    @Override public int getRandomShopSizeLimit() {
+        try { var plan=randomShopTable(code);return plan==null?0:plan.uniformLimit(); }
+        catch(Exception e){return 0;}
+    }
+
     @Override
     public List<Shop> getShops() {
-        int[] shopItemSizes = romEntry.getArrayValue("ShopItemSizes");
+        var table=randomShopTable(code);
+        int[] shopItemSizes=table==null?romEntry.getArrayValue("ShopItemSizes"):table.sizes(code);
         int shopCount = romEntry.getIntValue("ShopCount");
         List<Shop> shops = new ArrayList<>();
 
@@ -3874,6 +4185,11 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
 
     @Override
     public void setShops(List<Shop> shops) {
+        var table=randomShopTable(code);
+        if(table!=null) {
+            code=table.write(code,shops.stream().map(shop->shop.getItems().stream().map(Item::getId).toList()).toList());
+            return;
+        }
         int[] shopItemSizes = romEntry.getArrayValue("ShopItemSizes");
         int shopCount = romEntry.getIntValue("ShopCount");
 

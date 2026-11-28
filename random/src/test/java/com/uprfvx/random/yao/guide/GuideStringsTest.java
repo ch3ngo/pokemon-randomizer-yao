@@ -69,7 +69,7 @@ public class GuideStringsTest {
     public void spanishDoesNotUseMachineLiteralWords() throws Exception {
         for (Map.Entry<String, Map<String, Object>> e : strings().entrySet()) {
             String es = String.valueOf(e.getValue().get("es")).toLowerCase(Locale.ROOT);
-            assertFalse(es.contains("randomizador"), e.getKey());
+            assertFalse(es.contains("variocolor") || es.contains("tope de nivel"), e.getKey());
             assertFalse(es.contains("aleatorizador"), e.getKey());
         }
     }
@@ -84,7 +84,7 @@ public class GuideStringsTest {
     public void everyKeyThePageAsksForExists() throws Exception {
         String html = template();
         Set<String> keys = strings().keySet();
-        Matcher m = Pattern.compile("\\b(?:t|has)\\(\"([A-Za-z0-9_]+)\"").matcher(html);
+        Matcher m = Pattern.compile("(?<![\\w.])(?:t|has)\\(\"([A-Za-z0-9_]+)\"").matcher(html);
         int found = 0;
         while (m.find()) {
             found++;
@@ -98,7 +98,7 @@ public class GuideStringsTest {
             tabCount++;
             assertTrue(keys.contains(tabs.group(1)), "missing tab key " + tabs.group(1));
         }
-        assertEquals(10, tabCount);
+        assertEquals(12, tabCount);
     }
 
     @Test

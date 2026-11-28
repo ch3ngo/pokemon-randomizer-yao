@@ -200,12 +200,14 @@ public class GARCArchive {
         // to minimize the number of setPosition calls. I am not 100% sure how relevant this is,
         // but jumping around less when reading from disk seems wise.
         // Even if the code gets a little messier for it.
-        input.setPosition(garc.dataOffset + subEntry.start);
+        // Modified from FVX (24/11/2026): the start is an unsigned 32-bit field, and the position is a long, so
+        // entries that live above 2 GiB in an oversized archive can still be read.
+        input.setPosition((long) garc.dataOffset + Integer.toUnsignedLong(subEntry.start));
 
         boolean compressFlag = input.readByteInPlace() == 0x11;
         boolean compressed = compressThese == null ?
                 compressFlag && !skipDecompression :
-                compressFlag && compressThese.get(fileIndex);
+                compressFlag && fileIndex < compressThese.size() && compressThese.get(fileIndex);
         isCompressed.put(fileIndex, compressed);
 
         if (fimb.files.get(fileIndex).containsKey(subIndex)) {
@@ -213,6 +215,9 @@ public class GARCArchive {
             return;
         }
 
+        if (subEntry.length < 0) {
+            throw new IOException("Invalid GARC file: entry " + fileIndex + " is too large to load.");
+        }
         byte[] file = new byte[subEntry.length];
         input.read(file);
         if (compressed) {

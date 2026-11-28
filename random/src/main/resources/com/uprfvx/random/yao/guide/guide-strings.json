@@ -100,6 +100,66 @@
       "en": "Trainers",
       "es": "Entrenadores"
     },
+    "tabLevelCap": {
+      "en": "Level cap",
+      "es": "Levelcap"
+    },
+    "levelCapNote": {
+      "en": "Reference levels use each final team's strongest Pokemon. Verified first-run checkpoints appear first; other bosses and rematches are listed separately in approximate order. A shared Champion tag does not identify the first Champion fight. Original team maxima help distinguish different appearances. Teams and moves stay hidden until revealed. This page does not read your save or identify the current in-game cap.",
+      "es": "Los levelcaps de referencia usan el Pokémon de mayor nivel de cada equipo final. Primero aparecen los hitos verificados de la primera vuelta; los demás jefes y revanchas se muestran aparte en orden aproximado. Una etiqueta compartida de Campeón no identifica el primer combate de Campeón. El máximo del equipo original permite distinguir sus apariciones. Los equipos y movimientos permanecen ocultos hasta revelarlos. Esta página no lee tu partida ni identifica el levelcap activo en el juego."
+    },
+    "levelCapLabel": {
+      "en": "Level cap",
+      "es": "Levelcap"
+    },
+    "levelCapGym": {
+      "en": "Gym trainers",
+      "es": "Entrenadores de gimnasio"
+    },
+    "levelCapLeague": {
+      "en": "Elite Four and Champion",
+      "es": "Alto Mando y Campeón"
+    },
+    "totemBoss": {
+      "en": "Totem Pokemon",
+      "es": "Pokémon dominante"
+    },
+    "totemAlly": {
+      "en": "Ally",
+      "es": "Aliado"
+    },
+    "totemAura": {
+      "en": "Aura",
+      "es": "Aura"
+    },
+    "auraNone": {
+      "en": "None",
+      "es": "Ninguna"
+    },
+    "auraAttack": {
+      "en": "Attack",
+      "es": "Ataque"
+    },
+    "auraDefense": {
+      "en": "Defense",
+      "es": "Defensa"
+    },
+    "auraSpecialAttack": {
+      "en": "Special Attack",
+      "es": "Ataque Especial"
+    },
+    "auraSpecialDefense": {
+      "en": "Special Defense",
+      "es": "Defensa Especial"
+    },
+    "auraSpeed": {
+      "en": "Speed",
+      "es": "Velocidad"
+    },
+    "auraAll": {
+      "en": "All stats",
+      "es": "Todas las características"
+    },
     "tabShops": {
       "en": "Shops",
       "es": "Tiendas"
@@ -126,7 +186,7 @@
     },
     "warn": {
       "en": "This guide reveals how the game was randomized. Using it may count as cheating if you are competing against someone.",
-      "es": "Esta guía revela cómo se ha aleatorizado el juego. Usarla puede considerarse trampa si compites contra otra persona."
+      "es": "Esta guía revela cómo se ha randomizado el juego. Usarla puede considerarse trampa si compites contra otra persona."
     },
     "errors": {
       "en": "Some sections could not be read",
@@ -134,7 +194,7 @@
     },
     "changedLegend": {
       "en": "Highlighted cells changed from the original game; the small crossed-out text is the other value (hover a cell to see it too). Turn on \"Show original values\" above to flip which one is shown first: the original becomes the main text (in a neutral color) and the new, randomized value becomes the small crossed-out one.",
-      "es": "Las celdas resaltadas han cambiado respecto al juego original; el texto pequeño tachado es el otro valor (pasa el ratón sobre una celda para verlo también). Activa \"Mostrar valores originales\" arriba para invertir cuál se muestra primero: el original pasa a ser el texto principal (en un color neutro) y el nuevo valor aleatorizado pasa a ser el pequeño tachado."
+      "es": "Las celdas resaltadas han cambiado respecto al juego original; el texto pequeño tachado es el otro valor (pasa el ratón sobre una celda para verlo también). Activa \"Mostrar valores originales\" arriba para invertir cuál se muestra primero: el original pasa a ser el texto principal (en un color neutro) y el nuevo valor randomizado pasa a ser el pequeño tachado."
     },
     "evo": {
       "en": "Evolutions",
@@ -562,11 +622,11 @@
     },
     "tabLog": {
       "en": "Randomization log",
-      "es": "Registro de la aleatorización"
+      "es": "Registro de la randomización"
     },
     "overviewTitle": {
       "en": "Your randomized game",
-      "es": "Tu juego aleatorizado"
+      "es": "Tu juego randomizado"
     },
     "overviewLead": {
       "en": "Everything this run changed, compared with the original game. Open a section to see the details; nothing here changes the game.",
@@ -702,7 +762,7 @@
     },
     "hiddenHint": {
       "en": "This section shows how the game was randomized. It only protects you from glancing at the screen.",
-      "es": "Esta sección muestra cómo se ha aleatorizado el juego. Solo te protege de mirar la pantalla sin querer."
+      "es": "Esta sección muestra cómo se ha randomizado el juego. Solo te protege de mirar la pantalla sin querer."
     },
     "logSearch": {
       "en": "Search the log...",
@@ -829,8 +889,8 @@
       "es": "Solo jefes"
     },
     "trainerNote": {
-      "en": "Trainers are in game order, estimated from the levels of their teams in the original game, with gym leaders and the league in their real order. Trainer names and classes come from the game and stay in its language.",
-      "es": "Los entrenadores siguen el orden del juego, estimado a partir de los niveles de sus equipos en el juego original, con los líderes de gimnasio y la liga en su orden real. Los nombres y las clases de los entrenadores vienen del juego y se quedan en su idioma."
+      "en": "Locations come from the ROM’s map events. Event-only battles and rematches without a direct NPC reference can be unmapped. Group order is approximate, based on original team levels. Displayed levels are final randomized levels.",
+      "es": "Las zonas proceden de los eventos de los mapas de la ROM. Los combates de eventos y las revanchas sin referencia directa de un personaje pueden quedar sin identificar. El orden de las zonas es aproximado y se basa en los niveles originales. Los niveles mostrados son los finales tras la randomización."
     },
     "shopNote": {
       "en": "Shops are in game order: shops that grow with your badges first, then shops named after a town in the order of the story, then the rest in the order the game stores them.",
@@ -995,6 +1055,174 @@
     "v_anytime": {
       "en": "any time of day",
       "es": "a cualquier hora"
+    },
+    "trainerUnknown": {
+      "en": "Trainer #{n} (no name in game data)",
+      "es": "Entrenador n.º {n} (sin nombre en los datos del juego)"
+    },
+    "revealField": {
+      "en": "Reveal: {field}",
+      "es": "Mostrar: {field}"
+    },
+    "statsGroup": {
+      "en": "Stats",
+      "es": "Estadísticas"
+    },
+    "evolvesFrom": {
+      "en": "Evolves from",
+      "es": "Evoluciona de"
+    },
+    "tabTypeChart": {
+      "en": "Type chart",
+      "es": "Tabla de tipos"
+    },
+    "typeChartNote": {
+      "en": "Uses this game’s type chart. Defense combines one or two defending types. Offense shows the best coverage of the selected attacking types, without abilities, items or special move effects.",
+      "es": "Usa la tabla de tipos de este juego. La defensa combina uno o dos tipos defensivos. El ataque muestra la mejor cobertura de los tipos elegidos, sin habilidades, objetos ni efectos especiales de movimientos."
+    },
+    "typeChartMode": {
+      "en": "Calculation mode",
+      "es": "Modo de cálculo"
+    },
+    "typeDefense": {
+      "en": "Defense",
+      "es": "Defensa"
+    },
+    "typeOffense": {
+      "en": "Offensive coverage",
+      "es": "Cobertura ofensiva"
+    },
+    "typeFirst": {
+      "en": "First type",
+      "es": "Primer tipo"
+    },
+    "typeSecond": {
+      "en": "Second type",
+      "es": "Segundo tipo"
+    },
+    "effectiveness": {
+      "en": "Effectiveness",
+      "es": "Eficacia"
+    },
+    "typeMatrix": {
+      "en": "Full type chart",
+      "es": "Tabla de tipos completa"
+    },
+    "attackDefense": {
+      "en": "Attack / defense",
+      "es": "Ataque / defensa"
+    },
+    "checkpointTrial": {
+      "en": "Trial {n}",
+      "es": "Prueba {n}"
+    },
+    "checkpointAltar": {
+      "en": "Altar battle",
+      "es": "Combate del altar"
+    },
+    "checkpointUltra": {
+      "en": "Ultra Megalopolis battle",
+      "es": "Combate de Ultrópolis"
+    },
+    "checkpointBoss": {
+      "en": "Boss checkpoint",
+      "es": "Hito de jefe"
+    },
+    "checkpointRound2": {
+      "en": "second League round",
+      "es": "segunda vuelta de la Liga"
+    },
+    "checkpointUnavailable": {
+      "en": "No verified checkpoint list is available for this game data.",
+      "es": "No hay una lista verificada de hitos para estos datos del juego."
+    },
+    "checkpointProgress": {
+      "en": "Marked checkpoints: {n} of {total}",
+      "es": "Hitos marcados: {n} de {total}"
+    },
+    "checkpointUnlocked": {
+      "en": "First Champion win marked: level 100 unlocked.",
+      "es": "Primera victoria ante el Campeón marcada: nivel 100 desbloqueado."
+    },
+    "checkpointNext": {
+      "en": "Next boss checkpoint(s)",
+      "es": "Siguientes jefes o hitos"
+    },
+    "checkpointCompleted": {
+      "en": "Completed checkpoints",
+      "es": "Hitos completados"
+    },
+    "checkpointReset": {
+      "en": "Clear marked checkpoints",
+      "es": "Borrar los hitos marcados"
+    },
+    "trackerTitle": {
+      "en": "Track completed bosses/checkpoints",
+      "es": "Registrar jefes e hitos completados"
+    },
+    "trackerNote": {
+      "en": "Mark completed first-run checkpoints manually. Route trainers and optional rematches do not advance this tracker. Members of a freely ordered Elite Four are shown together. Level ranges cover alternative teams or difficulty modes; use the variant you face. Saved only in this browser for this guide. It does not read your save or enforce caps.",
+      "es": "Marca manualmente los hitos de la primera vuelta. Los entrenadores de ruta y las revanchas opcionales no hacen avanzar este registro. Los miembros del Alto Mando de libre elección se muestran juntos. Los intervalos de nivel incluyen equipos alternativos o modos de dificultad: usa la variante a la que te enfrentes. Solo se guarda en este navegador para esta guía. No lee tu partida ni impone límites."
+    },
+    "unnamedTrainerCount": {
+      "en": "{n} trainer data records have no name in this language.",
+      "es": "Hay {n} registros de entrenadores sin nombre en este idioma."
+    },
+    "showUnnamed": {
+      "en": "Include unnamed data records",
+      "es": "Incluir registros sin nombre"
+    },
+    "hideUnnamed": {
+      "en": "Hide unnamed data records",
+      "es": "Ocultar registros sin nombre"
+    },
+    "sortLocation": {
+      "en": "Group by location",
+      "es": "Agrupar por zona"
+    },
+    "allLocations": {
+      "en": "All locations",
+      "es": "Todas las zonas"
+    },
+    "trainerLocationUnknown": {
+      "en": "Location not mapped",
+      "es": "Zona sin identificar"
+    },
+    "location": {
+      "en": "Location",
+      "es": "Zona"
+    },
+    "firstChampionFight": {
+      "en": "First Champion fight",
+      "es": "Primer combate de Campeón"
+    },
+    "otherChampionAppearance": {
+      "en": "Other appearance or rematch",
+      "es": "Otra aparición o revancha"
+    },
+    "firstRunBosses": {
+      "en": "Verified first-run checkpoints",
+      "es": "Hitos verificados de la primera vuelta"
+    },
+    "additionalBosses": {
+      "en": "Other bosses, appearances and rematches",
+      "es": "Otros jefes, apariciones y revanchas"
+    },
+    "originalTeamMaximum": {
+      "en": "Original team maximum: {level}",
+      "es": "Máximo del equipo original: {level}"
+    },
+    "additionalBossFight": {
+      "en": "Additional boss encounter",
+      "es": "Otro combate de jefe"
+    },
+    "hideSection": {
+      "en": "Hide this section again",
+      "es": "Volver a ocultar esta sección"
+    },
+    "hideField": {
+      "en": "Hide {field}",
+      "es": "Ocultar {field}"
     }
   },
   "areaTerms": [
@@ -1204,6 +1432,7 @@
     "tabPokemon",
     "tagRival",
     "total",
+    "totemAura",
     "typeMYSTERY",
     "typeNORMAL"
   ]

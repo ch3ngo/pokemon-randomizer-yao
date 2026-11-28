@@ -634,13 +634,27 @@ public class RandomizationLogger {
         String evoTypeStr = getBS("Log.pe." + evo.getType());
 
         if (evo.getType().usesItem()) {
-            String itemName = romHandler.getItems().get(evo.getExtraInfo()).getName();
+            // Modified for YAO (24/11/2026): a ROM hack can carry a raw row whose item argument is 0 or another
+            // value the item list does not hold. Describe it instead of aborting the whole log.
+            int itemId = evo.getExtraInfo();
+            String itemName = itemId > 0 && itemId < romHandler.getItems().size()
+                    && romHandler.getItems().get(itemId) != null
+                    ? romHandler.getItems().get(itemId).getName()
+                    : "special condition (id " + itemId + ")";
             evoTypeStr = String.format(evoTypeStr, itemName);
         } else if (evo.getType().usesMove()) {
-            String moveName = romHandler.getMoves().get(evo.getExtraInfo()).name;
+            int moveId = evo.getExtraInfo();
+            String moveName = moveId > 0 && moveId < romHandler.getMoves().size()
+                    && romHandler.getMoves().get(moveId) != null
+                    ? romHandler.getMoves().get(moveId).name
+                    : "special condition (id " + moveId + ")";
             evoTypeStr = String.format(evoTypeStr, moveName);
         } else if (evo.getType().usesSpecies()) {
-            String speciesName = romHandler.getSpecies().get(evo.getExtraInfo()).getFullName();
+            int speciesId = evo.getExtraInfo();
+            String speciesName = speciesId > 0 && speciesId < romHandler.getSpecies().size()
+                    && romHandler.getSpecies().get(speciesId) != null
+                    ? romHandler.getSpecies().get(speciesId).getFullName()
+                    : "special condition (id " + speciesId + ")";
             evoTypeStr = String.format(evoTypeStr, speciesName);
         } else if (evo.getType().usesLocation()) {
             List<String> locationNames = romHandler.getLocationNamesForEvolution(evo.getType());
@@ -781,8 +795,9 @@ public class RandomizationLogger {
     }
 
     private int getAbilityNameLength() {
+        // Modified for YAO (24/11/2026): highestAbilityIndex() is the highest valid id (inclusive), not a count.
         int max = 0;
-        for (int i = 0; i < romHandler.highestAbilityIndex(); i++) {
+        for (int i = 0; i <= romHandler.highestAbilityIndex(); i++) {
             max = Math.max(max, romHandler.abilityName(i).length());
         }
         return max;
@@ -1384,6 +1399,13 @@ public class RandomizationLogger {
         printSectionTitle("sh");
         if (settings.isAddCheapRareCandiesToShops()) {
             log.printf(getBS("Log.sh.addedRareCandies"));
+        }
+        // Added for YAO (15/10/2026, v1.1.0): the number of items of the randomized shops
+        if (!itemRandomizer.getShopCountNotes().isEmpty()) {
+            for (String note : itemRandomizer.getShopCountNotes()) {
+                log.println(note);
+            }
+            log.println();
         }
         // Modified from FVX (10/10/2026)
         if (!itemRandomizer.getCustomShopNotes().isEmpty()) {

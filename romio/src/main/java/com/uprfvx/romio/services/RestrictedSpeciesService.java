@@ -34,8 +34,26 @@ public class RestrictedSpeciesService {
     private SpeciesSet ultraBeastsInclAltFormes;
     private SpeciesSet megaEvolutions;
 
+    /**
+     * Added for YAO (24/11/2026): optional content-generation filter (0 means off). It is never active unless a
+     * caller sets it, so a normal run is unaffected. When set, every pool is narrowed to species whose content
+     * generation matches, which on an expanded ROM can separate Gen 8 or Gen 9 content from the retail ones. The
+     * engine generation is untouched.
+     */
+    private int contentGenerationFilter = 0;
+
     public RestrictedSpeciesService(RomHandler romHandler) {
         this.romHandler = romHandler;
+    }
+
+    /** Added for YAO (24/11/2026): narrow every pool to this content generation (1 to 9), or 0 to turn it off. */
+    public void setContentGenerationFilter(int contentGeneration) {
+        this.contentGenerationFilter = Math.max(0, contentGeneration);
+    }
+
+    /** Added for YAO (24/11/2026): the active content-generation filter, 0 when off. */
+    public int getContentGenerationFilter() {
+        return contentGenerationFilter;
     }
 
     public SpeciesSet getSpecies(boolean noLegendaries, boolean allowAltFormes, boolean allowCosmeticFormes) {
@@ -150,11 +168,20 @@ public class RestrictedSpeciesService {
 
     public void setRestrictions(GenRestrictions restrictions) {
 
-        if (restrictions != null) {
-            allInclAltFormes = SpeciesSet.unmodifiable(allInclAltFormesFromRestrictions(restrictions));
-        } else {
-            allInclAltFormes = SpeciesSet.unmodifiable(romHandler.getSpeciesSetInclFormes());
+        // Modified for YAO (24/11/2026): species the game is known to freeze with are removed from every pool
+        // before they are derived, so no random selection can produce them in an expanded ROM.
+        SpeciesSet allAllowed = restrictions != null
+                ? allInclAltFormesFromRestrictions(restrictions)
+                : new SpeciesSet(romHandler.getSpeciesSetInclFormes());
+        java.util.Set<Integer> excluded = romHandler.getSpeciesExcludedFromRandomization();
+        if (excluded != null && !excluded.isEmpty()) {
+            allAllowed.removeIf(pk -> excluded.contains(pk.getNumber()) || excluded.contains(pk.getBaseNumber()));
         }
+        // Added for YAO (24/11/2026): optional content-generation narrowing, off by default.
+        if (contentGenerationFilter > 0) {
+            allAllowed.removeIf(pk -> pk.getBaseForme().getContentGeneration() != contentGenerationFilter);
+        }
+        allInclAltFormes = SpeciesSet.unmodifiable(allAllowed);
 
         nonLegendariesInclAltFormes = SpeciesSet.unmodifiable(allInclAltFormes.filter(pk -> !pk.isLegendary()));
         legendariesInclAltFormes = SpeciesSet.unmodifiable(allInclAltFormes.filter(Species::isLegendary));

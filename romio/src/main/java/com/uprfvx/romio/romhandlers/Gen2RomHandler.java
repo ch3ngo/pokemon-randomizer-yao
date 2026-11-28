@@ -284,25 +284,98 @@ public class Gen2RomHandler extends AbstractGBCRomHandler {
                 moves[i].hitCount = 2.71; // this assumes the first hit lands
             }
 
-            // Values taken from effect_priorities.asm from the Gen 2 disassemblies.
-            if (moves[i].effectIndex == Gen2Constants.priorityHitEffectIndex) {
-                moves[i].priority = 2;
-            } else if (moves[i].effectIndex == Gen2Constants.protectEffectIndex ||
-                    moves[i].effectIndex == Gen2Constants.endureEffectIndex) {
-                moves[i].priority = 3;
-            } else if (moves[i].effectIndex == Gen2Constants.forceSwitchEffectIndex ||
-                    moves[i].effectIndex == Gen2Constants.counterEffectIndex ||
-                    moves[i].effectIndex == Gen2Constants.mirrorCoatEffectIndex) {
-                moves[i].priority = 0;
-            } else {
-                moves[i].priority = 1;
-            }
+            // Modified from FVX 15/10/2026: moved into priorityOfEffect, shared with the move modifier.
+            moves[i].priority = priorityOfEffect(moves[i].effectIndex);
 
             double secondaryEffectChance = ((rom[offs + (i - 1) * 7 + 6] & 0xFF)) / 255.0 * 100;
             loadStatChangesFromEffect(moves[i], secondaryEffectChance);
             loadStatusFromEffect(moves[i], secondaryEffectChance);
             loadMiscMoveInfoFromEffect(moves[i], secondaryEffectChance);
+            moves[i].criticalStage = MoveDataEditEncoder.derivedCritStage(moves[i]); // modified from FVX 15/10/2026
         }
+        snapshotLoadedMoves(moves); // modified from FVX 15/10/2026: YAO move modifier
+    }
+
+    private static int priorityOfEffect(int effectIndex) {
+        // Values taken from effect_priorities.asm from the Gen 2 disassemblies.
+        if (effectIndex == Gen2Constants.priorityHitEffectIndex) {
+            return 2;
+        } else if (effectIndex == Gen2Constants.protectEffectIndex ||
+                effectIndex == Gen2Constants.endureEffectIndex) {
+            return 3;
+        } else if (effectIndex == Gen2Constants.forceSwitchEffectIndex ||
+                effectIndex == Gen2Constants.counterEffectIndex ||
+                effectIndex == Gen2Constants.mirrorCoatEffectIndex) {
+            return 0;
+        } else {
+            return 1;
+        }
+    }
+
+    // Modified from FVX 15/10/2026: YAO move modifier (Phase 14).
+    private Move deriveMoveFromEffect(Move base, int effect, int chanceRaw) {
+        Move m = MoveDataEditEncoder.scratch(base, effect);
+        m.priority = priorityOfEffect(effect);
+        double chance = (chanceRaw & 0xFF) / 255.0 * 100;
+        loadStatChangesFromEffect(m, chance);
+        loadStatusFromEffect(m, chance);
+        loadMiscMoveInfoFromEffect(m, chance);
+        m.criticalStage = MoveDataEditEncoder.derivedCritStage(m);
+        return m;
+    }
+
+    @Override
+    public MoveEditCapabilities getMoveEditCapabilities() {
+        return new MoveEditCapabilities(2,
+                true, true, true, true, false, true,
+                true, true, true, true, true, true, true, 1,
+                true, true, false, false, false, true, 100.0 / 255,
+                "Category follows the type (power 0 means status). Increased critical rate is a fixed list "
+                        + "of moves in the game code and cannot be edited. Priority comes from the effect: "
+                        + "only a move with no other effect can become a +1 priority hit (Quick Attack effect, "
+                        + "stored as 2 here) or go back to normal (1). Status type, flinch, stat changes, recoil "
+                        + "(25%) and drain (50%) are part of the effect index: an edit is stored by switching "
+                        + "to a vanilla effect with exactly that combination. One shared chance byte, out of "
+                        + "255, drives the status, flinch and damaging stat change chances, so chances read "
+                        + "back as multiples of 100/255 (for example 10% is stored as 26/255 = 10.2%).");
+    }
+
+    @Override
+    public List<String> checkMoveEdits() {
+        return encodeMoveEdits(false);
+    }
+
+    private List<String> encodeMoveEdits(boolean write) {
+        List<String> warnings = new ArrayList<>();
+        int offs = romEntry.getIntValue("MoveDataOffset");
+        MoveEditCapabilities caps = getMoveEditCapabilities();
+        Move tackle = loadedMoveSnapshot(MoveIDs.tackle);
+        int plainHit = tackle == null ? -1 : tackle.effectIndex;
+        for (int i = 1; i <= Gen2Constants.moveCount && i < moves.length; i++) {
+            Move cur = moves[i];
+            Move orig = loadedMoveSnapshot(i);
+            if (cur == null || orig == null) {
+                continue;
+            }
+            try {
+                int base = offs + (i - 1) * 7;
+                MoveDataEditEncoder.checkUnsupportedBasics(cur, orig, caps, warnings);
+                int power = MoveDataEditEncoder.powerByte(cur, orig, warnings);
+                int pp = MoveDataEditEncoder.ppByte(cur, orig, warnings);
+                MoveDataEditEncoder.EffectEncoding enc = MoveDataEditEncoder.encodeEffect(cur, orig,
+                        rom[base + 6] & 0xFF, loadedMoveSnapshots(), this::deriveMoveFromEffect,
+                        MoveDataEditEncoder.ChanceCodec.OUT_OF_255, true, false, plainHit, warnings);
+                if (write) {
+                    rom[base + 1] = (byte) enc.effectIndex();
+                    rom[base + 2] = (byte) power;
+                    rom[base + 5] = (byte) pp;
+                    rom[base + 6] = (byte) enc.chanceRaw();
+                }
+            } catch (RuntimeException e) {
+                warnings.add(MoveDataEditEncoder.label(cur) + ": move edit skipped (" + e + ").");
+            }
+        }
+        return warnings;
     }
 
     private void loadStatChangesFromEffect(Move move, double secondaryEffectChance) {
@@ -560,7 +633,7 @@ public class Gen2RomHandler extends AbstractGBCRomHandler {
     public void saveMoves() {
         int offs = romEntry.getIntValue("MoveDataOffset");
         for (int i = 1; i <= 251; i++) {
-            int hitratio = (int) Math.round(moves[i].hitratio * 2.55);
+            int hitratio = (int) Math.round(moves[i].hitratio * 255 / 100.0); // modified from FVX 15/10/2026: exact /255 rounding
             if (hitratio < 0) {
                 hitratio = 0;
             }
@@ -570,6 +643,10 @@ public class Gen2RomHandler extends AbstractGBCRomHandler {
             writeBytes(offs + (i - 1) * 7 + 1, new byte[]{(byte) moves[i].effectIndex, (byte) moves[i].power,
                     Gen2Constants.typeToByte(moves[i].type), (byte) hitratio, (byte) moves[i].pp});
         }
+        // Modified from FVX 15/10/2026: YAO move modifier, rewrites the edited effect and chance
+        // (only what differs from the loaded move changes).
+        lastMoveSaveWarnings = encodeMoveEdits(true);
+        MoveDataEditEncoder.printWarnings(lastMoveSaveWarnings);
 
         writeMoveNames();
     }
@@ -2019,6 +2096,9 @@ public class Gen2RomHandler extends AbstractGBCRomHandler {
                 writeByte(offset, (byte) GlobalConstants.easierHappinessToEvolve);
             }
         }
+
+        // modified from FVX (19/10/2026): easier evolution removes environmental restrictions.
+        simplifyEvolutionRequirements(useEstimatedLevels);
     }
 
     @Override
@@ -2265,7 +2345,8 @@ public class Gen2RomHandler extends AbstractGBCRomHandler {
                 && romEntry.getIntValue("TMMovesReusableFunctionJumpLength") != 0) {
             available |= MiscTweak.REUSABLE_TMS.getValue();
         }
-        if (romEntry.getIntValue("HMMovesForgettableFunctionOffset") != 0) {
+        // Modified from FVX (15/10/2026): only offered when the byte to patch is the expected one.
+        if (forgettableHMsPatchable()) {
             available |= MiscTweak.FORGETTABLE_HMS.getValue();
         }
         available |= MiscTweak.FAST_EGG_HATCHING.getValue();
@@ -2327,16 +2408,25 @@ public class Gen2RomHandler extends AbstractGBCRomHandler {
         tmsReusable = true;
     }
 
+    /** Added 15/10/2026: whether the ROM entry points at the expected "JR C, e8" in the move forgetting code. */
+    private boolean forgettableHMsPatchable() {
+        int offset = romEntry.getIntValue("HMMovesForgettableFunctionOffset");
+        return offset > 0 && offset + 1 < rom.length && rom[offset] == GBConstants.gbZ80JumpRelativeC;
+    }
+
     private void applyForgettableHMsPatch() {
         // Changes a jump ("JR C, e8") to two NOPs,
         // and thus ignores the special handling for HMs when forgetting moves.
+        // Modified from FVX (15/10/2026): an unexpected byte leaves the ROM unchanged with a warning, no crash.
         int offset = romEntry.getIntValue("HMMovesForgettableFunctionOffset");
         if (offset == 0) {
             return;
         }
-        if (rom[offset] != GBConstants.gbZ80JumpRelativeC) {
-            throw new RuntimeException("Unexpected byte found for the ROM's move forgetting function, " +
-                    "likely ROM entry value \"HMMovesForgettableFunctionOffset\" is faulty.");
+        if (!forgettableHMsPatchable()) {
+            System.err.println("WARNING: Forgettable HMs was not applied to " + romEntry.getName()
+                    + ": unexpected byte in the move forgetting function (ROM entry value"
+                    + " \"HMMovesForgettableFunctionOffset\" does not match this ROM). The game is left unchanged.");
+            return;
         }
         writeByte(offset++, GBConstants.gbZ80Nop);
         writeByte(offset, GBConstants.gbZ80Nop);
@@ -2579,6 +2669,7 @@ public class Gen2RomHandler extends AbstractGBCRomHandler {
 
     private void preprocessMaps() {
         itemOffs = new ArrayList<>();
+        trainerLocations.clear();
 
         int mhOffset = romEntry.getIntValue("MapHeaders");
         int mapGroupCount = Gen2Constants.mapGroupCount;
@@ -2655,6 +2746,19 @@ public class Gen2RomHandler extends AbstractGBCRomHandler {
         for (int p = 0; p < peopleCount; p++) {
             // color_function & 1 = 1 if itemball
             int pColorFunction = rom[ehOffset + p * 13 + 7];
+            // modified from FVX (19/10/2026): trainer objects point to flag/class/number records.
+            if ((pColorFunction & 15) == 2) {
+                int data = readPointer(ehOffset + p * 13 + 9, ehBank);
+                int trainerClass = rom[data + 2] & 255;
+                int trainerNumber = rom[data + 3] & 255;
+                int[] counts = romEntry.getArrayValue("TrainerDataClassCounts");
+                if (trainerClass > 0 && trainerClass <= counts.length && trainerNumber > 0
+                        && trainerNumber <= counts[trainerClass - 1]) {
+                    for (int c = 0; c < trainerClass - 1; c++) trainerNumber += counts[c];
+                    addTrainerLocation(trainerNumber, (mapBank << 8) | mapNumber,
+                            mapNames[mapBank][mapNumber], null);
+                }
+            }
             if ((pColorFunction & 1) == 1) {
                 // get event pointer
                 int pOffset = readPointer(ehOffset + p * 13 + 9, ehBank);
@@ -2702,6 +2806,24 @@ public class Gen2RomHandler extends AbstractGBCRomHandler {
             }
         }
 
+    }
+
+    // modified from FVX (19/10/2026): accept any selected species while keeping native trade rewards and flags.
+    @Override
+    public FeatureAvailability checkAnySpeciesInGameTrades() {
+        return anySpeciesInGameTradeEnabled || GbAnySpeciesTradePatch.inspect(rom, 2) != null
+                ? FeatureAvailability.yes()
+                : FeatureAvailability.no("The NPC trade acceptance routine does not match a verified layout.");
+    }
+
+    @Override
+    public PatchResult applyAnySpeciesInGameTrades() {
+        if (anySpeciesInGameTradeEnabled) return PatchResult.applied("In-game trades already accept any Pokemon.");
+        var plan = GbAnySpeciesTradePatch.inspect(rom, 2);
+        if (plan == null) return PatchResult.notApplied(checkAnySpeciesInGameTrades().reason());
+        GbAnySpeciesTradePatch.apply(rom, plan);
+        anySpeciesInGameTradeEnabled = true;
+        return PatchResult.applied("In-game trades accept any offered Pokemon; native cancellation and completion rules remain.");
     }
 
     @Override
@@ -2825,6 +2947,12 @@ public class Gen2RomHandler extends AbstractGBCRomHandler {
                 pk.getEvolutionsFrom().retainAll(keepEvos);
             }
         }
+    }
+
+    // Modified from FVX (23/10/2026): validate bank capacity before optional learnset expansion is accepted.
+    @Override
+    protected void flushExpandedLearnsets() {
+        saveEvosAndMovesLearnt();
     }
 
     private void saveEvosAndMovesLearnt() {

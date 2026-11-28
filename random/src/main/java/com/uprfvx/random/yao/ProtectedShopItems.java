@@ -54,7 +54,21 @@ public final class ProtectedShopItems {
         for (int i = 0; i < before.size(); i++) {
             List<Item> was = before.get(i).getItems();
             List<Item> now = after.get(i).getItems();
-            if (was == null || now == null || was.size() != now.size()) {
+            if (was == null || now == null) {
+                continue;
+            }
+            if (was.size() != now.size()) {
+                // Added (15/10/2026, v1.1.0): the shop item count resized this shop, so slots no longer line up.
+                // The protected items it used to sell are kept anyway, in the first slots of the new shop.
+                List<Item> missing = new java.util.ArrayList<>();
+                for (Item original : was) {
+                    if (original != null && protectedIds.contains(original.getId()) && !missing.contains(original)) {
+                        missing.add(original);
+                    }
+                }
+                for (int j = 0; j < missing.size() && j < now.size(); j++) {
+                    if (!now.get(j).equals(missing.get(j))) { now.set(j, missing.get(j)); restored++; }
+                }
                 continue;
             }
             for (int j = 0; j < was.size(); j++) {

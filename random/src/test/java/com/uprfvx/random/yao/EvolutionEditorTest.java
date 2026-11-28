@@ -406,7 +406,7 @@ public class EvolutionEditorTest {
         FakeWorld w = stoneWorld(2);
         List<String> notes = new EvolutionEditor(w, new YaoSettings()).addLevelRoutesToStoneEvolutions(0);
         assertEquals(1, w.species.get(37).getEvolutionsFrom().size());
-        assertTrue(all(notes).contains("cannot store"));
+        assertTrue(all(notes).contains("not implemented"));
     }
 
     @Test

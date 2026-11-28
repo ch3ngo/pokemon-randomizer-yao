@@ -180,6 +180,7 @@ final class RomSession {
         game.put("generation", generation);
         game.put("extension", rom.getDefaultExtension());
         game.put("english", rom.isEnglish());
+        game.put("textLanguage", rom.getTextLanguage());
         game.put("threeDs", generation == 6 || generation == 7);
         game.put("path", romPath);
         RomIntegrityReport report = rom.getIntegrityReport();
@@ -192,8 +193,12 @@ final class RomSession {
         features.put("shiny", availability(rom.checkShinyChance()));
         features.put("lockeCenters", availability(rom.checkCentersSkipFainted()));
         features.put("eggBox", availability(rom.checkEggBoxes()));
+        features.put("tradeAnyPokemon", availability(rom.checkAnySpeciesInGameTrades()));
+        features.put("earlyPlayerMega", availability(rom.checkEarlyPlayerMega()));
+        features.put("normalMegaLevel", com.uprfvx.random.yao.NormalMegaPoint.baseLevel(rom.generationOfPokemon(),rom.getROMType()));
         features.put("playerSprites", availability(rom.checkPlayerSprites()));
         features.put("shopsResizable", rom.canChangeShopSizes());
+        features.put("randomShopSizeLimit", rom.getRandomShopSizeLimit());
         // Added (12/10/2026): shop randomization never touches the regular shops, so in some games it has nothing to
         // change. Broadened (13/10/2026, web UI feedback): a plain TM slot in any shop also counts, since TM slots
         // are now always randomized too, mirroring ItemRandomizer.hasRandomizableShops.
@@ -235,6 +240,37 @@ final class RomSession {
         statBounds.put("spdef", rangeMap(bounds.spdef()));
         statBounds.put("speed", rangeMap(bounds.speed()));
         features.put("statBounds", statBounds);
+        // Added (15/10/2026, v1.1.0): the types this game has, for the type editor of the Pokemon modifier
+        // (no Fairy before Gen 6, no Dark and Steel in Gen 1).
+        List<Object> gameTypes = new ArrayList<>();
+        for (com.uprfvx.romio.gamedata.Type type : rom.getTypeTable().getTypes()) {
+            gameTypes.add(type.name());
+        }
+        features.put("types", gameTypes);
+        // Added (15/10/2026, v1.1.0): which move fields this game can store (see MoveEditCapabilities)
+        com.uprfvx.romio.gamedata.MoveEditCapabilities mc = rom.getMoveEditCapabilities();
+        Map<String, Object> moveEdit = new LinkedHashMap<>();
+        moveEdit.put("power", mc.power());
+        moveEdit.put("accuracy", mc.accuracy());
+        moveEdit.put("pp", mc.pp());
+        moveEdit.put("type", mc.type());
+        moveEdit.put("category", mc.category());
+        moveEdit.put("priority", mc.priority());
+        moveEdit.put("statusType", mc.statusType());
+        moveEdit.put("statusChance", mc.statusChance() || mc.secondaryEffectChance());
+        moveEdit.put("flinchChance", mc.flinchChance() || mc.secondaryEffectChance());
+        moveEdit.put("statChangeStat", mc.statChangeStat());
+        moveEdit.put("statChangeStages", mc.statChangeStages());
+        moveEdit.put("statChangeChance", mc.statChangeChance() || mc.secondaryEffectChance());
+        moveEdit.put("statChangeSlots", mc.statChangeSlots());
+        moveEdit.put("recoil", mc.recoil());
+        moveEdit.put("absorb", mc.absorb());
+        moveEdit.put("critical", mc.critical());
+        moveEdit.put("hitCount", mc.hitCount());
+        moveEdit.put("viaEffectIndex", mc.viaEffectIndex());
+        moveEdit.put("sharedChance", mc.secondaryEffectChance());
+        moveEdit.put("note", mc.note() == null ? "" : mc.note());
+        features.put("moveEdit", moveEdit);
         // Added for YAO (11/10/2026): a real, median level-up evolution level from this game's own vanilla
         // species data, so the evolution level scale control can show a live "Level X -> approximately Level Y"
         // preview instead of an abstract percentage. Null when the game has no level-up evolutions at all.
@@ -282,11 +318,13 @@ final class RomSession {
         this.items = itemList;
 
         List<Object> speciesList = new ArrayList<>();
-        List<Species> sorted = new ArrayList<>(rom.getSpeciesSet());
+        // Include independently editable forms, including Mega Evolutions (19/10/2026).
+        List<Species> sorted = new ArrayList<>(rom.getSpeciesSetInclFormes());
         sorted.sort(java.util.Comparator.comparingInt(Species::getNumber));
         for (Species sp : sorted) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("n", sp.getNumber());
+            m.put("form", sp.getNumber() != sp.getBaseNumber());
             m.put("name", sp.getFullName());
             m.put("legendary", sp.isLegendary());
             m.put("basic", EggBoxSelector.isBasic(sp));
@@ -294,6 +332,8 @@ final class RomSession {
             // Added (12/10/2026): lets the interface count how many Pokemon an automatic stat floor would touch.
             m.put("final", sp.getEvolutionsFrom().isEmpty());
             BaseStats total = sp.getBaseStats();
+            m.put("type1", sp.getPrimaryType(false) == null ? "" : sp.getPrimaryType(false).name());
+            m.put("type2", sp.getSecondaryType(false) == null ? "" : sp.getSecondaryType(false).name());
             m.put("bst", total == null ? 0 : total.getHp() + total.getAttack() + total.getDefense()
                     + total.getSpatk() + total.getSpdef() + total.getSpeed());
             // Added for YAO (11/10/2026): the per-species stat editor shows a Pokemon's real current base stats
@@ -321,6 +361,35 @@ final class RomSession {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("id", id);
                 m.put("name", move.name);
+                // Added (15/10/2026, v1.1.0): the current values, for the move modifier
+                Map<String, Object> d = new LinkedHashMap<>();
+                d.put("power", move.power);
+                d.put("accuracy", (int) Math.round(move.hitratio));
+                d.put("never", move.hitratio == rom.getPerfectAccuracy() && rom.getPerfectAccuracy() != 100 || move.hitratio == 0);
+                d.put("pp", move.pp);
+                d.put("type", move.type == null ? "" : move.type.name());
+                d.put("category", move.category == null ? "" : move.category.name());
+                d.put("priority", move.priority);
+                d.put("status", move.statusType == null ? "NONE" : move.statusType.name());
+                d.put("statusChance", (int) Math.round(move.statusPercentChance));
+                d.put("flinchChance", (int) Math.round(move.flinchPercentChance));
+                d.put("recoil", move.recoilPercent);
+                d.put("absorb", move.absorbPercent);
+                d.put("crit", move.criticalStage >= 6 ? "guaranteed" : move.criticalStage >= 1
+                        || move.criticalChance == com.uprfvx.romio.gamedata.CriticalChance.INCREASED ? "increased" : "normal");
+                d.put("minHits", move.minHits);
+                d.put("maxHits", move.maxHits);
+                d.put("userStats", move.statChangeAffectsUser());
+                List<Object> stats = new ArrayList<>();
+                for (Move.StatChange sc : move.statChanges) {
+                    Map<String, Object> c = new LinkedHashMap<>();
+                    c.put("stat", sc == null || sc.type == null ? "NONE" : sc.type.name());
+                    c.put("stages", sc == null ? 0 : sc.stages);
+                    c.put("chance", sc == null ? 0 : (int) Math.round(sc.percentChance));
+                    stats.add(c);
+                }
+                d.put("stats", stats);
+                m.put("d", d);
                 moveList.add(m);
             }
         }

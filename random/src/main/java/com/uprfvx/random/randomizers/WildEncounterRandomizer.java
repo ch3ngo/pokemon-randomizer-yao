@@ -7,6 +7,7 @@ import com.uprfvx.romio.romhandlers.RomHandler;
 
 import java.util.*;
 
+// Modified from FVX, 24/10/2026: global level scaling overrides individual percentages.
 public class WildEncounterRandomizer extends Randomizer {
 
     public WildEncounterRandomizer(RomHandler romHandler, Settings settings, Random random) {
@@ -14,8 +15,11 @@ public class WildEncounterRandomizer extends Randomizer {
     }
 
     public void randomizeEncounters() {
-        boolean useTimeOfDay = settings.isUseTimeBasedEncounters();
-        int levelModifier = settings.isWildLevelsModified() ? settings.getWildLevelModifier() : 0;
+        // Modified from FVX (24/10/2026): level-only changes preserve all native time/season tables.
+        boolean useTimeOfDay = settings.isUseTimeBasedEncounters()
+                || (!settings.isRandomizeWildPokemon() && settings.isWildLevelsModified());
+        int levelModifier = com.uprfvx.random.yao.GlobalLevelModifier.individualPercent(
+                settings, settings.isWildLevelsModified(), settings.getWildLevelModifier());
 
         if(!settings.isRandomizeWildPokemon()) {
             modifyLevelsOnly(useTimeOfDay, levelModifier);

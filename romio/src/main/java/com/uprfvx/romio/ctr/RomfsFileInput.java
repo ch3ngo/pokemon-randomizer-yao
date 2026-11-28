@@ -15,7 +15,11 @@ public interface RomfsFileInput {
 
     long size() throws IOException;
 
-    void setPosition(int pos) throws IOException;
+    /**
+     * Modified from FVX (24/11/2026): the position is a {@code long} so an archive that is itself larger than
+     * 2 GiB can still address its own entries.
+     */
+    void setPosition(long pos) throws IOException;
 
     byte[] readFully() throws IOException;
 

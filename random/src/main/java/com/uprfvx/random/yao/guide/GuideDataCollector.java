@@ -66,6 +66,7 @@ public final class GuideDataCollector {
 
         section(data, errors, "moves", () -> moves(rom, names));
         section(data, errors, "species", () -> species(rom, names));
+        section(data, errors, "typeChart", () -> typeChart(rom));
         section(data, errors, "abilities", () -> abilities(rom, names));
         // Modified from FVX 11/10/2026: getTMMoves()/getHMMoves() can return null for a ROM whose
         // TM/HM data could not be located; report an empty section instead of letting section()
@@ -79,6 +80,13 @@ public final class GuideDataCollector {
         section(data, errors, "statics", () -> statics(rom));
         section(data, errors, "trades", () -> trades(rom));
         section(data, errors, "trainers", () -> trainers(rom, usedItems));
+        section(data, errors, "totems", () -> totems(rom, usedItems));
+        section(data, errors, "checkpoints", () -> {
+            var model = GuideCheckpoints.collect(rom.getTrainers(),rom.hasTotemPokemon()?rom.getTotemPokemon():List.of(),
+                    rom.generationOfPokemon(),rom.getROMType());
+            if(!model.missing().isEmpty())errors.add("Boss checkpoint list unavailable: missing records " + model.missing());
+            return model.checkpoints();
+        });
         section(data, errors, "shops", () -> shops(rom, usedItems));
         section(data, errors, "fieldItems", () -> fieldItems(rom, usedItems));
         section(data, errors, "items", () -> items(usedItems, names));
@@ -102,6 +110,27 @@ public final class GuideDataCollector {
     }
 
     // ---- sections ----
+
+    static Map<String, Object> typeChart(RomHandler rom) {
+        TypeTable table = rom.getTypeTable();
+        List<Type> types = table.getTypes();
+        List<Object> rows = new ArrayList<>();
+        for (Type attack : types) {
+            List<Double> row = new ArrayList<>();
+            for (Type defense : types) {
+                row.add(switch (table.getEffectiveness(attack, defense)) {
+                    case ZERO -> 0.0;
+                    case HALF -> 0.5;
+                    case DOUBLE -> 2.0;
+                    case QUARTER -> 0.25;
+                    case QUADRUPLE -> 4.0;
+                    default -> 1.0;
+                });
+            }
+            rows.add(row);
+        }
+        return Map.of("types", types.stream().map(Enum::name).toList(), "matrix", rows);
+    }
 
     private static List<Object> moves(RomHandler rom, GuideNames.Resolver names) {
         List<Object> out = new ArrayList<>();
@@ -132,7 +161,16 @@ public final class GuideDataCollector {
         if (rom.abilitiesPerSpecies() <= 0) {
             return out;
         }
-        for (int id = 1; id <= rom.highestAbilityIndex(); id++) {
+        // Modified for YAO (24/11/2026): use the ROM's own eligible ids when it publishes them, so placeholder
+        // records and ids outside the storable range never reach the guide.
+        List<Integer> pool = rom.getRandomizableAbilityIds();
+        if (pool == null) {
+            pool = new ArrayList<>();
+            for (int id = 1; id <= rom.highestAbilityIndex(); id++) {
+                pool.add(id);
+            }
+        }
+        for (int id : pool) {
             String name = rom.abilityName(id);
             if (name == null || name.isBlank()) {
                 continue;
@@ -378,7 +416,8 @@ public final class GuideDataCollector {
         for (InGameTrade t : trades) {
             Map<String, Object> o = new LinkedHashMap<>();
             o.put("give", t.getGivenSpecies().getNumber());
-            o.put("want", t.getRequestedSpecies() == null ? null : t.getRequestedSpecies().getNumber());
+            o.put("want", rom.isAnySpeciesInGameTradeEnabled() || t.getRequestedSpecies() == null
+                    ? null : t.getRequestedSpecies().getNumber());
             o.put("nick", t.getNickname());
             o.put("ot", t.getOtName());
             o.put("loc", null);
@@ -397,6 +436,9 @@ public final class GuideDataCollector {
         }
         int gen = rom.generationOfPokemon();
         int romType = rom.getROMType();
+        List<String> spanishNames = rom.getSecondaryTrainerNames("es");
+        List<String> spanishClasses = rom.getSecondaryTrainerClassNames("es");
+        Map<Integer, List<com.uprfvx.romio.gamedata.TrainerLocation>> locations = rom.getTrainerLocations();
         List<Object> out = new ArrayList<>();
         for (Trainer t : trainers) {
             if (t == null) {
@@ -404,6 +446,17 @@ public final class GuideDataCollector {
             }
             Map<String, Object> o = new LinkedHashMap<>();
             o.put("name", t.getFullDisplayName());
+            o.put("id", t.getIndex());
+            o.put("locations", locations.getOrDefault(t.getIndex(), List.of()).stream().map(location ->
+                    Map.of("map", location.map(), "ne", location.name(), "ns", location.spanishName())).toList());
+            o.put("ne", t.getFullDisplayName());
+            String spanishName = spanishNames != null && out.size() < spanishNames.size()
+                    ? spanishNames.get(out.size()) : t.getName();
+            int classId = t.getTrainerclass() == null ? -1 : t.getTrainerclass().getID();
+            String spanishClass = spanishClasses != null && classId >= 0 && classId < spanishClasses.size()
+                    ? spanishClasses.get(classId) : t.getTrainerclass() == null ? "" : t.getTrainerclass().getName();
+            o.put("ns", ((spanishClass == null ? "" : spanishClass) + " "
+                    + (spanishName == null ? "" : spanishName)).trim());
             o.put("tag", t.getTag());
             o.put("boss", t.isBoss());
             // Added for YAO (12/10/2026): the boss tier (same classification the randomizer uses), its number inside
@@ -447,6 +500,38 @@ public final class GuideDataCollector {
             }
             o.put("party", party);
             out.add(o);
+        }
+        return out;
+    }
+
+    /** Gen 7 Totem bosses and their possible allies, kept by native index so checkpoint records stay aligned. */
+    private static List<Object> totems(RomHandler rom, Map<Integer, Item> usedItems) {
+        if (!rom.hasTotemPokemon()) {
+            return null;
+        }
+        List<Object> out = new ArrayList<>();
+        List<TotemPokemon> source = rom.getTotemPokemon();
+        for (int index = 0; index < source.size(); index++) {
+            TotemPokemon totem = source.get(index);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("index", index);
+            row.put("species", totem.getSpecies().getNumber());
+            row.put("level", totem.getLevel());
+            row.put("item", itemId(totem.getHeldItem(), usedItems));
+            row.put("aura", totem.getAura() == null ? 0 : Byte.toUnsignedInt(totem.getAura().toByte()));
+            row.put("unused", totem.isUnused());
+            List<Object> allies = new ArrayList<>();
+            for (Map.Entry<Integer, StaticEncounter> entry : totem.getAllies().entrySet()) {
+                StaticEncounter ally = entry.getValue();
+                Map<String, Object> allyRow = new LinkedHashMap<>();
+                allyRow.put("slot", entry.getKey());
+                allyRow.put("species", ally.getSpecies().getNumber());
+                allyRow.put("level", ally.getLevel());
+                allyRow.put("item", itemId(ally.getHeldItem(), usedItems));
+                allies.add(allyRow);
+            }
+            row.put("allies", allies);
+            out.add(row);
         }
         return out;
     }

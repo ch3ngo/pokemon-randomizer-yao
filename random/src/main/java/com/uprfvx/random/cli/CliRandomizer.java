@@ -56,7 +56,9 @@ public class CliRandomizer {
                                                       List<String> evolutionArguments,
                                                       List<String> removeEvolutionArguments,
                                                       String evolutionScaleArgument,
-                                                      List<String> statEditArguments) {
+                                                      List<String> statEditArguments,
+                                                      List<String> typeEditArguments,
+                                                      List<String> moveEditArguments) {
 
         final ByteArrayOutputStream baos = new ByteArrayOutputStream();
         PrintStream log;
@@ -131,6 +133,12 @@ public class CliRandomizer {
                 }
                 if (!statEditArguments.isEmpty()) {
                     EditArguments.applyStatEdits(settings.getYaoSettings(), speciesList, statEditArguments);
+                }
+                if (!typeEditArguments.isEmpty()) {
+                    EditArguments.applyTypeEdits(settings.getYaoSettings(), speciesList, typeEditArguments);
+                }
+                if (!moveEditArguments.isEmpty()) {
+                    EditArguments.applyMoveEdits(settings.getYaoSettings(), romHandler.getMoves(), moveEditArguments);
                 }
                 if (!protectShopItemArguments.isEmpty()) {
                     ShopItemArguments.applyProtected(settings.getYaoSettings(), romHandler.getItems(),
@@ -366,15 +374,24 @@ public class CliRandomizer {
         String boostPercentArgument = null;
         String evolutionScaleArgument = null;
         List<String> statEditArguments = new ArrayList<>();
+        List<String> typeEditArguments = new ArrayList<>();
+        List<String> moveEditArguments = new ArrayList<>();
+        String shopSizeArgument = null;
+        String healingPpArgument = null;
+        String boostingPpArgument = null;
+        String levelModifierArgument = null;
+        String tmScopeArgument = null;
         String eggBoxArgument = null;
         String eggLegendaryArgument = null;
         String eggStagesArgument = null;
         boolean eggBasicOnly = false;
+        boolean tradeAnyPokemon = false;
         String megaFinaleArgument = null;
         String playerSpriteArgument = null;
         String playerSpriteFemaleArgument = null;
         String exportSpritesFolder = null;
         boolean megaFinaleReplace = false;
+        boolean megaNormalPoint = false;
         boolean megaFinaleEvilBosses = false;
         String megaFromLevelArgument = null;
         List<String> battleStyleRuleArguments = new ArrayList<>();
@@ -383,6 +400,8 @@ public class CliRandomizer {
         boolean regularTrainerItems = false;
         boolean noIncrementalMovesets = false;
         boolean stoneEvolutionsAlsoLevel = false;
+        boolean stoneEvolutionLearnsets = false;
+        boolean earlyPlayerMega = false;
         boolean eggDuplicates = false;
 
         List<String> allowedFlags = Arrays.asList("-i", "-o", "-s", "-S", "-z", "-c", "-d", "-u", "-l", "-h", "--help",
@@ -390,8 +409,9 @@ public class CliRandomizer {
                 "--keep-basic-shop-items", "--protect-shop-item", "--boost-floor", "--boost-percent", "--evolution",
                 "--remove-evolution", "--evolution-level-scale", "--stat-edit", "--egg-box", "--egg-legendary", "--egg-stages",
                 "--egg-basic-only", "--egg-duplicates", "--mega-finale", "--mega-finale-replace",
-                "--mega-finale-evil-bosses", "--mega-from-level", "--battle-style-rule",
-                "--fully-evolved-by-level", "--trainer-items", "--regular-trainers-keep-items", "--stone-evolutions-level", "--no-incremental-movesets", "--player-sprite", "--player-sprite-female", "--export-player-sprites");
+                "--mega-finale-evil-bosses", "--mega-from-level", "--mega-normal-point", "--battle-style-rule",
+                "--fully-evolved-by-level", "--trainer-items", "--regular-trainers-keep-items", "--stone-evolutions-level", "--no-incremental-movesets", "--player-sprite", "--player-sprite-female", "--export-player-sprites",
+                "--type-edit", "--move-edit", "--shop-size", "--level-modifier", "--tm-scope", "--healing-pp", "--boosting-pp", "--trade-any-pokemon", "--stone-evolution-learnsets", "--early-player-mega");
         for (int i = 0; i < args.length; i++) {
             if (allowedFlags.contains(args[i])) {
                 switch (args[i]) {
@@ -440,6 +460,9 @@ public class CliRandomizer {
                             printWarning(args[i] + " needs a value; ignored.");
                         }
                         break;
+                    case "--trade-any-pokemon":
+                        tradeAnyPokemon = true;
+                        break;
                     case "--keep-basic-shop-items":
                         keepBasicShopItems = true;
                         break;
@@ -462,6 +485,28 @@ public class CliRandomizer {
                             protectShopItemArguments.add(args[i + 1]);
                         } else {
                             printWarning("--protect-shop-item needs an item; ignored.");
+                        }
+                        break;
+                    // Added (15/10/2026, v1.1.0): type edits, move edits, shop size, global level modifier, TM scope.
+                    case "--type-edit":
+                    case "--move-edit":
+                    case "--healing-pp":
+                    case "--boosting-pp":
+                    case "--shop-size":
+                    case "--level-modifier":
+                    case "--tm-scope":
+                        if (i + 1 < args.length) {
+                            switch (args[i]) {
+                                case "--type-edit" -> typeEditArguments.add(args[i + 1]);
+                                case "--move-edit" -> moveEditArguments.add(args[i + 1]);
+                                case "--healing-pp" -> healingPpArgument = args[i + 1];
+                                case "--boosting-pp" -> boostingPpArgument = args[i + 1];
+                                case "--shop-size" -> shopSizeArgument = args[i + 1];
+                                case "--level-modifier" -> levelModifierArgument = args[i + 1];
+                                default -> tmScopeArgument = args[i + 1];
+                            }
+                        } else {
+                            printWarning(args[i] + " needs a value; ignored.");
                         }
                         break;
                     case "--stat-edit":
@@ -512,6 +557,15 @@ public class CliRandomizer {
                     // "fully evolved by level".
                     case "--stone-evolutions-level":
                         stoneEvolutionsAlsoLevel = true;
+                        break;
+                    case "--stone-evolution-learnsets":
+                        stoneEvolutionLearnsets = true;
+                        break;
+                    case "--mega-normal-point":
+                        megaNormalPoint = true;
+                        break;
+                    case "--early-player-mega":
+                        earlyPlayerMega = true;
                         break;
                     case "--mega-from-level":
                     case "--battle-style-rule":
@@ -613,9 +667,16 @@ public class CliRandomizer {
             }
             try {
                 File fh = new File(settingsFilePath);
-                FileInputStream fis = new FileInputStream(fh);
-                settings = Settings.readFromFileFormat(fis);
-                fis.close();
+                // modified from FVX (19/10/2026): readable presets and legacy binary presets both load.
+                String text = new String(java.nio.file.Files.readAllBytes(fh.toPath()),
+                        java.nio.charset.StandardCharsets.UTF_8).strip().replaceFirst("^\\uFEFF", "");
+                if (text.startsWith("{")) {
+                    settings = com.uprfvx.random.web.SettingsDocument.read(text);
+                } else {
+                    try (FileInputStream fis = new FileInputStream(fh)) {
+                        settings = Settings.readFromFileFormat(fis);
+                    }
+                }
             } catch (Exception e) {
                 e.printStackTrace(System.out);
                 return usageError("Invalid settings file.");
@@ -647,6 +708,32 @@ public class CliRandomizer {
             } else {
                 settings.getYaoSettings().setLockeMode(mode);
             }
+        }
+        if (tradeAnyPokemon) settings.getYaoSettings().setTradeAnyPokemon(true);
+        if (healingPpArgument != null) {
+            try { settings.getYaoSettings().setHealingMovePp(Integer.parseInt(healingPpArgument.strip())); }
+            catch (NumberFormatException e) { printWarning("--healing-pp needs a whole number; ignored."); }
+        }
+        if (boostingPpArgument != null) {
+            try { settings.getYaoSettings().setBoostingMovePp(Integer.parseInt(boostingPpArgument.strip())); }
+            catch (NumberFormatException e) { printWarning("--boosting-pp needs a whole number; ignored."); }
+        }
+        if (shopSizeArgument != null) {
+            try {
+                settings.getYaoSettings().setShopItemCount(Integer.parseInt(shopSizeArgument.strip()));
+            } catch (NumberFormatException e) {
+                printWarning("--shop-size \"" + shopSizeArgument + "\" is not a whole number; ignored.");
+            }
+        }
+        if (levelModifierArgument != null) {
+            try {
+                settings.getYaoSettings().setLevelModifierPercent(Integer.parseInt(levelModifierArgument.strip()));
+            } catch (NumberFormatException e) {
+                printWarning("--level-modifier \"" + levelModifierArgument + "\" is not a whole number; ignored.");
+            }
+        }
+        if (tmScopeArgument != null) {
+            settings.getYaoSettings().setTmScope(tmScopeArgument);
         }
         if (eggBoxArgument != null) {
             try {
@@ -720,6 +807,8 @@ public class CliRandomizer {
             }
             yao.setMegaFinaleTiers(gym, league, evil, other, everyone, fromLevel);
         }
+        if (megaNormalPoint) settings.getYaoSettings().setMegaNormalPoint(true);
+        else if (megaFromLevelArgument != null) settings.getYaoSettings().setMegaNormalPoint(false);
         if (megaFinaleReplace) {
             settings.getYaoSettings().setMegaFinaleReplace(true);
         }
@@ -746,6 +835,8 @@ public class CliRandomizer {
         if (stoneEvolutionsAlsoLevel) {
             settings.getYaoSettings().setStoneEvolutionsAlsoLevel(true);
         }
+        if (stoneEvolutionLearnsets) settings.getYaoSettings().setStoneEvolutionLearnsets(true);
+        if (earlyPlayerMega) settings.getYaoSettings().setEarlyPlayerMega(true);
         if (fullyEvolvedArgument != null) {
             try {
                 settings.getYaoSettings().setFullyEvolvedByLevel(Integer.parseInt(fullyEvolvedArgument.strip()));
@@ -807,7 +898,7 @@ public class CliRandomizer {
                 protectShopItemArguments,
                 boostFloorArgument, boostPercentArgument,
                 evolutionArguments, removeEvolutionArguments, evolutionScaleArgument,
-                statEditArguments
+                statEditArguments, typeEditArguments, moveEditArguments
         );
         if (!processResult) {
             return usageError("Randomization failed");
@@ -841,6 +932,26 @@ public class CliRandomizer {
         System.out.println("-d                 : Save 3DS game as directory (LayeredFS).");
         System.out.println("-u <path to update>: Apply the given 3DS game update before randomization.");
         System.out.println("-l                 : Generate a detailed log file.");
+        System.out.println("--type-edit <pokemon>:<primary>:<secondary>\n" +
+                           "                   : Change the types of one Pokemon. Each type is a type name, or - to leave it as it\n" +
+                           "                     is; the secondary may also be none to remove it. Example: --type-edit\n" +
+                           "                     \"Milotic:water:fairy\". Can be repeated. A type the game does not have is skipped.");
+        System.out.println("--move-edit <move>:<field>=<value>,...\n" +
+                           "                   : Edit one move. Fields: power, accuracy (a number, or never), pp, type, category,\n" +
+                           "                     priority, status, statusChance, flinchChance, recoil, absorb, crit,\n" +
+                           "                     stat1/stat2/stat3 (the stat), stat1Stages, stat1Chance (same for 2 and 3).\n" +
+                           "                     Example: --move-edit \"Flamethrower:power=100,statusChance=30\". Can be repeated.\n" +
+                           "                     What the game cannot store is skipped with a note. The in-game move\n" +
+                           "                     description is rewritten in English and Spanish to match.");
+        System.out.println("--healing-pp <n>   : Base PP for self-recovery moves (1 to 63, 0 = unchanged).\n" +
+                           "--boosting-pp <n>  : Base PP for strong setup moves. Individual move PP edits take priority.");
+        System.out.println("--shop-size <n>    : Every fully randomized shop holds exactly n items (0 = leave as it is).");
+        System.out.println("--level-modifier <percent>\n" +
+                           "                   : Change the level of every trainer, wild, static and gift Pokemon by this percent\n" +
+                           "                     (for example 20 or -10). A nonzero global value replaces the individual level options.");
+        System.out.println("--tm-scope <follow|none|shops|floor|both>\n" +
+                           "                   : Which TM items are randomized, whatever the shop and field item options say:\n" +
+                           "                     none, only those sold in shops, only those on the floor, or both. Default follow.");
         System.out.println("--boost-floor <bst>\n" +
                            "                   : Raise every fully evolved Pokemon below this base stat total up to it (for\n" +
                            "                     example 300), spread over its stats as they are. To raise or lower one chosen\n" +
@@ -848,6 +959,7 @@ public class CliRandomizer {
         System.out.println("--boost-percent <0-100>\n" +
                            "                   : Needs --boost-floor. Instead of lifting the weak, fully evolved Pokemon (below the\n" +
                            "                     floor) up to it, boost each by this percent of its own total.");
+        System.out.println("--trade-any-pokemon : In-game trades accept any offered Pokemon where supported; reward settings stay independent.");
         System.out.println("--evolution <from>:<to>:<method>[:<number>]\n" +
                            "                   : Make <from> evolve into <to>, replacing how it evolves now or adding it. Methods:\n" +
                            "                     level, stone (item), trade, trade-item, happiness and the other FVX evolution\n" +
@@ -921,6 +1033,13 @@ public class CliRandomizer {
                            "                   : Ordinary trainers keep Potion, Super Potion and cheap cures.\n" +
                            "--no-incremental-movesets\n" +
                            "                   : Better movesets may pick the strongest moves at any level (old behaviour).\n" +
+                           "--stone-evolution-learnsets\n" +
+                           "                   : Stone evolutions learn new random moves at pre-evolution learning levels (Gen 1 to 7).\n" +
+                           "--mega-normal-point\n" +
+                           "                   : NPC Mega finales start at the usual player-unlock level, scaled by level settings.\n" +
+                           "--early-player-mega\n" +
+                           "                   : Enable player Mega Evolution before the story unlock (Gen 6 and 7).\n" +
+                           "                     Requires a matching Mega Stone and --accept-code-patches.\n" +
                            "--stone-evolutions-level\n" +
                            "                   : Pokemon with exactly one evolution, and that one by stone, can also evolve by\n" +
                            "                     leveling (Gen 3 to 7). Pokemon with several evolutions are left alone.\n" +

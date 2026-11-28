@@ -61,6 +61,19 @@ public final class SettingsSummary {
                     }
                     for (Map<String, Object> field : fields) {
                         String key = String.valueOf(field.get("key"));
+                        // Modified from FVX, 24/10/2026: suppressed individual percentages do not describe the run.
+                        if (settings.getYaoSettings().getLevelModifierPercent() != 0 && List.of(
+                                "trainersLevelModified", "trainersLevelModifier", "wildLevelsModified", "wildLevelModifier",
+                                "staticLevelModified", "staticLevelModifier", "totemLevelsModified", "totemLevelModifier").contains(key)) continue;
+                        // Report the effective YAO evolution ceiling once, instead of its overridden native value.
+                        if (key.equals("makeEvolutionsEasierLvl")
+                                && (settings.getYaoSettings().getFullyEvolvedByLevel() > 0
+                                || !settings.isMakeEvolutionsEasier())) {
+                            continue;
+                        }
+                        if (key.equals("makeEvolutionsEasierLvl") && settings.getMakeEvolutionsEasierLvl() == 100) {
+                            continue;
+                        }
                         // the generation pool is narrowed by the game itself (a Gen 6 game has no Gen 7 Pokemon), so it
                         // always differs from the plain default without the user having chosen anything
                         if (hiddenFields.contains(key) || !now.containsKey(key) || key.equals("genRestrictions")) {
@@ -140,6 +153,9 @@ public final class SettingsSummary {
         try {
             Map<String, Object> y = YaoJson.extract(yao);
             Json.Obj o = new Json.Obj(y);
+            if (yao.getHealingMovePp() > 0) lines.add("Recovery move base PP: " + yao.getHealingMovePp() + " (individual PP edits take priority)");
+            if (yao.isTradeAnyPokemon()) lines.add("In-game trades accept any offered Pokemon where supported; the configured reward is unchanged.");
+            if (yao.getBoostingMovePp() > 0) lines.add("Strong boosting move base PP: " + yao.getBoostingMovePp() + " (individual PP edits take priority)");
             double shiny = o.number("shinyPercent", 0);
             if (shiny > 0) {
                 lines.add("Real shiny chance: " + trim(shiny) + "% for wild, static, gift, egg and trainer Pokemon");
@@ -199,6 +215,39 @@ public final class SettingsSummary {
                     lines.add("Stat edit: " + name + " " + (pct >= 0 ? "+" : "") + pct + "% on the whole spread");
                 }
             }
+            for (Object e : o.list("typeEdits")) {
+                Json.Obj edit = new Json.Obj((Map<String, Object>) e);
+                String first = edit.string("primary", "");
+                String second = edit.string("secondary", "");
+                lines.add("Type edit: " + speciesName(rom, edit.integer("species", 0))
+                        + (first.isEmpty() ? "" : " primary " + first.toLowerCase(Locale.ROOT))
+                        + (second.isEmpty() ? "" : " secondary " + ("NONE".equals(second) ? "removed" : second.toLowerCase(Locale.ROOT))));
+            }
+            for (Object e : o.list("moveEdits")) {
+                Json.Obj edit = new Json.Obj((Map<String, Object>) e);
+                List<String> parts = new ArrayList<>();
+                for (Map.Entry<String, Object> v : edit.object("values").raw().entrySet()) {
+                    parts.add(v.getKey() + " " + v.getValue());
+                }
+                lines.add("Move edit: " + moveName(rom, edit.integer("move", 0)) + " (" + String.join(", ", parts) + ")");
+            }
+            int shopCount = o.integer("shopItemCount", 0);
+            if (shopCount > 0) {
+                lines.add("Randomized shops hold " + shopCount + " items each");
+            }
+            int levelMod = o.integer("levelModifier", 0);
+            if (levelMod != 0) {
+                lines.add("Level modifier: " + (levelMod > 0 ? "+" : "") + levelMod + "% on every trainer, wild, static, gift and Totem Pokemon; overrides individual level modifiers");
+            }
+            String tmScope = o.string("tmScope", "follow_items");
+            if (!tmScope.equals("follow_items") && !tmScope.equals("follow")) {
+                lines.add("TM scope: " + switch (tmScope) {
+                    case "none" -> "no TM item is randomized";
+                    case "shops" -> "only the TMs sold in shops are randomized";
+                    case "floor" -> "only the TMs on the floor are randomized";
+                    default -> "TMs in shops and on the floor are randomized";
+                });
+            }
             for (Object e : o.list("evolutions")) {
                 Json.Obj evo = new Json.Obj((Map<String, Object>) e);
                 lines.add("Custom evolution: " + speciesName(rom, evo.integer("from", 0)) + " into "
@@ -213,9 +262,16 @@ public final class SettingsSummary {
             if (o.bool("stoneEvolutionsAlsoLevel", false)) {
                 lines.add("Stone evolutions can also be reached by leveling (Pokemon with a single evolution)");
             }
+            if (o.bool("stoneEvolutionLearnsets", false)) {
+                lines.add("Stone evolutions learn new random moves at pre-evolution learning levels");
+            }
+            if (o.bool("earlyPlayerMega", false)) {
+                lines.add("Early player Mega access (matching Mega Stone still required)");
+            }
             int fully = o.integer("fullyEvolvedByLevel", 0);
             if (fully > 0) {
-                lines.add("Every Pokemon is fully evolved by level " + fully);
+                lines.add("Level-based evolution thresholds capped at " + fully
+                        + "; item, weather and other special requirements still apply. Trainer stages follow the trainer evolution setting.");
             }
             Json.Obj scale = o.object("evolutionScale");
             if (scale.integer("percent", 0) > 0) {
@@ -241,7 +297,8 @@ public final class SettingsSummary {
             }
             if (!tiers.isEmpty()) {
                 lines.add("Mega finale: the last Pokemon of " + String.join(", ", tiers)
-                        + (mega.integer("fromLevel", 0) > 0 ? ", only from level " + mega.integer("fromLevel", 0) + " onward" : "")
+                        + (mega.bool("normalPoint",false) ? ", from the normal player-unlock level, adjusted by trainer/global level modifiers"
+                        : mega.integer("fromLevel", 0) > 0 ? ", only from level " + mega.integer("fromLevel", 0) + " onward" : "")
                         + (mega.bool("replace", false) ? "; a last Pokemon without a Mega may be replaced by one that has one" : ""));
             }
             for (Object r : o.list("battleStyleRules")) {
@@ -270,6 +327,18 @@ public final class SettingsSummary {
             // falls through to the number
         }
         return "item #" + id;
+    }
+
+    private static String moveName(RomHandler rom, int number) {
+        try {
+            java.util.List<com.uprfvx.romio.gamedata.Move> moves = rom.getMoves();
+            if (number > 0 && number < moves.size() && moves.get(number) != null) {
+                return moves.get(number).name;
+            }
+        } catch (RuntimeException ignored) {
+            // falls through to the number
+        }
+        return "move #" + number;
     }
 
     private static String speciesName(RomHandler rom, int number) {

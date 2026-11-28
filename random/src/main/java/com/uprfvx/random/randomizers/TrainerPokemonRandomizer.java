@@ -11,6 +11,7 @@ import com.uprfvx.romio.romhandlers.RomHandler;
 import java.util.*;
 import java.util.stream.Collectors;
 
+// Modified from FVX, 24/10/2026: global level scaling overrides individual percentages.
 public class TrainerPokemonRandomizer extends Randomizer {
 
     private Map<Type, SpeciesSet> cachedByType;
@@ -30,13 +31,20 @@ public class TrainerPokemonRandomizer extends Randomizer {
     }
 
     public void applyTrainerLevelModifier() {
-        int levelModifier = settings.getTrainersLevelModifier();
+        int levelModifier = com.uprfvx.random.yao.GlobalLevelModifier.individualPercent(
+                settings, settings.isTrainersLevelModified(), settings.getTrainersLevelModifier());
 
         List<Trainer> currentTrainers = romHandler.getTrainers();
+        int fixedTeams = 0;
         for (Trainer t : currentTrainers) {
+            if (!com.uprfvx.random.yao.GlobalLevelModifier.hasStoredTrainerLevels(romHandler, t)) {
+                fixedTeams++; continue;
+            }
             if (t.isFirstRivalOrFriend() && levelModifier > 0) continue;
             applyLevelModifierToTrainerPokemon(t, levelModifier);
         }
+        if (fixedTeams > 0 && levelModifier != 0) settings.getYaoSettings().addRunNote(
+                "Trainer level modifier: " + fixedTeams + " fixed-level tournament teams kept their native levels.");
         changesMade = true;
     }
 
@@ -898,18 +906,24 @@ public class TrainerPokemonRandomizer extends Randomizer {
             maxLevel = fullyEvolvedLevel;
         }
 
-        while(currentLevel < maxLevel && !currentSpecies.getEvolutionsFrom().isEmpty()) {
-            List<Evolution> possibleEvolutions = currentSpecies.getEvolutionsFrom();
+        Set<Species> seen = new HashSet<>();
+        seen.add(currentSpecies);
+        while(currentLevel <= maxLevel && !currentSpecies.getEvolutionsFrom().isEmpty()) {
+            List<Evolution> possibleEvolutions = currentSpecies.getEvolutionsFrom().stream()
+                    .filter(e -> e.getType() != EvolutionType.NONE && !seen.contains(e.getTo())).toList();
+            if (possibleEvolutions.isEmpty()) break;
             int chosenEvoIndex = random.nextInt(possibleEvolutions.size());
             Evolution chosenEvo = possibleEvolutions.get(chosenEvoIndex);
 
             int level = chosenEvo.getEstimatedEvoLvl();
 
-            if(level >= maxLevel) {
+            if(level > maxLevel) {
                 break;
             }
-            currentLevel = level;
+            // modified from FVX (19/10/2026): an evolution already due at the first fight replaces the base entry.
+            currentLevel = Math.max(currentLevel, level);
             currentSpecies = chosenEvo.getTo();
+            seen.add(currentSpecies);
             evolutions.put(currentLevel, currentSpecies);
         }
 
@@ -937,20 +951,20 @@ public class TrainerPokemonRandomizer extends Randomizer {
     }
 
     private Species evolveAsFarAsLegal(Species species, int level, double evoLvlModifier) {
-        List<Evolution> possibleEvolutions = new ArrayList<>();
-        for (Evolution evo : species.getEvolutionsFrom()) {
-            if (level >= evoLvlModifier * evo.getEstimatedEvoLvl()) {
-                possibleEvolutions.add(evo);
+        // modified from FVX (19/10/2026): stop cyclic graphs and ignore conceptual, non-game evolutions.
+        Set<Species> seen = new HashSet<>();
+        while (seen.add(species)) {
+            List<Evolution> possibleEvolutions = new ArrayList<>();
+            for (Evolution evo : species.getEvolutionsFrom()) {
+                if (evo.getType() != EvolutionType.NONE && !seen.contains(evo.getTo())
+                        && level >= evoLvlModifier * evo.getEstimatedEvoLvl()) {
+                    possibleEvolutions.add(evo);
+                }
             }
+            if (possibleEvolutions.isEmpty()) return species;
+            species = possibleEvolutions.get(random.nextInt(possibleEvolutions.size())).getTo();
         }
-        Evolution chosenEvo;
-        if (possibleEvolutions.isEmpty()) { // No evolutions possible
-            return species;
-        } else {
-            chosenEvo = possibleEvolutions.get(random.nextInt(possibleEvolutions.size()));
-        }
-        Species evolvedSpecies = chosenEvo.getTo();
-        return evolveAsFarAsLegal(evolvedSpecies, level, evoLvlModifier);
+        return species;
     }
 
     public void addTrainerPokemon() {

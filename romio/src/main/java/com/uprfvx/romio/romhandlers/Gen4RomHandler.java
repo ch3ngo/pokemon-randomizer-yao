@@ -266,7 +266,9 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 				loadStatChangesFromEffect(moves[i], secondaryEffectChance);
 				loadStatusFromEffect(moves[i], secondaryEffectChance);
 				loadMiscMoveInfoFromEffect(moves[i], secondaryEffectChance);
+				moves[i].criticalStage = MoveDataEditEncoder.derivedCritStage(moves[i]); // modified from FVX 15/10/2026
 			}
+			snapshotLoadedMoves(moves); // modified from FVX 15/10/2026: YAO move modifier
 		} catch (IOException e) {
 			throw new RomIOException(e);
 		}
@@ -842,8 +844,66 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 		}
 	}
 
+	// Modified from FVX 15/10/2026: YAO move modifier (Phase 14).
+	private Move deriveMoveFromEffect(Move base, int effect, int chanceRaw) {
+		Move m = MoveDataEditEncoder.scratch(base, effect);
+		loadStatChangesFromEffect(m, chanceRaw);
+		loadStatusFromEffect(m, chanceRaw);
+		loadMiscMoveInfoFromEffect(m, chanceRaw);
+		m.criticalStage = MoveDataEditEncoder.derivedCritStage(m);
+		return m;
+	}
+
+	@Override
+	public MoveEditCapabilities getMoveEditCapabilities() {
+		return new MoveEditCapabilities(4,
+				true, true, true, true, true, true,
+				true, true, true, true, true, true, true, 2,
+				true, true, true, false, false, true, 1.0,
+				"Category and priority (-7..5) are explicit bytes. Status type, flinch, stat changes, "
+						+ "recoil (25, 33 or 50%), drain (50%) and increased critical rate are part of the effect "
+						+ "index: an edit is stored by switching to a vanilla effect with exactly that combination. "
+						+ "One shared chance byte (percent) drives the status chance, flinch chance and damaging "
+						+ "stat change chance (Fire Fang style moves use it for both status and flinch).");
+	}
+
+	@Override
+	public List<String> checkMoveEdits() {
+		List<String> warnings = new ArrayList<>();
+		for (int i = 1; i <= Gen4Constants.moveCount && i < moves.length; i++) {
+			encodeMoveEdit(i, moveNarc.files.get(i).clone(), warnings);
+		}
+		return warnings;
+	}
+
+	private void encodeMoveEdit(int i, byte[] data, List<String> warnings) {
+		Move cur = moves[i];
+		Move orig = loadedMoveSnapshot(i);
+		if (cur == null || orig == null) {
+			return;
+		}
+		try {
+			MoveDataEditEncoder.checkUnsupportedBasics(cur, orig, getMoveEditCapabilities(), warnings);
+			Move tackle = loadedMoveSnapshot(MoveIDs.tackle);
+			MoveDataEditEncoder.EffectEncoding enc = MoveDataEditEncoder.encodeEffect(cur, orig,
+					data[7] & 0xFF, loadedMoveSnapshots(), this::deriveMoveFromEffect,
+					MoveDataEditEncoder.ChanceCodec.PERCENT, false, false,
+					tackle == null ? -1 : tackle.effectIndex, warnings);
+			int priority = cur.priority == orig.priority ? data[10]
+					: MoveDataEditEncoder.clamp(cur.priority, -7, 5, "priority", cur, warnings);
+			writeWord(data, 0, enc.effectIndex());
+			data[3] = (byte) MoveDataEditEncoder.powerByte(cur, orig, warnings);
+			data[6] = (byte) MoveDataEditEncoder.ppByte(cur, orig, warnings);
+			data[7] = (byte) enc.chanceRaw();
+			data[10] = (byte) priority;
+		} catch (RuntimeException e) {
+			warnings.add(MoveDataEditEncoder.label(cur) + ": move edit skipped (" + e + ").");
+		}
+	}
+
 	@Override
 	public void saveMoves() {
+		List<String> moveEditWarnings = new ArrayList<>(); // modified from FVX 15/10/2026
 		List<String> moveNames = getStrings(romEntry.getIntValue("MoveNamesTextOffset"));
 		for (int i = 1; i <= Gen4Constants.moveCount; i++) {
 			byte[] data = moveNarc.files.get(i);
@@ -862,7 +922,11 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 			}
 			data[5] = (byte) hitratio;
 			data[6] = (byte) moves[i].pp;
+			// Modified from FVX 15/10/2026: YAO move modifier, write the other edited fields.
+			encodeMoveEdit(i, data, moveEditWarnings);
 		}
+		lastMoveSaveWarnings = moveEditWarnings;
+		MoveDataEditEncoder.printWarnings(moveEditWarnings);
 		// Update pre-composed battle messages with new move names
 		List<String> battleMsgs = getStrings(romEntry.getIntValue("BattleMoveNamesTextOffset"));
 		List<String> oldMoveNames = getStrings(romEntry.getIntValue("MoveNamesTextOffset"));
@@ -2324,6 +2388,30 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 		return encounters;
 	}
 
+	@Override
+	public Map<Integer, List<TrainerLocation>> getTrainerLocations() {
+		if (!trainerLocations.isEmpty()) return trainerLocations;
+		try {
+			byte[] mapNames = readFile(romEntry.getFile("MapTableFile"));
+			List<String> names = getStrings(romEntry.getIntValue("MapNamesTextOffset"));
+			int table = romEntry.getIntValue("MapTableARM9Offset");
+			for (int map = 0; map < mapNames.length / 16; map++) {
+				int header = table + map * 24;
+				int event = readWord(arm9, header + 16);
+				int name = romEntry.getIntValue("MapTableNameIndexSize") == 2
+						? readWord(arm9, header + 18) : arm9[header + 18] & 255;
+				if (event >= eventNarc.files.size() || name >= names.size()) continue;
+				byte[] data = eventNarc.files.get(event);
+				for (int trainer : TrainerLocationReader.ds4Objects(data, trainers.size())) {
+					addTrainerLocation(trainer, map, names.get(name), null);
+				}
+			}
+		} catch (IOException | RuntimeException e) {
+			System.err.println("Trainer locations: could not read some map events: " + e.getMessage());
+		}
+		return trainerLocations;
+	}
+
 	private void loadWildMapNames() {
 		try {
 			wildMapNames = new HashMap<>();
@@ -2722,6 +2810,7 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 	@Override
     public void loadTrainers() {
         trainers.clear();
+        trainerLocations.clear();
         try {
             NARCArchive trs = readNARC(romEntry.getFile("TrainerData"));
             NARCArchive trpokes = readNARC(romEntry.getFile("TrainerPokemon"));
@@ -4005,6 +4094,114 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 
 	private static RomFunctions.StringSizeDeterminer ssd = new RomFunctions.StringLengthSD();
 
+	// Move descriptions, modified from FVX (15/10/2026). One text bank in the language of the ROM. Move boxes have 5
+	// lines, the TM/HM item box 3 lines of the FVX width (Gen4Constants.getTextCharsPerLine).
+	private final MoveDescriptionBanks moveDescriptionBanks = new MoveDescriptionBanks() {
+		@Override
+		List<String> languages() {
+			String lang = MoveDescriptionText.languageFromGameCode(romEntry.getRomCode());
+			if (lang == null || romEntry.getIntValue("MoveDescriptionsTextOffset") <= 0
+					|| romEntry.getIntValue("ItemDescriptionsTextOffset") <= 0) {
+				return new ArrayList<>();
+			}
+			return new ArrayList<>(List.of(lang));
+		}
+
+		@Override
+		List<String> readMoveBank(String language) {
+			return languages().contains(language) ? getStrings(romEntry.getIntValue("MoveDescriptionsTextOffset")) : null;
+		}
+
+		@Override
+		void writeMoveBank(String language, List<String> bank) {
+			setStrings(romEntry.getIntValue("MoveDescriptionsTextOffset"), new ArrayList<>(bank));
+		}
+
+		@Override
+		List<String> readItemBank(String language) {
+			return languages().contains(language) ? getStrings(romEntry.getIntValue("ItemDescriptionsTextOffset")) : null;
+		}
+
+		@Override
+		void writeItemBank(String language, List<String> bank) {
+			setStrings(romEntry.getIntValue("ItemDescriptionsTextOffset"), new ArrayList<>(bank));
+		}
+
+		@Override
+		String lineBreak() {
+			return "\\n";
+		}
+
+		@Override
+		int moveLines() {
+			return 5;
+		}
+
+		@Override
+		int itemLines() {
+			return 3;
+		}
+
+		@Override
+		int rewrappedItemLineWidth(String language) {
+			return Gen4Constants.getTextCharsPerLine(romEntry.getRomType());
+		}
+
+		@Override
+		List<int[]> tmItems() {
+			List<int[]> pairs = new ArrayList<>();
+			List<Integer> tms = getTMMoves();
+			for (int i = 0; tms != null && i < tms.size(); i++) {
+				pairs.add(new int[]{Gen4Constants.tmItemOffset + i, tms.get(i)});
+			}
+			return pairs;
+		}
+
+		@Override
+		List<int[]> hmItems() {
+			List<int[]> pairs = new ArrayList<>();
+			List<Integer> hms = getHMMoves();
+			for (int i = 0; hms != null && i < hms.size(); i++) {
+				pairs.add(new int[]{ItemIDs.hm01 + i, hms.get(i)});
+			}
+			return pairs;
+		}
+
+		@Override
+		boolean encoderAccepts(int codePoint) {
+			return text.UnicodeParser.d.containsKey(new String(Character.toChars(codePoint)));
+		}
+	};
+
+	@Override
+	List<String> getTMHMItemDescriptions(String language) {
+		return moveDescriptionBanks.getTMHMItemDescriptions(language);
+	}
+
+	@Override
+	public List<String> getMoveDescriptionLanguages() {
+		return moveDescriptionBanks.languages();
+	}
+
+	@Override
+	public List<String> getMoveDescriptions(String language) {
+		return moveDescriptionBanks.getMoveDescriptions(language);
+	}
+
+	@Override
+	public int maxMoveDescriptionLength(String language) {
+		return moveDescriptionBanks.maxMoveDescriptionLength(language);
+	}
+
+	@Override
+	public Set<Integer> setMoveDescriptions(String language, Map<Integer, String> descriptionsByMoveNumber) {
+		try {
+			return moveDescriptionBanks.setMoveDescriptions(language, descriptionsByMoveNumber);
+		} catch (RuntimeException e) {
+			return new TreeSet<>();
+		}
+	}
+
 	@Override
 	public int getTMCount() {
 		return Gen4Constants.tmCount;
@@ -4489,19 +4686,9 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 			}
 		}
 
-		if (changeWithOtherEvos) {
-			for (Species pkmn : pokes) {
-				if (pkmn != null) {
-					for (Evolution evo : pkmn.getEvolutionsFrom()) {
-						if (evo.getType() == EvolutionType.WITH_OTHER) {
-							// Replace w/ level 35 or the estimated evo level if useEstimatedEvoLvl
-							markImprovedEvolutions(pkmn);
-							evo.updateEvolutionMethod(EvolutionType.LEVEL, 35, useEstimatedLevels);
-						}
-					}
-				}
-			}
-		}
+
+		// modified from FVX (19/10/2026): easier evolution removes environmental restrictions.
+		simplifyEvolutionRequirements(useEstimatedLevels);
 	}
 
 	@Override
@@ -4895,6 +5082,17 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 		return string.length();
 	}
 
+	/** Added 15/10/2026 (YAO): every character must exist in the Gen 4 text table. */
+	@Override
+	public boolean canEncodeText(String value) {
+		for (int i = 0; i < value.length(); i++) {
+			if (!text.UnicodeParser.d.containsKey(String.valueOf(value.charAt(i)))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	@Override
 	public boolean setIntroPokemon(Species pk) {
 		try {
@@ -5148,6 +5346,41 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 		this.writeFieldItemsIds(fieldItemIds);
 	}
 
+    // modified from FVX (19/10/2026): NPC trade checks are in scripts, not a wildcard trade-table species.
+    private Map<Integer, List<Integer>> anySpeciesTradeScriptSites() {
+        Map<Integer, List<Integer>> sites = new LinkedHashMap<>();
+        boolean hgss = romEntry.getRomType() == Gen4Constants.Type_HGSS;
+        for (int index = 0; index < scriptNarc.files.size(); index++) {
+            List<Integer> found = AnySpeciesTradePatch.dsSites(scriptNarc.files.get(index), hgss ? 472 : 552, hgss ? 473 : 553);
+            if (!found.isEmpty()) sites.put(index, found);
+        }
+        return sites;
+    }
+
+    @Override
+    public FeatureAvailability checkAnySpeciesInGameTrades() {
+        if (anySpeciesInGameTradeEnabled) return FeatureAvailability.yes();
+        int expected = romEntry.getRomType() == Gen4Constants.Type_HGSS ? 10 : 4;
+        int found = anySpeciesTradeScriptSites().values().stream().mapToInt(List::size).sum();
+        return found == expected ? FeatureAvailability.yes()
+                : FeatureAvailability.no("NPC trade scripts do not match the expected layout (" + found + "/" + expected + ").");
+    }
+
+    @Override
+    public PatchResult applyAnySpeciesInGameTrades() {
+        FeatureAvailability support = checkAnySpeciesInGameTrades();
+        if (!support.available()) return PatchResult.notApplied(support.reason());
+        if (!anySpeciesInGameTradeEnabled) {
+            for (var site : anySpeciesTradeScriptSites().entrySet()) {
+                AnySpeciesTradePatch.applyDs(scriptNarc.files.get(site.getKey()), site.getValue());
+            }
+            anySpeciesInGameTradeEnabled = true;
+        }
+        return PatchResult.applied("NPC trades accept any non-egg species. "
+                + (romEntry.getRomType() == Gen4Constants.Type_HGSS
+                ? "Blackthorn's gender restriction is removed; native form safety checks remain." : "Rewards and completion flags remain unchanged."));
+    }
+
 	@Override
 	public List<InGameTrade> getInGameTrades() {
 		List<InGameTrade> trades = new ArrayList<>();
@@ -5371,9 +5604,10 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 		if (romEntry.getIntValue("TMMovesReusableFunctionOffset") != 0) {
 			available |= MiscTweak.REUSABLE_TMS.getValue();
 		}
-       // if (romEntry.getArrayValue("HMMovesReusableFunctionOffsets").length != 0) {
+        // Modified from FVX (15/10/2026): only offered when every call to patch is verified in this ROM.
+        if (forgettableHMsPatchable()) {
             available |= MiscTweak.FORGETTABLE_HMS.getValue();
-        //}
+        }
         available |= MiscTweak.FAST_EGG_HATCHING.getValue();
 		available |= MiscTweak.NO_EV_YIELDS.getValue();
         return available;
@@ -5690,50 +5924,77 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 		// Thanks to AdAstra for discovering this method,
 		// and the offsets needed for Platinum (U) and HeartGold (U).
 
+		// Modified from FVX (15/10/2026): every call site is verified first (forgettableHMsPatchable); if one does not
+		// match, nothing is written and a warning is printed instead of stopping the randomization.
+		if (!forgettableHMsPatchable()) {
+			System.err.println("WARNING: Forgettable HMs was not applied to " + romEntry.getName()
+					+ ": the code at HMMovesForgettableFunctionOffsets is not the expected HM check call."
+					+ " The game is left unchanged.");
+			return;
+		}
 		byte[] r0FalseOps = RomFunctions.hexToBytes("C0 46 00 20");
 		int[] offsets = romEntry.getArrayValue("HMMovesForgettableFunctionOffsets");
-		int expectedOffsetsLength = new int[]{2, 2, 3}[romEntry.getRomType()];
-		if (offsets.length != expectedOffsetsLength) {
-			throw new RuntimeException("Unexpected length of HMMovesForgettableFunctionOffsets array. Expected "
-					+ expectedOffsetsLength + ", was " + offsets.length + ".");
-		}
-
 		try {
-			if (romEntry.getRomType() == Gen4Constants.Type_DP) {
-				// In-battle / Overlay 9
-				byte[] ol = readOverlay(9);
-				writeHMForgettablePatch(ol, offsets[0], r0FalseOps);
-				writeOverlay(9, ol);
-				// Overworld / ARM9
-				writeHMForgettablePatch(arm9, offsets[1], r0FalseOps);
-			} else if (romEntry.getRomType() == Gen4Constants.Type_Plat) {
-				// In-battle / Overlay 13
-				byte[] ol = readOverlay(13);
-				writeHMForgettablePatch(ol, offsets[0], r0FalseOps);
-				writeOverlay(13, ol);
-				// Overworld / ARM9
-				writeHMForgettablePatch(arm9, offsets[1], r0FalseOps);
-			} else { // HGSS
-				// In-battle / Overlay 8
-				byte[] ol = readOverlay(8);
-				writeHMForgettablePatch(ol, offsets[0], r0FalseOps);
-				writeOverlay(8, ol);
-				// Overworld / ARM9
-				writeHMForgettablePatch(arm9, offsets[1], r0FalseOps);
-				writeHMForgettablePatch(arm9, offsets[2], r0FalseOps);
+			int overlay = forgettableHMsOverlay();
+			// In-battle / overlay
+			byte[] ol = readOverlay(overlay);
+			writeBytes(ol, offsets[0], r0FalseOps);
+			writeOverlay(overlay, ol);
+			// Overworld / ARM9
+			for (int i = 1; i < offsets.length; i++) {
+				writeBytes(arm9, offsets[i], r0FalseOps);
 			}
 		} catch (IOException e) {
 			throw new RomIOException(e);
 		}
     }
 
-	private void writeHMForgettablePatch(byte[] data, int offset, byte[] r0FalseOps) {
-		if (data[offset + 4] != 0x01 || data[offset + 5] != 0x28) {
-			throw new RuntimeException("Expected 01 28, was " +
-					RomFunctions.bytesToHexBlock(data, offset + 4, 2) + " ." +
-					"Likely HMMovesForgettableFunctionOffsets is faulty.");
+	/** Added 15/10/2026: the battle overlay holding the first HM check call (DP 9, Platinum 13, HGSS 8). */
+	private int forgettableHMsOverlay() {
+		return new int[]{9, 13, 8}[romEntry.getRomType()];
+	}
+
+	/** Added 15/10/2026: cached result of {@link #forgettableHMsPatchable()}. */
+	private Boolean forgettableHMsPatchableCache;
+
+	/**
+	 * Added 15/10/2026: whether every HMMovesForgettableFunctionOffsets entry points at a Thumb "bl" followed by
+	 * "cmp r0, #1" (01 28), in the battle overlay (first offset) and the ARM9 (the others). Changes nothing.
+	 */
+	private boolean forgettableHMsPatchable() {
+		if (forgettableHMsPatchableCache == null) {
+			forgettableHMsPatchableCache = computeForgettableHMsPatchable();
 		}
-		writeBytes(data, offset, r0FalseOps);
+		return forgettableHMsPatchableCache;
+	}
+
+	private boolean computeForgettableHMsPatchable() {
+		int[] offsets = romEntry.getArrayValue("HMMovesForgettableFunctionOffsets");
+		int type = romEntry.getRomType();
+		if (type < 0 || type > 2 || offsets.length != new int[]{2, 2, 3}[type]) {
+			return false;
+		}
+		try {
+			if (!isHMCheckCall(readOverlay(forgettableHMsOverlay()), offsets[0])) {
+				return false;
+			}
+		} catch (IOException | RuntimeException e) {
+			return false;
+		}
+		for (int i = 1; i < offsets.length; i++) {
+			if (!isHMCheckCall(arm9, offsets[i])) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isHMCheckCall(byte[] data, int offset) {
+		if (data == null || offset < 0 || offset + 6 > data.length) {
+			return false;
+		}
+		boolean thumbBl = (data[offset + 1] & 0xF8) == 0xF0 && (data[offset + 3] & 0xF8) == 0xF8;
+		return thumbBl && data[offset + 4] == 0x01 && data[offset + 5] == 0x28;
 	}
 
 	@Override

@@ -1,8 +1,9 @@
-# Stat booster
+# Pokemon modifier and automatic stat boosts
 
-Make weak Pokemon worth using.
+The Pokemon modifier in the web interface edits one Pokemon's base stats and types. Quick mode scales its stats by a percentage, including reductions. Fine-tune mode sets individual stats within the loaded game's limits. Empty type fields keep the current type; "No second type" removes the secondary type. Types absent from the game are skipped with a warning.
 
-- **Boost chosen Pokemon:** raise a Pokemon's base stat total by a percentage (1 to 300). The increase is spread over its stats in proportion, so a fast Pokemon stays fast, and no stat goes above 255.
-- **Floor:** raise every Pokemon below a base stat total (for example 300) up to it.
+Where the game has Mega Evolutions, their forms appear separately in the picker. Editing a base form does not automatically edit its Mega forms. Alternate forms retain separate internal IDs in saved presets.
 
-Nothing is ever lowered. Shedinja keeps its 1 HP. The boost runs after the stat randomization, so it also applies to randomized stats. The log lists how many Pokemon were changed and some examples.
+Automatic stat boosts are separate: fully evolved Pokemon below a chosen base stat total can be raised to that floor, or boosted proportionally. Automatic boosts do not lower stats. Manual edits run after automatic boosts and take priority.
+
+CLI: `--stat-edit` and `--type-edit`. The log and guide show the final data.

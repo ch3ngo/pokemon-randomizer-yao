@@ -90,6 +90,7 @@ public final class HtmlGuideWriter {
         meta.put("code", randomized.getROMCode());
         meta.put("generation", randomized.generationOfPokemon());
         meta.put("seed", seed);
+        meta.put("guideId", java.util.UUID.randomUUID().toString());
         // the page opens in the language of the game (English or Spanish), the reader can switch it
         String romLang = GuideNames.romLang(randomized);
         meta.put("lang", romLang.equals("es") ? "es" : "en");

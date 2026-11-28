@@ -15,7 +15,8 @@ Everything described in these pages has been built and checked on the games list
 - [Real shiny chance](Real-shiny-chance)
 - [Egg box](Egg-box)
 - [Shops](Shops): your own shop items and protected items.
-- [Stat booster](Stat-booster)
+- [Pokemon modifier and stat boosts](Stat-booster)
+- [Move modifier and group PP](Move-modifier)
 - [Custom evolutions](Custom-evolutions)
 - [Mega finale (experimental)](Mega-finale)
 - [Battle style rules](Battle-style-rules)

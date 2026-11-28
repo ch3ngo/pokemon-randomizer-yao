@@ -33,6 +33,27 @@ public abstract class AbstractGBRomHandler extends AbstractRomHandler {
 
     protected byte[] rom;
     protected byte[] originalRom;
+
+    /** Modified from FVX (23/10/2026): checkpoints bytes and allocator, including deferred GB serializers. */
+    @Override
+    public PatchResult trySetMovesLearnt(java.util.Map<Integer, java.util.List<com.uprfvx.romio.gamedata.MoveLearnt>> movesets) {
+        byte[] before = rom.clone();
+        var space = getFreedSpace().snapshot();
+        var oldMoves = getMovesLearnt();
+        try {
+            setMovesLearnt(movesets);
+            flushExpandedLearnsets();
+            return PatchResult.applied("Level-up learnsets written with a ROM capacity check.");
+        } catch (RuntimeException failure) {
+            rom = before;
+            getFreedSpace().restore(space);
+            // GB stores the map in memory; GBA reads directly from the restored bytes.
+            if (generationOfPokemon() <= 2) setMovesLearnt(oldMoves);
+            return PatchResult.notApplied("Learnset expansion was rolled back: " + failure.getMessage());
+        }
+    }
+
+    protected void flushExpandedLearnsets() { }
     private String loadedFileName;
     private long actualCRC32;
 

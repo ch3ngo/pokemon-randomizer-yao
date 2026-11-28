@@ -61,8 +61,28 @@ public abstract class AbstractRomHandler implements RomHandler {
 
     private List<Type> starterTypeTriangle = null;
 
+    // modified from FVX (19/10/2026): record successful trade patches separately from requested settings.
+    protected boolean anySpeciesInGameTradeEnabled;
+
+    @Override
+    public boolean isAnySpeciesInGameTradeEnabled() { return anySpeciesInGameTradeEnabled; }
+
     protected final List<TrainerClass> trainerClasses = new ArrayList<>();
     protected final List<Trainer> trainers = new ArrayList<>();
+    // modified from FVX (19/10/2026): keep map references independent of randomized trainer names and teams.
+    protected final Map<Integer, List<TrainerLocation>> trainerLocations = new LinkedHashMap<>();
+
+    @Override
+    public Map<Integer, List<TrainerLocation>> getTrainerLocations() {
+        return trainerLocations;
+    }
+
+    protected void addTrainerLocation(int trainer, int map, String name, String spanishName) {
+        if (trainer <= 0 || name == null || name.isBlank()) return;
+        TrainerLocation location = new TrainerLocation(map, name, spanishName == null ? name : spanishName);
+        List<TrainerLocation> locations = trainerLocations.computeIfAbsent(trainer, ignored -> new ArrayList<>());
+        if (!locations.contains(location)) locations.add(location);
+    }
 
     /*
      * Public Methods, implemented here for all gens. Unlikely to be overridden.
@@ -441,6 +461,12 @@ public abstract class AbstractRomHandler implements RomHandler {
         }
     }
 
+    // modified from FVX (19/10/2026): shared across every supported cartridge and language.
+    protected void simplifyEvolutionRequirements(boolean useEstimatedLevels) {
+        EasierEvolutionMethods.apply(getSpeciesSetInclFormes(), generationOfPokemon(), useEstimatedLevels,
+                this::markImprovedEvolutions);
+    }
+
     protected boolean hadEvolutionOfType(Species pk, EvolutionType et) {
         List<Evolution> evos = preImprovedEvolutions.get(pk);
         if (evos == null) {
@@ -719,6 +745,36 @@ public abstract class AbstractRomHandler implements RomHandler {
         return true;
     }
 
+    // Move descriptions, modified from FVX (15/10/2026). DEFAULT: the game stores none (Gen 1, Gen 2).
+
+    @Override
+    public List<String> getMoveDescriptionLanguages() {
+        return new ArrayList<>();
+    }
+
+    @Override
+    public List<String> getMoveDescriptions(String language) {
+        return null;
+    }
+
+    @Override
+    public int maxMoveDescriptionLength(String language) {
+        return 0;
+    }
+
+    @Override
+    public Set<Integer> setMoveDescriptions(String language, Map<Integer, String> descriptionsByMoveNumber) {
+        return new HashSet<>();
+    }
+
+    /**
+     * Flat bag descriptions of the TM items then the HM items, in {@link #getTMMoves()}/{@link #getHMMoves()} order,
+     * for one language, or null. For checks and tests (15/10/2026).
+     */
+    List<String> getTMHMItemDescriptions(String language) {
+        return null;
+    }
+
     @Override
     public boolean canTMsBeHeld() {
         return false;
@@ -938,7 +994,10 @@ public abstract class AbstractRomHandler implements RomHandler {
 
     @Override
     public Set<Item> getAllowedItems() {
-        return getItems().stream().filter(item -> item != null && item.isAllowed()).collect(Collectors.toSet());
+        // modified from FVX (19/10/2026): mail is never an automatic random item, even with bad items allowed.
+        // Item IDs are normalized across generations by the handlers.
+        return getItems().stream().filter(item -> item != null && item.isAllowed()
+                && (item.getId() < ItemIDs.mail1 || item.getId() > ItemIDs.mail12)).collect(Collectors.toSet());
     }
 
     @Override
@@ -1044,6 +1103,59 @@ public abstract class AbstractRomHandler implements RomHandler {
     }
 
     public abstract List<BufferedImage> getAllPokemonImages();
+
+    // Modified from FVX 15/10/2026: YAO move modifier (Phase 14). Snapshot of every move as loaded,
+    // so saveMoves() can write a field back only when it was edited.
+    private final Map<Integer, Move> movesAsLoaded = new HashMap<>();
+    protected List<String> lastMoveSaveWarnings = new ArrayList<>();
+
+    /** Call at the end of loadMoves(): remembers every move as loaded. */
+    protected void snapshotLoadedMoves(Move[] loaded) {
+        movesAsLoaded.clear();
+        if (loaded == null) {
+            return;
+        }
+        for (int i = 0; i < loaded.length; i++) {
+            if (loaded[i] != null) {
+                movesAsLoaded.put(i, new Move(loaded[i]));
+            }
+        }
+    }
+
+    /** The snapshot of the move at this index of the handler's moves array (not a copy, do not modify). */
+    protected Move loadedMoveSnapshot(int index) {
+        return movesAsLoaded.get(index);
+    }
+
+    /** All snapshotted moves (not copies, do not modify). */
+    protected Collection<Move> loadedMoveSnapshots() {
+        return Collections.unmodifiableCollection(movesAsLoaded.values());
+    }
+
+    @Override
+    public Move getMoveAsLoaded(int moveNumber) {
+        for (Move m : movesAsLoaded.values()) {
+            if (m.number == moveNumber) {
+                return new Move(m);
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public MoveEditCapabilities getMoveEditCapabilities() {
+        return MoveEditCapabilities.NONE;
+    }
+
+    @Override
+    public List<String> checkMoveEdits() {
+        return new ArrayList<>();
+    }
+
+    @Override
+    public List<String> getLastMoveSaveWarnings() {
+        return new ArrayList<>(lastMoveSaveWarnings);
+    }
 
     @Override
     public boolean saveRom(String filename, long seed, boolean saveAsDirectory) {

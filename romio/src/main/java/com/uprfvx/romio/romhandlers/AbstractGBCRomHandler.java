@@ -568,4 +568,31 @@ public abstract class AbstractGBCRomHandler extends AbstractGBRomHandler {
         String name = getRomEntry().getName();
         return name.contains("(U)") || name.contains("SpeedChoice");
     }
+
+    /** Added 15/10/2026 (YAO): the language is the letter in the entry name, for example "Crystal (S)". */
+    @Override
+    public String getTextLanguage() {
+        if (isEnglish()) {
+            return "en";
+        }
+        String name = getRomEntry().getName();
+        if (name.contains("(S)")) return "es";
+        if (name.contains("(F)")) return "fr";
+        if (name.contains("(G)") || name.contains("(D)")) return "de";
+        if (name.contains("(I)")) return "it";
+        if (name.contains("(J)")) return "ja";
+        if (name.contains("(K)")) return "ko";
+        return null;
+    }
+
+    /** Added 15/10/2026 (YAO): every character must exist in the game's text table. */
+    @Override
+    public boolean canEncodeText(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (!d.containsKey(String.valueOf(value.charAt(i)))) {
+                return false;
+            }
+        }
+        return true;
+    }
 }

@@ -85,6 +85,57 @@ public final class EditArguments {
         }
     }
 
+    /**
+     * {@code --type-edit <pokemon>:<primary>:<secondary>} (v1.1.0): a type name, "-" to leave a slot as it is, and for
+     * the secondary type "none" to remove it. For example {@code Milotic:water:fairy} or {@code Gyarados:-:none}.
+     */
+    public static void applyTypeEdits(YaoSettings yao, List<Species> species, List<String> arguments) {
+        for (String raw : arguments) {
+            String argument = raw == null ? "" : raw.strip();
+            String[] parts = argument.split(":", -1);
+            if (parts.length != 3) {
+                yao.addWarning("Type edit \"" + argument + "\" needs <pokemon>:<primary type or ->:<secondary type, "
+                        + "- or none>; skipped.");
+                continue;
+            }
+            Species sp = resolveSpecies(parts[0], species, yao, argument);
+            if (sp == null) {
+                continue;
+            }
+            yao.addTypeEdit(sp.getNumber(), parts[1], parts[2]);
+        }
+    }
+
+    /**
+     * {@code --move-edit <move>:<field>=<value>,<field>=<value>} (v1.1.0), for example
+     * {@code Flamethrower:power=100,statusChance=30,pp=20}. The fields are the keys of {@link MoveEditor#FIELD_KEYS}.
+     */
+    public static void applyMoveEdits(YaoSettings yao, List<Move> moves, List<String> arguments) {
+        for (String raw : arguments) {
+            String argument = raw == null ? "" : raw.strip();
+            int colon = argument.indexOf(':');
+            if (colon <= 0) {
+                yao.addWarning("Move edit \"" + argument + "\" needs <move>:<field>=<value>,...; skipped.");
+                continue;
+            }
+            Move move = resolveMove(argument.substring(0, colon), moves);
+            if (move == null) {
+                yao.addWarning("No move called \"" + argument.substring(0, colon).strip() + "\" in this game; skipped.");
+                continue;
+            }
+            Map<String, String> values = new java.util.LinkedHashMap<>();
+            for (String pair : argument.substring(colon + 1).split(",")) {
+                int eq = pair.indexOf('=');
+                if (eq <= 0) {
+                    yao.addWarning("Move edit part \"" + pair.strip() + "\" is not <field>=<value>; skipped.");
+                    continue;
+                }
+                values.put(pair.substring(0, eq).strip(), pair.substring(eq + 1).strip());
+            }
+            yao.addMoveEdit(move.number, values);
+        }
+    }
+
     public static void applyPercent(YaoSettings yao, String argument) {
         Integer percent = argument == null ? null : parseInt(argument);
         if (percent == null) {

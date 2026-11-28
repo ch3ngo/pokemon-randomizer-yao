@@ -580,15 +580,15 @@
    "tooltip": "When this is selected and abilities are randomized, non-split evolutions of a Pokemon will inherit that Pokemon's random abilities."
   },
   "banTrappingAbilities": {
-   "label": "Trapping Abilities",
+   "label": "Ban Trapping Abilities",
    "tooltip": "When abilities are randomized, ban abilities that can prevent the opponent from fleeing/switching out from being selected.\n\nThis bans Arena Trap, Magnet Pull and Shadow Tag.\n\nHas no effect if abilities are not randomized.\n\nPokemon that have a trapping ability to begin with will still have their abilities randomized, unlike how Wonder Guard is treated."
   },
   "banNegativeAbilities": {
-   "label": "Negative Abilities",
+   "label": "Ban Negative Abilities",
    "tooltip": "When abilities are randomized, ban abilities that are purely negative in nature from being chosen.\n\nThis bans Defeatist, Slow Start, Truant, Klutz, Stall.\n\nHas no effect if abilities are not randomized.\n\nPokemon that have a negative ability to begin with will still have their abilities randomized, unlike how Wonder Guard is treated."
   },
   "banBadAbilities": {
-   "label": "Bad Abilities",
+   "label": "Ban Bad Abilities",
    "tooltip": "When abilities are randomized, ban bad abilities.\n\nThis bans Minus, Plus, Anticipation, Forewarn, Frisk, Honey Gather, Aura Break, Receiver, Power of Alchemy.\nIf \"Double Battle Mode\" for Trainers is not selected, it also bans Friend Guard, Healer, Telepathy, Symbiosis, Battery.\n\nHas no effect if abilities are not randomized."
   },
   "abilitiesFollowMegaEvolutions": {
@@ -632,14 +632,14 @@
   },
   "makeEvolutionsEasier": {
    "label": "Make Evolutions Easier",
-   "tooltip": "Makes the non-level evolution requirements easier, for shorter playthroughs.\nPokemon that normally evolve by having another specific Pokemon in the party will instead evolve at level 35.\nPokemon that evolve via friendship will evolve at 160 happiness (down from 220), similar to how it works in the Switch Pokemon games.\nTakes effect regardless of whether evolutions are randomized or not.\n\nThis does NOT change when level-up evolutions happen. For that, use the separate \"Every Pokemon is fully evolved by level\" control below, which works on its own and also affects rivals and every other trainer."
+   "tooltip": "Remove weather, time, location, party, known-move, beauty and affection restrictions. Existing level thresholds are preserved; non-level methods use estimated levels when enabled, otherwise level 35. Branching evolutions use distinct stones so every form stays reachable. Friendship requirements are reduced where supported. Trade evolutions are controlled separately by Change Impossible Evolutions. This does not force trainer teams to evolve."
   },
   "makeEvolutionsEasierLvl": {
-   "label": "Every Pokemon is fully evolved by level",
-   "tooltip": "Use this slider to select the level by which every Pokemon shall be evolved to its final stage if 'Make Evolutions Easier' is checked above.\nIf the maximum value of this slider is selected, evolution levels will not be changed (other evolution improvements of 'Make Evolutions Easier' still apply).",
+   "label": "Maximum level-based evolution threshold",
+   "tooltip": "Cap level-based evolution thresholds when Make Evolutions Easier is enabled. The easier-evolution option also removes environmental requirements. This does not force trainer teams to evolve. At 100, this slider does not lower existing evolution levels.",
    "dependsOn": "makeEvolutionsEasier",
    "min": 30,
-   "max": 55,
+   "max": 100,
    "step": 1
   },
   "removeTimeBasedEvolutions": {

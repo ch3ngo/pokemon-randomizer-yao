@@ -10,13 +10,17 @@ import java.nio.ByteBuffer;
  * <br><br>
  * <b>Warning</b>: this changes the pointer offset of the underlying RandomAccessFile,
  * so make sure to reset the pointer after using this class.
+ * <br><br>
+ * Modified from FVX (24/11/2026): the window size is a {@code long}, so an entry larger than 2 GiB can still
+ * be opened. The sequential read methods keep their int positions, which is enough for the small archives that
+ * are read through this class; {@link #readFully()} refuses to allocate an array that cannot hold the file.
  */
 public class RandomAccessWindowInput implements RomfsFileInput {
 
     private final RandomAccessFile raf;
     private final long baseOffset;
-    private final int size;
-    private int pos;
+    private final long size;
+    private long pos;
 
     /**
      * Creates a RandomAccessFileWindow from a RandomAccessFile.
@@ -24,7 +28,7 @@ public class RandomAccessWindowInput implements RomfsFileInput {
      * @param baseOffset The offset in the underlying RandomAccessFile where this window starts.
      * @param size The size of this window.
      */
-    public RandomAccessWindowInput(RandomAccessFile raf, long baseOffset, int size) {
+    public RandomAccessWindowInput(RandomAccessFile raf, long baseOffset, long size) {
         this.raf = raf;
         this.baseOffset = baseOffset;
         this.size = size;
@@ -34,7 +38,7 @@ public class RandomAccessWindowInput implements RomfsFileInput {
         return size;
     }
 
-    public void setPosition(int pos) throws IOException {
+    public void setPosition(long pos) throws IOException {
         if (pos < 0) {
             throw new IllegalArgumentException("pos must be >= 0");
         }
@@ -46,16 +50,19 @@ public class RandomAccessWindowInput implements RomfsFileInput {
     }
 
     public byte[] readFully() throws IOException {
-        byte[] b = new byte[size];
+        if (size > Integer.MAX_VALUE) {
+            throw new IOException("File is too large to read into a single array (" + size + " bytes)");
+        }
+        byte[] b = new byte[(int) size];
         raf.seek(baseOffset);
-        raf.read(b);
+        raf.readFully(b);
         return b;
     }
 
     // read normally, not in little endian
     public void read(byte[] b) throws IOException {
         setPosition(pos);
-        raf.read(b);
+        raf.readFully(b);
         pos += b.length;
     }
 
@@ -77,7 +84,7 @@ public class RandomAccessWindowInput implements RomfsFileInput {
     public int readShort() throws IOException {
         byte[] bytes = new byte[2];
         setPosition(pos);
-        raf.read(bytes, 0, 2);
+        raf.readFully(bytes, 0, 2);
         pos += 2;
         ByteBuffer buf = ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
         return buf.getShort() & 0xFFFF;
@@ -86,7 +93,7 @@ public class RandomAccessWindowInput implements RomfsFileInput {
     public int readInt() throws IOException {
         byte[] bytes = new byte[4];
         setPosition(pos);
-        raf.read(bytes, 0, 4);
+        raf.readFully(bytes, 0, 4);
         pos += 4;
         ByteBuffer buf = ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
         return buf.getInt();

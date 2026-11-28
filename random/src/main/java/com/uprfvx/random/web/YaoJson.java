@@ -28,6 +28,11 @@ final class YaoJson {
     }
 
     static void apply(YaoSettings yao, Json.Obj in) {
+        yao.setHealingMovePp(in.integer("healingMovePp", 0));
+        yao.setTradeAnyPokemon(in.bool("tradeAnyPokemon", false));
+        yao.setStoneEvolutionLearnsets(in.bool("stoneEvolutionLearnsets", false));
+        yao.setEarlyPlayerMega(in.bool("earlyPlayerMega", false));
+        yao.setBoostingMovePp(in.integer("boostingMovePp", 0));
         if (in.has("shinyPercent")) {
             yao.setShinyChancePercent(in.number("shinyPercent", 0));
         }
@@ -70,6 +75,37 @@ final class YaoJson {
                 }
             }
         }
+        // Added (15/10/2026, v1.1.0): type edits, move edits, shop item count, level modifier, TM scope.
+        for (Object entry : in.list("typeEdits")) {
+            if (entry instanceof Map<?, ?> m) {
+                @SuppressWarnings("unchecked") Json.Obj o = new Json.Obj((Map<String, Object>) m);
+                yao.addTypeEdit(o.integer("species", 0), o.string("primary", ""), o.string("secondary", ""));
+            }
+        }
+        for (Object entry : in.list("moveEdits")) {
+            if (entry instanceof Map<?, ?> m) {
+                @SuppressWarnings("unchecked") Json.Obj o = new Json.Obj((Map<String, Object>) m);
+                Map<String, String> values = new LinkedHashMap<>();
+                Json.Obj fields = o.object("values");
+                for (String key : com.uprfvx.random.yao.MoveEditor.FIELD_KEYS) {
+                    if (fields.has(key)) {
+                        Object raw = fields.raw().get(key);
+                        values.put(key, raw instanceof Number n && n.doubleValue() == Math.rint(n.doubleValue())
+                                ? String.valueOf(n.longValue()) : String.valueOf(raw));
+                    }
+                }
+                yao.addMoveEdit(o.integer("move", 0), values);
+            }
+        }
+        if (in.has("shopItemCount")) {
+            yao.setShopItemCount(in.integer("shopItemCount", 0));
+        }
+        if (in.has("levelModifier")) {
+            yao.setLevelModifierPercent(in.integer("levelModifier", 0));
+        }
+        if (in.has("tmScope")) {
+            yao.setTmScope(in.string("tmScope", "follow"));
+        }
         for (Object entry : in.list("removals")) {
             if (entry instanceof Map<?, ?> m) {
                 @SuppressWarnings("unchecked") Json.Obj o = new Json.Obj((Map<String, Object>) m);
@@ -101,10 +137,11 @@ final class YaoJson {
         // Modified (12/10/2026): megaFinale is an object of independent tiers plus a start level.
         Json.Obj mega = in.object("megaFinale");
         if (mega.has("gymLeaders") || mega.has("league") || mega.has("evilBosses") || mega.has("otherBosses")
-                || mega.has("everyone") || mega.has("fromLevel")) {
+                || mega.has("everyone") || mega.has("fromLevel") || mega.has("normalPoint")) {
             yao.setMegaFinaleTiers(mega.bool("gymLeaders", false), mega.bool("league", false), mega.bool("evilBosses", false),
                     mega.bool("otherBosses", false), mega.bool("everyone", false), mega.integer("fromLevel", 0));
             yao.setMegaFinaleReplace(mega.bool("replace", false));
+            yao.setMegaNormalPoint(mega.bool("normalPoint", false));
         }
         for (Object entry : in.list("battleStyleRules")) {
             if (entry instanceof Map<?, ?> m) {
@@ -141,6 +178,11 @@ final class YaoJson {
 
     static Map<String, Object> extract(YaoSettings yao) {
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("healingMovePp", yao.getHealingMovePp());
+        out.put("tradeAnyPokemon", yao.isTradeAnyPokemon());
+        out.put("stoneEvolutionLearnsets", yao.isStoneEvolutionLearnsets());
+        out.put("earlyPlayerMega", yao.isEarlyPlayerMega());
+        out.put("boostingMovePp", yao.getBoostingMovePp());
         out.put("shinyPercent", yao.getShinyChancePercent());
         out.put("locke", yao.getLockeMode().name().toLowerCase(Locale.ROOT));
         out.put("keepBasicShopItems", yao.isKeepBasicShopItems());
@@ -173,6 +215,26 @@ final class YaoJson {
             statEdits.add(m);
         }
         out.put("statEdits", statEdits);
+        List<Object> typeEdits = new ArrayList<>();
+        for (YaoSettings.TypeEdit e : yao.getTypeEdits()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("species", e.speciesNumber());
+            m.put("primary", e.primary());
+            m.put("secondary", e.secondary());
+            typeEdits.add(m);
+        }
+        out.put("typeEdits", typeEdits);
+        List<Object> moveEdits = new ArrayList<>();
+        for (YaoSettings.MoveEdit e : yao.getMoveEdits()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("move", e.moveNumber());
+            m.put("values", new LinkedHashMap<String, Object>(e.values()));
+            moveEdits.add(m);
+        }
+        out.put("moveEdits", moveEdits);
+        out.put("shopItemCount", yao.getShopItemCount());
+        out.put("levelModifier", yao.getLevelModifierPercent());
+        out.put("tmScope", yao.getTmScope().name().toLowerCase(Locale.ROOT));
         List<Object> evolutions = new ArrayList<>();
         for (YaoSettings.EvolutionEdit e : yao.getEvolutionEdits()) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -207,6 +269,7 @@ final class YaoJson {
         mega.put("everyone", yao.isMegaEveryone());
         mega.put("replace", yao.isMegaFinaleReplace());
         mega.put("fromLevel", yao.getMegaFromLevel());
+        mega.put("normalPoint", yao.isMegaNormalPoint());
         out.put("megaFinale", mega);
         List<Object> rules = new ArrayList<>();
         for (YaoSettings.BattleStyleRule r : yao.getBattleStyleRules()) {

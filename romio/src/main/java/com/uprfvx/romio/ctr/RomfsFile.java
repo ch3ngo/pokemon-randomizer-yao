@@ -19,20 +19,24 @@ package com.uprfvx.romio.ctr;
 /*--  along with this program. If not, see <http://www.gnu.org/licenses/>.  --*/
 /*----------------------------------------------------------------------------*/
 
-import filefunctions.IOFunctions;
-
 import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.util.zip.CRC32;
 
 /**
  * An entry in the romfs filesystem. The contents of a RomfsFile is essentially a byte array,
  * but to avoid unnecessary copying to RAM, getting its contents is done using a {@link RandomAccessWindowInput} -
  * unless the file has been overwritten in which case it is indeed gotten as a byte array.
+ * <br><br>
+ * Modified from FVX (24/11/2026): the size is a {@code long}. Expanded 3DS ROM hacks can ship a single
+ * file larger than {@link Integer#MAX_VALUE} bytes, and casting its size to an int previously turned it
+ * negative and aborted the load. Nothing here changes how small files behave.
  */
 public class RomfsFile {
 
     private final NCCH parent;
     private final long offset;
-    private int size;
+    private long size;
     private final String fullPath;
 
     private byte[] data;
@@ -41,7 +45,7 @@ public class RomfsFile {
     private boolean crcCalculated;
     private long originalCRC;
 
-    public RomfsFile(NCCH parent, long offset, int size, String fullPath) {
+    public RomfsFile(NCCH parent, long offset, long size, String fullPath) {
         if (offset < 0) {
             throw new IllegalArgumentException("offset must be non-negative");
         }
@@ -85,24 +89,45 @@ public class RomfsFile {
         return data;
     }
 
+    /**
+     * Modified from FVX (24/11/2026): streams the original bytes in bounded chunks instead of copying the whole
+     * file to RAM, so it also works for entries above 2 GiB.
+     */
     private void calculateCRC() {
         if (crcCalculated) {
             throw new IllegalStateException("CRC has already been calculated");
         }
         try {
-            byte[] originalData = getContents().readFully();
-            originalCRC = IOFunctions.getCRC32(originalData);
+            originalCRC = crc32OfOriginalData();
         } catch (IOException e) {
             throw new RuntimeException("Failed to calculate CRC for file " + fullPath, e);
         }
         crcCalculated = true;
     }
 
+    private long crc32OfOriginalData() throws IOException {
+        RandomAccessFile raf = parent.getBaseRom();
+        CRC32 crc = new CRC32();
+        raf.seek(offset);
+        byte[] buffer = new byte[NCCH.STREAM_COPY_BUFFER_SIZE];
+        long remaining = size;
+        while (remaining > 0) {
+            int wanted = (int) Math.min(buffer.length, remaining);
+            int read = raf.read(buffer, 0, wanted);
+            if (read <= 0) {
+                throw new IOException("Unexpected end of file while reading " + fullPath);
+            }
+            crc.update(buffer, 0, read);
+            remaining -= read;
+        }
+        return crc.getValue();
+    }
+
     public long getOffset() {
         return offset;
     }
 
-    public int getSize() {
+    public long getSize() {
         return size;
     }
 

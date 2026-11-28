@@ -34,6 +34,19 @@ import java.util.stream.Stream;
 public class GlobalConstants {
 
     public static final boolean[] bannedRandomMoves = new boolean[827], bannedForDamagingMove = new boolean[827];
+
+    /**
+     * Added for YAO (24/11/2026): safe lookup for ROM hacks with more moves than the retail table covers. A move
+     * number past the end of the table is not banned; the ROM handler's own ban list still applies.
+     */
+    public static boolean isBannedRandomMove(int moveNumber) {
+        return moveNumber >= 0 && moveNumber < bannedRandomMoves.length && bannedRandomMoves[moveNumber];
+    }
+
+    /** Added for YAO (24/11/2026): safe lookup, see {@link #isBannedRandomMove(int)}. */
+    public static boolean isBannedForDamagingMove(int moveNumber) {
+        return moveNumber >= 0 && moveNumber < bannedForDamagingMove.length && bannedForDamagingMove[moveNumber];
+    }
     static {
         bannedRandomMoves[MoveIDs.struggle] = true; //  self explanatory
 

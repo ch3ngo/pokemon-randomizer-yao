@@ -143,6 +143,94 @@ public interface RomHandler {
     boolean isRomValid(PrintStream logStream);
 
     /**
+     * Added for YAO (24/11/2026): ability IDs that may be written to this ROM's species records, or null to use
+     * the default range 1..{@link #highestAbilityIndex()}. Expanded hacks can carry more ability names than the
+     * one-byte personal field can address; this returns only IDs the ROM itself can route, with placeholder ids
+     * excluded. When it is non-null it is the authoritative pool and every id in it is storable.
+     */
+    default java.util.List<Integer> getRandomizableAbilityIds() {
+        return null;
+    }
+
+    /**
+     * Added for YAO (24/11/2026): a one-line description of the ability evidence catalog for the run log, or
+     * null when this ROM has no audited catalog. Naming an id or finding a native reference to it is not proof
+     * that its runtime effect works; the summary says so explicitly.
+     */
+    default String abilityCatalogSummary() {
+        return null;
+    }
+
+    /**
+     * Added for YAO (24/11/2026): true when this move's effect id is one the retail move table describes, so the
+     * randomizer may write the effect-dependent bytes of its record and regenerate its description. False only on
+     * the verified hack, for a move whose effect the ROM carries beyond the retail range, where those bytes belong
+     * to the ROM's own effect sequence.
+     */
+    default boolean isRetailMoveEffect(Move move) {
+        return true;
+    }
+
+    /**
+     * Added for YAO (24/11/2026): true when the loaded ROM keeps the retail record formats but carries more species,
+     * forms or moves than the retail game, so a few layout-specific features are unsafe. Identified from the data
+     * itself, never from the title ID (an expanded hack can share the retail title ID).
+     */
+    default boolean isExpandedDataLayout() {
+        return false;
+    }
+
+    /**
+     * Added for YAO (24/11/2026): true when a species' ability slots must keep their original values because the
+     * game's gimmick depends on them. The default preserves every Wonder Guard holder, which is the retail rule;
+     * an expanded hack that uses Wonder Guard as a placeholder can override this per species.
+     */
+    default boolean preserveAbilitySlots(com.uprfvx.romio.gamedata.Species species) {
+        return species.getAbility1() == com.uprfvx.romio.constants.AbilityIDs.wonderGuard
+                || species.getAbility2() == com.uprfvx.romio.constants.AbilityIDs.wonderGuard
+                || species.getAbility3() == com.uprfvx.romio.constants.AbilityIDs.wonderGuard;
+    }
+
+    /**
+     * Added for YAO (24/11/2026): tells the handler that an option changed the in-memory evolution model, so the
+     * evolution archive (and any native code tied to it) has to be written. Without it a save leaves the original
+     * evolution rows exactly as they are.
+     */
+    default void markEvolutionDataChanged() {
+    }
+
+    /**
+     * Added for YAO (24/11/2026): species numbers that must never be chosen for a new slot on this ROM because the
+     * game freezes with them (resolved by name from the ROM for UltraSol Nexus). Retained original slots are not
+     * affected, only new random selections.
+     */
+    default java.util.Set<Integer> getSpeciesExcludedFromRandomization() {
+        return java.util.Collections.emptySet();
+    }
+
+    /** Modified from FVX (19/10/2026): availability of accepting any non-egg species in NPC trades. */
+    default FeatureAvailability checkAnySpeciesInGameTrades() {
+        return FeatureAvailability.no("Accepting any species in NPC trades is not supported for this game's layout yet.");
+    }
+
+    /** Modified from FVX (23/10/2026): player access is separate from adding NPC Mega stones. */
+    default FeatureAvailability checkEarlyPlayerMega() {
+        return FeatureAvailability.no("This game has no verified early player Mega patch.");
+    }
+
+    default PatchResult applyEarlyPlayerMega() {
+        return PatchResult.notApplied(checkEarlyPlayerMega().reason());
+    }
+
+    /** Applies only after reward randomization. Unsupported layouts remain unchanged. */
+    default PatchResult applyAnySpeciesInGameTrades() {
+        return PatchResult.notApplied("Accepting any species in NPC trades is not supported for this game yet.");
+    }
+
+    /** Whether the loaded game's trade acceptance was actually changed successfully. */
+    default boolean isAnySpeciesInGameTradeEnabled() { return false; }
+
+    /**
      * Whether {@link #applyCentersSkipFainted()} can work with the loaded game. Does not change anything.
      * Modified from FVX (10/10/2026).
      */
@@ -321,6 +409,12 @@ public interface RomHandler {
 
     int abilitiesPerSpecies();
 
+    /**
+     * The highest ability id this ROM can hold, <em>inclusive</em>. Consumers that draw a random id must use
+     * {@code nextInt(highestAbilityIndex()) + 1} or, preferably, {@link #getRandomizableAbilityIds()}; consumers
+     * that enumerate ids must loop with {@code id <= highestAbilityIndex()}. The two conventions were mixed up
+     * before 24/11/2026, which skipped the highest id in the log and offered one id too many on expanded layouts.
+     */
     int highestAbilityIndex();
 
     String abilityName(int number);
@@ -401,6 +495,11 @@ public interface RomHandler {
 
     List<Trainer> getTrainers();
 
+    /** Locations backed by map-event references, keyed by trainer ID. Unknown/event-only battles may be absent. */
+    default Map<Integer, List<TrainerLocation>> getTrainerLocations() {
+        return Map.of();
+    }
+
     /**
      * Only made public for testing. Do NOT use otherwise!
      */
@@ -471,6 +570,31 @@ public interface RomHandler {
      */
     void saveMoves();
 
+    // Modified from FVX 15/10/2026: YAO move modifier (Phase 14) persistence API.
+
+    /**
+     * Which {@link Move} fields this game's {@link #saveMoves()} can write back to the ROM.
+     * Never null; {@link MoveEditCapabilities#NONE} when move editing is not supported.
+     */
+    MoveEditCapabilities getMoveEditCapabilities();
+
+    /**
+     * A copy of the given move exactly as it was loaded from the ROM, before any edit, or null when
+     * there is no such move. Changing the returned object has no effect.
+     */
+    Move getMoveAsLoaded(int moveNumber);
+
+    /**
+     * Dry run of {@link #saveMoves()}: works out how every edited move would be written, without
+     * touching the ROM data, and returns one human readable warning per value that was clamped, could
+     * not be stored, or changed another field that shares its byte. Empty when every edit can be
+     * stored exactly. Never throws.
+     */
+    List<String> checkMoveEdits();
+
+    /** The warnings produced by the last {@link #saveMoves()} call (same format as {@link #checkMoveEdits()}). */
+    List<String> getLastMoveSaveWarnings();
+
     boolean hasPhysicalSpecialSplit();
 
     // return all the moves valid in this game.
@@ -490,6 +614,18 @@ public interface RomHandler {
     Map<Integer, List<MoveLearnt>> getMovesLearnt();
 
     void setMovesLearnt(Map<Integer, List<MoveLearnt>> movesets);
+
+    /** Modified from FVX (23/10/2026): optional learnset expansion must fail without losing other settings. */
+    default PatchResult trySetMovesLearnt(Map<Integer, List<MoveLearnt>> movesets) {
+        Map<Integer, List<MoveLearnt>> before = getMovesLearnt();
+        try {
+            setMovesLearnt(movesets);
+            return PatchResult.applied("Level-up learnsets written.");
+        } catch (RuntimeException failure) {
+            setMovesLearnt(before);
+            return PatchResult.notApplied("Learnset expansion was rolled back: " + failure.getMessage());
+        }
+    }
 
     List<Integer> getMovesBannedFromLevelup();
 
@@ -555,6 +691,40 @@ public interface RomHandler {
     List<Integer> getHMMoves();
 
     void setTMMoves(List<Integer> moveIndexes);
+
+    // ======================================================
+    // In-game move descriptions. Modified from FVX (15/10/2026).
+    // See MoveDescriptionText for the language codes and text helpers.
+    // ======================================================
+
+    /**
+     * Lowercase ISO codes of the text languages this ROM carries move descriptions for, primary language first, e.g.
+     * ["en"], ["es"], ["en","fr","it","de","es","ja","ko"]. Empty when the game stores none (Gen 1, Gen 2).
+     */
+    List<String> getMoveDescriptionLanguages();
+
+    /**
+     * Loaded (current) description of every move for one language, indexed by move number (index 0 is an empty
+     * string), with in-game line breaks collapsed to single spaces. Null if the language is not available.
+     */
+    List<String> getMoveDescriptions(String language);
+
+    /**
+     * How many characters of flat text fit the description box of this game and language: the box width in
+     * characters times its number of lines. Text this long can still fail to fit when words wrap badly, so callers
+     * should check the result of {@link #setMoveDescriptions(String, Map)}. 0 if the language is not available.
+     */
+    int maxMoveDescriptionLength(String language);
+
+    /**
+     * Replaces the descriptions of the given moves (key = move number, value = flat text without line breaks) in
+     * that language. The handler wraps the text into the game's line width and line count, applies the right control
+     * codes and stores it, and also refreshes the TM/HM item descriptions that mirror those moves so the bag matches
+     * (also after a later {@link #setTMMoves(List)}). Characters the game cannot encode fall back to their unaccented
+     * letter or are dropped. Entries that cannot be written (too long, no free space, unknown move) are skipped,
+     * never thrown. Returns the set of move numbers actually written.
+     */
+    Set<Integer> setMoveDescriptions(String language, Map<Integer, String> descriptionsByMoveNumber);
 
     int getTMCount();
 
@@ -645,6 +815,67 @@ public interface RomHandler {
 
     List<Integer> getDoublesTrainerClasses();
 
+    // =============================================
+    // Text language (modified from FVX 15/10/2026)
+    // =============================================
+
+    /**
+     * The language of the ROM's primary text, as a lower case code ("en", "es", "fr", "it", "de", "ja", "ko"),
+     * or null when it cannot be told. Names written to the ROM (trainer classes, trainer names, nicknames)
+     * must come from this language. For the multi-language 3DS games this is the language of the primary
+     * text bank (English), the other banks are listed by {@link #getSecondaryTextLanguages()}.
+     */
+    default String getTextLanguage() {
+        return TextLanguage.fromRomCode(getROMCode(), isEnglish());
+    }
+
+    /**
+     * True when the given text can be written to the ROM's text format without losing characters
+     * (accents, inverted marks...). Used to filter custom name pools for non-English games.
+     */
+    default boolean canEncodeText(String text) {
+        return true;
+    }
+
+    /**
+     * Language codes of the extra text banks carried by multi-language ROMs (3DS), other than the
+     * primary one. Empty for single-language ROMs. Codes: "fr", "it", "de", "es", "ko", "ja-kana",
+     * "ja-kanji", "zh-hans", "zh-hant".
+     */
+    default List<String> getSecondaryTextLanguages() {
+        return List.of();
+    }
+
+    /**
+     * Current trainer class names of an extra text bank, aligned with {@link #getTrainerClasses()}
+     * (same index). Null when the bank cannot be read.
+     */
+    default List<String> getSecondaryTrainerClassNames(String language) {
+        return null;
+    }
+
+    /**
+     * Stages new trainer class names for an extra text bank (aligned with {@link #getTrainerClasses()}).
+     * Only entries that differ from what the bank holds are written, and only when the classes are saved.
+     */
+    default void setSecondaryTrainerClassNames(String language, List<String> names) {
+    }
+
+    /**
+     * Current trainer names of an extra text bank, aligned with {@link #getTrainers()} (same index).
+     * Null when the bank cannot be read.
+     */
+    default List<String> getSecondaryTrainerNames(String language) {
+        return null;
+    }
+
+    /**
+     * Stages new trainer names for an extra text bank (aligned with {@link #getTrainers()}).
+     * Only entries that differ from what the bank holds are written, and only when the trainers are saved.
+     */
+    default void setSecondaryTrainerNames(String language, List<String> names) {
+    }
+
     // =====
     // Items
     // =====
@@ -704,6 +935,9 @@ public interface RomHandler {
      * and up to 1 Item may be added per Shop.
      */
     boolean canChangeShopSizes();
+
+    /** Added 24/10/2026: secondary-shop resizing can have a bounded budget even when regular marts cannot grow. */
+    default int getRandomShopSizeLimit() { return canChangeShopSizes() ? 30 : 0; }
 
     List<Shop> getShops();
 

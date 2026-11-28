@@ -31,8 +31,8 @@ import java.util.Set;
  *     <li>no two evolutions of the same Pokemon may happen the same way (that would make one unreachable);</li>
  *     <li>no Pokemon may already evolve from somebody else, and no loops;</li>
  *     <li>a Pokemon cannot have more evolutions than the game has slots (5, 7 or 8 depending on the generation);</li>
- *     <li>Gen 1 and 2 only allow changing the level of an existing level evolution, because their evolution data
- *     has no spare room.</li>
+ *     <li>This editor currently allows only existing evolution-level changes in Gen 1 and 2.
+ *     Structural edits need additional bank-space validation and rollback.</li>
  * </ul>
  * Structural edits run right after the game's own evolution step so everything later sees the new evolutions.
  * Level edits and the level scale run after the "make evolutions easier" step, so the user's numbers win.
@@ -218,7 +218,7 @@ public final class EvolutionEditor {
      * when the evolved Pokemon evolves further), kept above the level the Pokemon itself evolved at, and kept
      * within 2 to 100.
      *
-     * <p>Gen 1 and 2 cannot hold an extra evolution, so nothing is added there. A Pokemon with no free evolution
+     * <p>Gen 1 and 2 structural additions are not supported by this editor yet. A Pokemon with no free evolution
      * slot is skipped. Every skip and the total are returned as notes for the log.
      *
      * @param levelCap the level every Pokemon is fully evolved by, or 0 for no limit
@@ -227,7 +227,7 @@ public final class EvolutionEditor {
         List<String> notes = new ArrayList<>();
         int gen = world.generation();
         if (!EvolutionSupport.canAddOrRemove(gen)) {
-            notes.add("Stone evolutions also by level: this game cannot store a second evolution for a Pokemon; "
+            notes.add("Stone evolutions also by level: structural evolution edits are not implemented for this generation; "
                     + "nothing was added.");
             return notes;
         }

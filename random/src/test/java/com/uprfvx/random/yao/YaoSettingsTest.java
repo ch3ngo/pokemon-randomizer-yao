@@ -398,4 +398,12 @@ public class YaoSettingsTest {
         yao.setLockeMode(null);
         assertEquals(YaoSettings.LockeMode.NONE, yao.getLockeMode());
     }
+
+    @Test
+    public void deferredHardLevelCapsAreDroppedFromDevelopmentPresets() {
+        YaoSettings loaded = YaoSettings.fromText("levels.hard=1\nshop.0=50:1\n");
+        assertEquals(1, loaded.getWarnings().size());
+        assertFalse(loaded.toText().contains("levels.hard"));
+        assertEquals(1, loaded.getCustomShopItems().size());
+    }
 }

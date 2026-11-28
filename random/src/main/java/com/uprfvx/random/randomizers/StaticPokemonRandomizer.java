@@ -7,6 +7,7 @@ import com.uprfvx.romio.romhandlers.RomHandler;
 import java.util.*;
 import java.util.stream.Collectors;
 
+// Modified from FVX, 24/10/2026: global level scaling overrides individual percentages.
 public class StaticPokemonRandomizer extends Randomizer {
 
     // the totem randomization is here because the code is very similar,
@@ -32,7 +33,8 @@ public class StaticPokemonRandomizer extends Randomizer {
     }
 
     public void onlyChangeStaticLevels() {
-        int levelModifier = settings.getStaticLevelModifier();
+        int levelModifier = com.uprfvx.random.yao.GlobalLevelModifier.individualPercent(
+                settings, settings.isStaticLevelModified(), settings.getStaticLevelModifier());
 
         List<StaticEncounter> currentStaticPokemon = romHandler.getStaticPokemon();
         for (StaticEncounter se : currentStaticPokemon) {
@@ -57,7 +59,8 @@ public class StaticPokemonRandomizer extends Randomizer {
         boolean banIrregularAltFormes = settings.isBanIrregularAltFormes();
         boolean swapMegaEvos = settings.isSwapStaticMegaEvos();
         boolean abilitiesAreRandomized = settings.getAbilitiesMod() == Settings.AbilitiesMod.RANDOMIZE;
-        int levelModifier = settings.isStaticLevelModified() ? settings.getStaticLevelModifier() : 0;
+        int levelModifier = com.uprfvx.random.yao.GlobalLevelModifier.individualPercent(
+                settings, settings.isStaticLevelModified(), settings.getStaticLevelModifier());
         boolean correctStaticMusic = settings.isCorrectStaticMusic();
 
         // Load
@@ -326,7 +329,8 @@ public class StaticPokemonRandomizer extends Randomizer {
         boolean similarStrengthAllies = settings.getAllyPokemonMod() == Settings.AllyPokemonMod.SIMILAR_STRENGTH;
         boolean similarStrengthAuras = settings.getAuraMod() == Settings.AuraMod.SAME_STRENGTH;
         boolean randomizeHeldItems = settings.isRandomizeTotemHeldItems();
-        int levelModifier = settings.isTotemLevelsModified() ? settings.getTotemLevelModifier() : 0;
+        int levelModifier = com.uprfvx.random.yao.GlobalLevelModifier.individualPercent(
+                settings, settings.isTotemLevelsModified(), settings.getTotemLevelModifier());
         boolean allowAltFormes = settings.isAllowTotemAltFormes();
         boolean banIrregularAltFormes = settings.isBanIrregularAltFormes();
         boolean abilitiesAreRandomized = settings.getAbilitiesMod() == Settings.AbilitiesMod.RANDOMIZE;

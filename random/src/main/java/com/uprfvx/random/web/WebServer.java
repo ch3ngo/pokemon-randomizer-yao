@@ -243,6 +243,8 @@ public final class WebServer {
             }
             // Added (12/10/2026): the real .rnqs file bytes (base64), YAO block included, for the interface's download button.
             case "/api/settings/export-file" -> sendJson(ex, 200, exportSettingsFile(new Json.Obj(Json.parseObject(readBody(ex)))));
+            case "/api/settings/export-readable" -> sendJson(ex, 200, Map.of("ok", true, "text",
+                    SettingsDocument.write(buildSettings(new Json.Obj(Json.parseObject(readBody(ex)))))));
             case "/api/settings/import" -> sendJson(ex, 200, importSettings(new Json.Obj(Json.parseObject(readBody(ex)))));
             case "/api/player-sprites/export" -> {
                 Json.Obj body = new Json.Obj(Json.parseObject(readBody(ex)));
@@ -435,17 +437,23 @@ public final class WebServer {
         try {
             if (body.has("file")) {
                 byte[] bytes = Base64.getDecoder().decode(body.string("file", ""));
-                File temp = File.createTempFile("yao-settings", ".rnqs");
-                try {
-                    Files.write(temp.toPath(), bytes);
-                    try (FileInputStream in = new FileInputStream(temp)) {
-                        settings = Settings.readFromFileFormat(in);
+                String text = new String(bytes, StandardCharsets.UTF_8).strip().replaceFirst("^\\uFEFF", "");
+                if (text.startsWith("{")) {
+                    settings = SettingsDocument.read(text);
+                } else {
+                    File temp = File.createTempFile("yao-settings", ".rnqs");
+                    try {
+                        Files.write(temp.toPath(), bytes);
+                        try (FileInputStream in = new FileInputStream(temp)) {
+                            settings = Settings.readFromFileFormat(in);
+                        }
+                    } finally {
+                        temp.delete();
                     }
-                } finally {
-                    temp.delete();
                 }
             } else {
-                settings = Settings.fromString(body.string("text", "").strip());
+                String text = body.string("text", "").strip().replaceFirst("^\\uFEFF", "");
+                settings = text.startsWith("{") ? SettingsDocument.read(text) : Settings.fromString(text);
             }
         } catch (RuntimeException | IOException e) {
             return error("Those settings could not be read: " + e.getMessage());
@@ -454,6 +462,7 @@ public final class WebServer {
         m.put("ok", true);
         m.put("values", schema.extract(settings));
         m.put("yao", YaoJson.extract(settings.getYaoSettings()));
+        m.put("warnings", settings.getYaoSettings().getWarnings());
         return m;
     }
 

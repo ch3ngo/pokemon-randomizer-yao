@@ -85,6 +85,75 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
     private Move[] moves;
     private Gen7RomEntry romEntry;
     private byte[] code;
+
+    // ------------------------------------------------------------------
+    // Added for YAO (24/11/2026): data-derived Gen 7 layout.
+    //
+    // The retail constants (807 species, 168 forms, 728 moves for USUM) do not describe expanded ROM hacks such
+    // as UltraSol Nexus, which keeps the same record formats but adds species, forms and moves. Everything below
+    // is derived from the archive itself, so the retail path stays the same and an expanded archive is read
+    // without projecting retail counts onto it.
+    // ------------------------------------------------------------------
+    private int pokemonCount;
+    private int formeCount;
+    private int moveCount;
+    private int personalRecordCount;
+    private int personalRecordSize;
+    private int duplicatePersonalRecordIndex = -1;
+    /** Added for YAO (24/11/2026): number of ordinary records, excluding the concatenated bulk record. */
+    private int ordinaryPersonalRecordCount = -1;
+    /** Species number to personal/learnset record index (identity for base species). */
+    private Map<Integer,Integer> personalRecordBySpecies = new HashMap<>();
+    /** Values written by {@link #saveBasicPokeStats}, taken at load, so untouched records are never rewritten. */
+    private final Map<Integer,int[]> loadedPersonalFingerprints = new HashMap<>();
+    /** Move indices whose record is empty or whose name is blank; never offered as a new move. */
+    private final Set<Integer> placeholderMoves = new TreeSet<>();
+    /** Species that must not be chosen for a new slot on this variant (resolved by name). */
+    private final Set<Integer> excludedFromRandomization = new TreeSet<>();
+    private boolean expandedDataLayout;
+    private boolean nexusSignature;
+    /** Added for YAO (24/11/2026): exact native-code identification of the hack, independent of mutable data. */
+    private boolean nexusProfile;
+    /** Added for YAO (24/11/2026): ability ids are stored as two halfwords and both halves are written. */
+    private boolean wideAbilityLayout;
+    /** Added for YAO (24/11/2026): highest ability id this layout can store, 319 for the verified hack. */
+    private int maxStorableAbilityId = Gen7AbilityCodec.ONE_BYTE_MAX_ID;
+    /** Added for YAO (24/11/2026): the audited eligibility catalog of the verified hack, or null. */
+    private Gen7AbilityCatalog abilityCatalog;
+    private List<Integer> randomizableAbilityIds;
+    /** Raw 8-byte evolution rows the retail model cannot represent, kept so a write does not drop them. */
+    private final Map<Integer,List<byte[]>> unmodeledEvolutionRows = new HashMap<>();
+    /**
+     * Added for YAO (24/11/2026): the eight raw rows of each species' evolution record, and the slot indices whose
+     * row the retail model did describe, in slot order. The Nexus write path edits those rows in place so every
+     * byte it does not model (method, argument, level, keep-forme marker) stays exactly as the ROM stores it.
+     */
+    private final Map<Integer,byte[][]> originalEvolutionRows = new HashMap<>();
+    private final Map<Integer,List<LoadedEvolutionRow>> modeledEvolutionSlots = new HashMap<>();
+    /** Slots of a form record whose rows keep the forme and copy the base forme's evolution list. */
+    private final Map<Integer,List<Integer>> copyBaseEvolutionSlots = new HashMap<>();
+
+    /**
+     * Added for YAO (24/11/2026): what the model read from one modeled evolution row. Keeping it lets the write path
+     * tell a destination-only change from a trigger change, so a byte the model did not change is never rewritten.
+     */
+    private record LoadedEvolutionRow(int slot, EvolutionType type, int extraInfo, int level) {
+    }
+    private boolean evolutionDataChanged;
+    private List<String> loadedMoveNames;
+    private boolean stringsDirty;
+    private boolean storyTextDirty;
+    private boolean encounterGarcDirty;
+
+    @Override
+    public FeatureAvailability checkEarlyPlayerMega() {
+        return checkEarlyPlayerMega(romEntry.getFile("Battle"), code, 2);
+    }
+
+    @Override
+    public PatchResult applyEarlyPlayerMega() {
+        return applyEarlyPlayerMega(romEntry.getFile("Battle"), code, 2);
+    }
     private List<String> shopNames;
     private List<String> abilityNames;
     private TypeTable typeTable;
@@ -143,11 +212,146 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         abilityNames = getStrings(false,romEntry.getIntValue("AbilityNamesTextOffset"));
         shopNames = Gen7Constants.getShopNames(romEntry.getRomType());
 
+        // Added for YAO (24/11/2026): resolve the variant after every table is loaded, and tell the user what was
+        // detected instead of guessing from the title ID (Nexus shares Ultra Sun's title ID).
+        resolveVariant();
+
         try {
             computeCRC32sForRom();
         } catch (IOException e) {
             throw new RomIOException(e);
         }
+    }
+
+    /**
+     * Added for YAO (24/11/2026): records what kind of data layout this ROM has and resolves the species that the
+     * UltraSol Nexus guide documents as freezing (by name, from the ROM's own name bank), so recipes do not have to
+     * trust a hardcoded ID for a hack.
+     */
+    private void resolveVariant() {
+        int retailPokemonCount = Gen7Constants.getPokemonCount(romEntry.getRomType());
+        int retailFormeCount = Gen7Constants.getFormeCount(romEntry.getRomType());
+        int retailMoveCount = Gen7Constants.getMoveCount(romEntry.getRomType());
+        expandedDataLayout = expandedDataLayout || pokemonCount > retailPokemonCount || formeCount > retailFormeCount
+                || moveCount > retailMoveCount;
+        if (!expandedDataLayout) {
+            return;
+        }
+        System.out.println("NCCH: expanded Gen 7 data layout detected: " + pokemonCount + " base species, "
+                + formeCount + " forms, " + moveCount + " moves"
+                + (nexusProfile ? " (UltraSol Nexus v0.93F2 native profile confirmed)"
+                : nexusSignature ? " (v0.93F2 data shape, native profile NOT confirmed)" : ""));
+        // These are the three species the bundled Nexus guide says were removed from teams and wild slots to avoid
+        // freezes. Resolve them from the name bank rather than assuming their IDs, and only in expanded layouts so
+        // retail behaviour is untouched.
+        for (String name : new String[]{"Turtonator", "Greedent", "Toedscruel"}) {
+            int id = findSpeciesNumberByName(name);
+            if (id > 0) {
+                excludedFromRandomization.add(id);
+            } else {
+                System.err.println("Warning: could not resolve the species named " + name
+                        + "; it is not added to the exclusion list.");
+            }
+        }
+        if (!excludedFromRandomization.isEmpty()) {
+            System.out.println("NCCH: species excluded from new random selections: " + excludedFromRandomization);
+        }
+        // Added for YAO (24/11/2026): a separate content generation, so the guide and the log can say which
+        // generation a species' content belongs to while the engine keeps Gen 7 rules everywhere.
+        int gen8Content = 0;
+        int gen9Content = 0;
+        for (int i = 1; i <= pokemonCount && i < pokes.length; i++) {
+            if (pokes[i] == null) {
+                continue;
+            }
+            int content = pokes[i].getContentGeneration();
+            if (content == 8) {
+                gen8Content++;
+            } else if (content == 9) {
+                gen9Content++;
+            }
+        }
+        if (gen8Content + gen9Content > 0) {
+            System.out.println("NCCH: content generations: " + gen8Content + " base species are Gen 8 content and "
+                    + gen9Content + " are Gen 9 content; the engine generation stays " + generationOfPokemon()
+                    + " for every rule, and only labels and the optional content filter use this value.");
+        }
+        // Modified for YAO (24/11/2026): the storable range and the eligible pool come from the layout that was
+        // actually detected, not from a fixed one-byte assumption. The exact hack gets the audited catalog;
+        // any other expanded layout gets the named ids inside its storable range, which is only one byte unless
+        // its own records already carry high bytes.
+        maxStorableAbilityId = wideAbilityLayout
+                ? Math.min(Gen7AbilityCodec.NATIVE_MAX_ID, Math.max(0, abilityNames.size() - 1))
+                : Gen7AbilityCodec.ONE_BYTE_MAX_ID;
+        if (nexusProfile) {
+            Gen7AbilityCatalog catalog = Gen7AbilityCatalog.forNexus(abilityNames);
+            if (!catalog.eligibleIds().isEmpty()) {
+                abilityCatalog = catalog;
+                randomizableAbilityIds = catalog.eligibleIds();
+                System.out.println("NCCH: " + catalog.summary());
+            } else {
+                System.err.println("Warning: the hack profile was recognized but the ability name bank yielded no "
+                        + "usable id, so the run falls back to the storable one-byte range.");
+            }
+        }
+        if (randomizableAbilityIds == null) {
+            List<Integer> pool = new ArrayList<>();
+            for (int id = 1; id <= maxStorableAbilityId && id < abilityNames.size(); id++) {
+                String name = abilityNames.get(id);
+                if (name == null) {
+                    continue;
+                }
+                String trimmed = name.trim();
+                if (Gen7AbilityCatalog.isPlaceholderName(trimmed)) {
+                    continue;
+                }
+                pool.add(id);
+            }
+            if (!pool.isEmpty()) {
+                randomizableAbilityIds = List.copyOf(pool);
+                System.out.println("NCCH: " + randomizableAbilityIds.size()
+                        + " named ability ids are available for randomization in the storable range 1.."
+                        + maxStorableAbilityId + " (highest " + randomizableAbilityIds.getLast() + ").");
+            }
+        }
+    }
+
+    private int findSpeciesNumberByName(String wanted) {
+        for (int i = 1; i <= pokemonCount; i++) {
+            Species species = pokes[i];
+            if (species != null && species.getName() != null && species.getName().equalsIgnoreCase(wanted)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    @Override
+    public boolean isExpandedDataLayout() {
+        return expandedDataLayout;
+    }
+
+    @Override
+    public void markEvolutionDataChanged() {
+        evolutionDataChanged = true;
+    }
+
+    @Override
+    public boolean preserveAbilitySlots(Species species) {
+        if (expandedDataLayout) {
+            // Modified for YAO (24/11/2026): the hack gives Wonder Guard to Shedinja and to the Gen 9 paradox
+            // species. Only Shedinja's gimmick depends on it; the paradox species are randomized like any other.
+            return species.getNumber() == SpeciesIDs.shedinja;
+        }
+        // Same rule as the RomHandler default, inlined because this class implements the interface indirectly.
+        return species.getAbility1() == AbilityIDs.wonderGuard
+                || species.getAbility2() == AbilityIDs.wonderGuard
+                || species.getAbility3() == AbilityIDs.wonderGuard;
+    }
+
+    @Override
+    public Set<Integer> getSpeciesExcludedFromRandomization() {
+        return Collections.unmodifiableSet(excludedFromRandomization);
     }
 
     private List<String> getStrings(boolean isStoryText, int index) {
@@ -166,10 +370,20 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
 
     private void setStrings(boolean isStoryText, int index, List<String> strings) {
         GARCArchive baseGARC = isStoryText ? storyTextGarc : stringsGarc;
+        if (isStoryText) {
+            storyTextDirty = true;
+        } else {
+            stringsDirty = true;
+        }
         setStrings(baseGARC, index, strings);
     }
 
     private void setStrings(GARCArchive textGARC, int index, List<String> strings) {
+        if (textGARC == stringsGarc) {
+            stringsDirty = true;
+        } else if (textGARC == storyTextGarc) {
+            storyTextDirty = true;
+        }
         try {
             byte[] oldRawFile = textGARC.getFile(index);
             byte[] newRawFile = N3DSTextHandler.saveEntry(oldRawFile, strings, romEntry.getRomType());
@@ -217,29 +431,72 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
     public void loadSpeciesStats() {
         try {
             pokeGarc = this.readGARC(romEntry.getFile("PokemonStats"),true);
+            personalRecordCount = pokeGarc.size();
+            personalRecordSize = personalRecordCount > 1 && pokeGarc.getFile(1) != null
+                    ? pokeGarc.getFile(1).length : Gen7Constants.bsSize;
+            List<byte[]> personalRecords = new ArrayList<>(personalRecordCount);
+            for (int i = 0; i < personalRecordCount; i++) {
+                personalRecords.add(pokeGarc.getFile(i));
+            }
+            int retailPokemonCount = Gen7Constants.getPokemonCount(romEntry.getRomType());
+            int retailFormeCount = Gen7Constants.getFormeCount(romEntry.getRomType());
+            Gen7DataLayout layout = Gen7DataLayout.derive(personalRecords,
+                    Gen7Constants.bsFormeCountOffset, Gen7Constants.bsFormeOffset,
+                    retailPokemonCount, retailFormeCount);
+            pokemonCount = layout.baseSpeciesCount;
+            formeCount = layout.formeCount;
+            duplicatePersonalRecordIndex = layout.duplicateRecordIndex;
+            ordinaryPersonalRecordCount = layout.normalRecordCount;
+            personalRecordBySpecies = new HashMap<>(layout.personalRecordBySpecies);
+            expandedDataLayout = layout.expanded;
+            nexusSignature = layout.nexusSignature;
+            // Added for YAO (24/11/2026): the ability halves and the exact hack profile are decided here, from
+            // the records and from immutable native code. A profile match is never inferred from counts alone.
+            detectAbilityLayout(personalRecords);
+
             String[] pokeNames = readPokemonNames();
-            int pokemonCount = Gen7Constants.getPokemonCount(romEntry.getRomType());
-            int formeCount = Gen7Constants.getFormeCount(romEntry.getRomType());
             pokes = new Species[pokemonCount + formeCount + 1];
             for (int i = 1; i <= pokemonCount; i++) {
+                int record = recordForSpecies(i);
+                if (record < 0 || record >= personalRecords.size()) {
+                    throw new RomIOException("No personal record for species " + i);
+                }
                 pokes[i] = new Species(i);
-                loadBasicPokeStats(pokes[i],pokeGarc.getFile(i),formeMappings);
+                loadBasicPokeStats(pokes[i], personalRecords.get(record), formeMappings);
                 pokes[i].setName(pokeNames[i]);
                 pokes[i].setGeneration(generationOf(pokes[i]));
+                pokes[i].setContentGeneration(contentGenerationOf(pokes[i]));
+                loadedPersonalFingerprints.put(i, personalFingerprint(pokes[i]));
 
                 if (GlobalConstants.baseFormesWithFormeSuffixes.containsKey(i)) {
                     pokes[i].setFormeSuffix(GlobalConstants.baseFormesWithFormeSuffixes.get(i));
                 }
             }
 
-            Map<Integer, Integer> withConceptualBaseFormes = Gen7Constants.getAltFormesWithConceptualBaseFormes(getROMType());
-            int i = pokemonCount + 1;
-            for (int k: formeMappings.keySet()) {
+            // Retail-only form special cases are keyed by retail form numbers, which do not describe an expanded
+            // archive (its form records start after its own base species). Skipping them keeps every record intact.
+            Map<Integer, Integer> withConceptualBaseFormes = expandedDataLayout ? Collections.emptyMap()
+                    : Gen7Constants.getAltFormesWithConceptualBaseFormes(getROMType());
+            List<Integer> essentiallyCosmeticForms = expandedDataLayout ? Collections.emptyList()
+                    : Gen7Constants.getEssentiallyCosmeticForms(romEntry.getRomType());
+            List<Integer> ignoreForms = expandedDataLayout ? Collections.emptyList()
+                    : Gen7Constants.getIgnoreForms(romEntry.getRomType());
+            for (int i = pokemonCount + 1; i <= pokemonCount + formeCount; i++) {
+                int record = recordForSpecies(i);
+                if (record < 0) {
+                    continue;
+                }
+                FormeInfo fi = formeMappings.get(record);
+                if (fi == null) {
+                    System.err.println("Warning: personal record " + record + " is not referenced as a form; skipping it.");
+                    continue;
+                }
                 pokes[i] = new Species(i);
-                loadBasicPokeStats(pokes[i], pokeGarc.getFile(k), formeMappings);
-                FormeInfo fi = formeMappings.get(k);
-                int realBaseForme = pokes[fi.baseForme].isBaseForme() ? fi.baseForme : pokes[fi.baseForme].getBaseForme().getNumber();
+                loadBasicPokeStats(pokes[i], personalRecords.get(record), formeMappings);
+                int realBaseForme = pokes[fi.baseForme].isBaseForme() ? fi.baseForme
+                        : pokes[fi.baseForme].getBaseForme().getNumber();
                 pokes[i].setName(pokeNames[realBaseForme]);
+                loadedPersonalFingerprints.put(i, personalFingerprint(pokes[i]));
 
                 pokes[i].setFormeSuffix(pokes[i].getBaseForme().getFormeSuffix()
                         + Gen7Constants.getFormeSuffixByBaseForme(fi.baseForme, fi.formeNumber));
@@ -247,23 +504,90 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 if (withConceptualBaseFormes.containsKey(i)) {
                     pokes[i].setConceptualBaseForme(pokes[withConceptualBaseFormes.get(i)]);
                 }
-                if (Gen7Constants.getEssentiallyCosmeticForms(romEntry.getRomType()).contains(i)) {
+                if (essentiallyCosmeticForms.contains(i)) {
                     pokes[i].setEssentiallyCosmetic();
                 }
-                if (Gen7Constants.getIgnoreForms(romEntry.getRomType()).contains(i)) {
+                if (ignoreForms.contains(i)) {
                     pokes[i].setIgnoreCosmetic();
                 }
                 if (pokes[i].getFormeSuffix().equals("-Alolan")) {
                     pokes[i].setAlolan();
                 }
                 pokes[i].setGeneration(generationOf(pokes[i]));
-                i++;
+                pokes[i].setContentGeneration(contentGenerationOf(pokes[i]));
             }
         } catch (IOException e) {
             throw new RomIOException(e);
         }
         populateEvolutions();
         populateMegaEvolutions();
+    }
+
+    /**
+     * Added for YAO (24/11/2026): decides how many bytes an ability id occupies in this ROM and whether the
+     * loaded image is exactly UltraSol Nexus v0.93F2.
+     * <br><br>
+     * The native readers store two bytes per slot (record 0x18+s low, 0x48+s high). Retail keeps every high byte
+     * at zero, so decoding both halves is a no-op there and writing both halves only ever writes zero where a
+     * zero already was. The profile itself is identified by hashing immutable native code, never by the title ID
+     * and never by data that this program rewrites, so an output is still recognized when it is loaded back.
+     */
+    private void detectAbilityLayout(List<byte[]> personalRecords) {
+        boolean archiveHighBytes = false;
+        for (byte[] record : personalRecords) {
+            if (record != null && record.length == personalRecordSize
+                    && (record[Gen7AbilityCodec.HIGH_OFFSET] != 0
+                    || record[Gen7AbilityCodec.HIGH_OFFSET + 1] != 0
+                    || record[Gen7AbilityCodec.HIGH_OFFSET + 2] != 0)) {
+                archiveHighBytes = true;
+                break;
+            }
+        }
+        nexusProfile = false;
+        if (expandedDataLayout && Gen7NativeProfile.matchesNexusCode(code)) {
+            try {
+                nexusProfile = Gen7NativeProfile.matchesNexusBattleCode(readFile(romEntry.getFile("Battle")));
+            } catch (IOException e) {
+                System.err.println("Warning: the battle module could not be read, so the hack profile cannot be "
+                        + "confirmed: " + e.getMessage());
+            }
+        }
+        wideAbilityLayout = nexusProfile || archiveHighBytes;
+        if (nexusProfile) {
+            System.out.println("NCCH: UltraSol Nexus v0.93F2 recognized from its native ability code; ability "
+                    + "ids use two bytes per slot (native bound " + Gen7AbilityCodec.NATIVE_MAX_ID + ").");
+        } else if (archiveHighBytes) {
+            System.out.println("NCCH: personal records carry ability ids above 255; both halves are read and "
+                    + "written.");
+        }
+    }
+
+    /** Added for YAO (24/11/2026): personal record index of a species number. */
+    private int recordForSpecies(int speciesNumber) {
+        Integer record = personalRecordBySpecies.get(speciesNumber);
+        return record == null ? -1 : record;
+    }
+
+    /**
+     * Added for YAO (24/11/2026): the values {@link #saveBasicPokeStats} writes, so an untouched record is never
+     * rewritten (which would normalise fields the hack stores differently).
+     */
+    private int[] personalFingerprint(Species pkmn) {
+        BaseStats bs = pkmn.getBaseStats();
+        BreedingInfo bi = pkmn.getBreedingInfo();
+        return new int[]{
+                bs.getHp(), bs.getAttack(), bs.getDefense(), bs.getSpeed(), bs.getSpatk(), bs.getSpdef(),
+                Gen7Constants.typeToByte(pkmn.getPrimaryType(false)),
+                pkmn.getSecondaryType(false) == null ? -1 : Gen7Constants.typeToByte(pkmn.getSecondaryType(false)),
+                pkmn.getCatchRate(), pkmn.getEVYield().toWord(), pkmn.getGrowthCurve().toByte(),
+                pkmn.getAbility1(), pkmn.getAbility2(), pkmn.getAbility3(), pkmn.getCallRate(),
+                pkmn.getGuaranteedHeldItem() == null ? -1 : pkmn.getGuaranteedHeldItem().getId(),
+                pkmn.getCommonHeldItem() == null ? -1 : pkmn.getCommonHeldItem().getId(),
+                pkmn.getRareHeldItem() == null ? -1 : pkmn.getRareHeldItem().getId(),
+                bi.getPrimaryEggGroup().toID(),
+                bi.getSecondaryEggGroup() == null ? -1 : bi.getSecondaryEggGroup().toID(),
+                bi.getEggCycles(), pkmn.getNumber()
+        };
     }
 
     private int generationOf(Species pk) {
@@ -294,6 +618,27 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
             return 2;
         }
         return 1;
+    }
+
+    /**
+     * Added for YAO (24/11/2026): the generation the species' content is from, which an expanded hack pushes past
+     * the engine's own generation. The engine generation stays 7, because the game still runs Gen 7 rules and
+     * {@code GenRestrictions} only knows generations 1 to 7; this value is for labelling and for an optional
+     * content filter. A form inherits its base species' content generation.
+     */
+    private int contentGenerationOf(Species pk) {
+        if (!pk.isBaseForme()) {
+            Species base = pk.getBaseForme();
+            return base == null ? pk.getGeneration() : base.getContentGeneration();
+        }
+        int number = pk.getNumber();
+        if (number >= 906) {
+            return 9;
+        }
+        if (number >= 810) {
+            return 8;
+        }
+        return generationOf(pk);
     }
 
     private void loadBasicPokeStats(Species pkmn, byte[] stats, Map<Integer,FormeInfo> altFormes) {
@@ -330,12 +675,13 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         pkmn.setEVYield(EVYield.fromWord(IOFunctions.read2ByteInt(stats, Gen7Constants.bsEVYieldOffset)));
         pkmn.setGrowthCurve(ExpCurve.fromByte(stats[Gen7Constants.bsGrowthCurveOffset]));
 
-        pkmn.setAbility1(stats[Gen7Constants.bsAbility1Offset] & 0xFF);
-        pkmn.setAbility2(stats[Gen7Constants.bsAbility2Offset] & 0xFF);
-        pkmn.setAbility3(stats[Gen7Constants.bsAbility3Offset] & 0xFF);
-        if (pkmn.getAbility1() == pkmn.getAbility2()) {
-            pkmn.setAbility2(0);
-        }
+        // Modified for YAO (24/11/2026): decode both halves of each ability slot, exactly like the game's own
+        // getters (record 0x18+s low, 0x48+s high). Comparing only low bytes made 281 (Protosynthesis) look like
+        // 25 (Wonder Guard) and let the "duplicate ability" rule zero a slot that was not a duplicate.
+        int[] abilities = Gen7AbilityCodec.normalizeSlots(Gen7AbilityCodec.readSlots(stats));
+        pkmn.setAbility1(abilities[0]);
+        pkmn.setAbility2(abilities[1]);
+        pkmn.setAbility3(abilities[2]);
 
         pkmn.setCallRate(stats[Gen7Constants.bsCallRateOffset] & 0xFF);
 
@@ -379,6 +725,19 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         }
     }
 
+    /**
+     * Modified for YAO (24/11/2026): like {@link #getInternalForme(int)}, but falls back to the base form when the
+     * ROM names a form the species does not have, which some expanded hacks do in unused fields.
+     */
+    private int safeForme(int species, int forme) {
+        int internal = getInternalForme(forme);
+        if (internal > 0 && species > 0 && species < pokes.length && pokes[species] != null
+                && pokes[species].isValidFormeNumber(internal)) {
+            return internal;
+        }
+        return 0;
+    }
+
     private int getInternalForme(int formeNumber) {
         // TODO: when is it relevant to actually check for these formes?
         // Forme 30 & 31 are "fake" formes - really stand-ins for
@@ -392,11 +751,23 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
     }
 
     private String[] readPokemonNames() {
-        int pokemonCount = Gen7Constants.getPokemonCount(romEntry.getRomType());
         String[] pokeNames = new String[pokemonCount + 1];
         List<String> nameList = getStrings(false, romEntry.getIntValue("PokemonNamesTextOffset"));
+        boolean warned = false;
         for (int i = 1; i <= pokemonCount; i++) {
-            pokeNames[i] = nameList.get(i);
+            if (i < nameList.size()) {
+                pokeNames[i] = nameList.get(i);
+            } else {
+                // Modified from FVX (24/11/2026): never index past the name bank. A missing name is a display
+                // fallback only; it is never written back to the ROM.
+                if (!warned) {
+                    System.err.println("Warning: the species name bank has " + nameList.size()
+                            + " entries but the personal data has " + pokemonCount
+                            + " base species; missing names use their number.");
+                    warned = true;
+                }
+                pokeNames[i] = "Species " + i;
+            }
         }
         return pokeNames;
     }
@@ -409,21 +780,39 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
             }
         }
         formesThatCopyBaseEvolutions.clear();
+        unmodeledEvolutionRows.clear();
+        originalEvolutionRows.clear();
+        modeledEvolutionSlots.clear();
+        copyBaseEvolutionSlots.clear();
 
         // Read GARC
         try {
             GARCArchive evoGARC = readGARC(romEntry.getFile("PokemonEvolutions"),true);
-            for (int pkNum = 1; pkNum <= Gen7Constants.getPokemonCount(romEntry.getRomType()) + Gen7Constants.getFormeCount(romEntry.getRomType()); pkNum++) {
+            // Modified from FVX (24/11/2026): iterate the species the ROM actually has, not the retail count.
+            for (int pkNum = 1; pkNum <= pokemonCount + formeCount; pkNum++) {
                 Species pkFrom = pokes[pkNum];
+                if (pkFrom == null || pkNum >= evoGARC.size()) {
+                    continue;
+                }
                 byte[] evoEntry = evoGARC.getFile(pkNum);
+                byte[][] rawRows = new byte[8][8];
+                for (int slot = 0; slot < 8; slot++) {
+                    System.arraycopy(evoEntry, slot * 8, rawRows[slot], 0, 8);
+                }
+                originalEvolutionRows.put(pkNum, rawRows);
+                List<LoadedEvolutionRow> modeledSlots = new ArrayList<>();
                 for (int i = 0; i < 8; i++) {
                     int method = readWord(evoEntry, i * 8);
                     int species = readWord(evoEntry, i * 8 + 4);
-                    if (method >= 1 && method <= Gen7Constants.evolutionMethodCount && species >= 1) {
+                    if (method >= 1 && method <= Gen7Constants.evolutionMethodCount && species >= 1
+                            && species < pokes.length && pokes[species] != null) {
                         EvolutionType et = Gen7Constants.gameSpecificEvolutionMethods.contains(method) ?
                                 getGameSpecificEvolutionType(evoEntry, i) :
                                 Gen7Constants.evolutionTypeFromIndex(method);
-                        if (et == EvolutionType.HIGH_BEAUTY) continue; // Remove Feebas "split" evolution
+                        if (et == EvolutionType.HIGH_BEAUTY) { // Remove Feebas "split" evolution
+                            preserveUnmodeledEvolution(pkNum, evoEntry, i);
+                            continue;
+                        }
 
                         int extraInfo = readWord(evoEntry, i * 8 + 2);
                         int forme = evoEntry[i * 8 + 6];
@@ -441,6 +830,13 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                                 // And entirely ignore Floette-Eternal, it doesn't evolve.
                                 if (pokes[species].isValidFormeNumber(pkFrom.getFormeNumber())) {
                                     formesThatCopyBaseEvolutions.add(pkFrom);
+                                    // Added for YAO (24/11/2026): remember the slot so the write path can move the
+                                    // destination in place while keeping the keep-forme marker.
+                                    copyBaseEvolutionSlots.computeIfAbsent(pkNum, k -> new ArrayList<>()).add(i);
+                                } else {
+                                    // Added for YAO (24/11/2026): this row is not represented by the base forme's
+                                    // evolutions, so keep it verbatim instead of dropping it on the next write.
+                                    preserveUnmodeledEvolution(pkNum, evoEntry, i);
                                 }
                                 continue;
                             }
@@ -450,18 +846,36 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                         // which lacked forme data in the evo struct. No reason not to normalize it.
                         if (pkFrom.getNumber() == SpeciesIDs.espurr && method == Gen7Constants.meowsticFEvolutionMethod) {
                             et = EvolutionType.LEVEL_FEMALE_ONLY;
-                            forme = 1; // Meowstic-F forme id
+                            // Modified for YAO (24/11/2026): only ask for form 1 when the row's own target really
+                            // has it, so an image written by another tool with a different destination here loads
+                            // instead of failing.
+                            forme = pokes[species].isValidFormeNumber(1) ? 1 : 0;
                         }
 
                         int level = evoEntry[i * 8 + 7];
-                        Species pkTo = pokes[species].getForme(forme);
+                        Species target = pokes[species];
+                        // Modified for YAO (24/11/2026): an expanded hack can point an evolution at a form record
+                        // directly. Only ask a base species for one of its forms.
+                        Species pkTo = target.isBaseForme() ? target.getForme(forme) : target;
+                        if (pkTo == null) {
+                            preserveUnmodeledEvolution(pkNum, evoEntry, i);
+                            continue;
+                        }
                         Evolution evo = new Evolution(pkFrom, pkTo, et, extraInfo);
                         if (et.usesLevelThreshold()) {
                             evo.updateEvolutionMethod(evo.getType(), level);
                         }
                         pkFrom.getEvolutionsFrom().add(evo);
                         pkTo.getEvolutionsTo().add(evo);
+                        modeledSlots.add(new LoadedEvolutionRow(i, et, evo.getExtraInfo(),
+                                et.usesLevelThreshold() ? level : (evoEntry[i * 8 + 7] & 0xFF)));
+                    } else if (readWord(evoEntry, i * 8) != 0) {
+                        // Unknown method or target: keep the raw row for the write path.
+                        preserveUnmodeledEvolution(pkNum, evoEntry, i);
                     }
+                }
+                if (!modeledSlots.isEmpty()) {
+                    modeledEvolutionSlots.put(pkNum, modeledSlots);
                 }
 
                 // Nincada's Shedinja evo is hardcoded into the game's executable,
@@ -479,6 +893,16 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
 
         addBurmyAltFormeEvolutions();
         addSMKantoEvolutions();
+    }
+
+    /**
+     * Added for YAO (24/11/2026): keeps a raw evolution slot the retail model cannot represent. Nexus has rows with
+     * unknown conditions and form rows that only make sense to the hack; the write path puts them back unchanged.
+     */
+    private void preserveUnmodeledEvolution(int speciesNumber, byte[] evoEntry, int slot) {
+        byte[] row = new byte[8];
+        System.arraycopy(evoEntry, slot * 8, row, 0, 8);
+        unmodeledEvolutionRows.computeIfAbsent(speciesNumber, k -> new ArrayList<>()).add(row);
     }
 
     private EvolutionType getGameSpecificEvolutionType(byte[] evoEntry, int evo) {
@@ -512,7 +936,10 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         // Read GARC
         try {
             GARCArchive megaEvoGARC = readGARC(romEntry.getFile("MegaEvolutions"),true);
-            for (int i = 1; i <= Gen7Constants.getPokemonCount(romEntry.getRomType()); i++) {
+            for (int i = 1; i <= pokemonCount; i++) {
+                if (i >= megaEvoGARC.size() || pokes[i] == null) {
+                    continue;
+                }
                 Species pk = pokes[i];
                 byte[] megaEvoEntry = megaEvoGARC.getFile(i);
                 for (int evo = 0; evo < 2; evo++) {
@@ -520,8 +947,14 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                     int method = readWord(megaEvoEntry, evo * 8 + 2);
                     if (method >= 1) {
                         Species mega = pk.getForme(formNum);
+                        if (mega == null) {
+                            // Expanded hacks can carry mega/reversion rows for forms the retail model does not
+                            // know. Leave them alone rather than failing the load.
+                            continue;
+                        }
                         boolean needsItem = method == 1; // true for every mega but Mega Rayquaza, which has method==2.
-                        Item item = items.get(readWord(megaEvoEntry, evo * 8 + 4));
+                        int itemId = readWord(megaEvoEntry, evo * 8 + 4);
+                        Item item = itemId >= 0 && itemId < items.size() ? items.get(itemId) : null;
                         mega.setMegaEvolution(needsItem ? item : null);
                     }
                 }
@@ -531,21 +964,37 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         }
     }
 
+    /** Added for YAO (24/11/2026): highest effect id any retail move record uses, or -1 before loadMoves. */
+    private int retailEffectIdLimit = -1;
+
     @Override
     public void loadMoves() {
         try {
             moveGarc = this.readGARC(romEntry.getFile("MoveData"),true);
-            int moveCount = Gen7Constants.getMoveCount(romEntry.getRomType());
+            byte[][] movesData = Mini.UnpackMini(moveGarc.getFile(0), "WD");
+            // Modified from FVX (24/11/2026): take the move count from the archive, so an expanded hack's added
+            // moves are loaded instead of being cut off at the retail count.
+            moveCount = movesData.length - 1;
+            int retailMoveCount = Gen7Constants.getMoveCount(romEntry.getRomType());
+            retailEffectIdLimit = -1;
             moves = new Move[moveCount + 1];
             List<String> moveNames = getStrings(false, romEntry.getIntValue("MoveNamesTextOffset"));
-            byte[][] movesData = Mini.UnpackMini(moveGarc.getFile(0), "WD");
+            loadedMoveNames = new ArrayList<>(moveNames);
+            int missingMoveNames = 0;
             for (int i = 1; i <= moveCount; i++) {
                 byte[] moveData = movesData[i];
                 moves[i] = new Move();
-                moves[i].name = moveNames.get(i);
+                moves[i].name = i < moveNames.size() ? moveNames.get(i) : "";
+                if (i >= moveNames.size()) {
+                    missingMoveNames++;
+                }
                 moves[i].number = i;
                 moves[i].internalId = i;
                 moves[i].effectIndex = readWord(moveData, 16);
+                if (i <= retailMoveCount) {
+                    // The retail move table's own effect ids: whatever a retail move uses is a known effect.
+                    retailEffectIdLimit = Math.max(retailEffectIdLimit, moves[i].effectIndex);
+                }
                 moves[i].hitratio = (moveData[4] & 0xFF);
                 moves[i].power = moveData[3] & 0xFF;
                 moves[i].pp = moveData[5] & 0xFF;
@@ -554,6 +1003,15 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 moves[i].target = moveData[20] & 0xFF;
                 moves[i].category = Gen7Constants.moveCategoryIndices[moveData[2] & 0xFF];
                 moves[i].priority = moveData[6];
+                // Modified from FVX 15/10/2026: YAO move modifier fields.
+                moves[i].criticalStage = moveData[14] & 0xFF;
+                moves[i].minHits = moveData[7] & 0x0F;
+                moves[i].maxHits = (moveData[7] & 0xFF) >> 4;
+                if (i == MoveIDs.toxic) {
+                    toxicInflictCount = moveData[11] & 0xFF;
+                } else if (i == MoveIDs.poisonSting) {
+                    poisonInflictCount = moveData[11] & 0xFF;
+                }
 
                 int critStages = moveData[14] & 0xFF;
                 if (critStages == 6) {
@@ -591,14 +1049,40 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                     perfectAccuracy = (int)moves[i].hitratio;
                 }
 
-                if (GlobalConstants.normalMultihitMoves.contains(i)) {
-                    moves[i].hitCount = 19 / 6.0;
-                } else if (GlobalConstants.doubleHitMoves.contains(i)) {
-                    moves[i].hitCount = 2;
-                } else if (i == MoveIDs.tripleKick) {
-                    moves[i].hitCount = 2.71; // this assumes the first hit lands
+                // Modified for YAO (24/11/2026): on the verified hack the record's own hit nibbles describe the
+                // multihit, including the moves the hack appended, so the balancing weight is derived from them
+                // first. The retail move-id lists stay as the fallback for a ROM whose records do not carry it.
+                boolean nativeHitCount = false;
+                if (nexusProfile) {
+                    if (moves[i].maxHits > 1) {
+                        nativeHitCount = true;
+                        int minHits = moves[i].minHits;
+                        int maxHits = moves[i].maxHits;
+                        if (minHits == 2 && maxHits == 5) {
+                            moves[i].hitCount = 19 / 6.0; // the vanilla 2 to 5 distribution
+                        } else if (minHits == maxHits) {
+                            moves[i].hitCount = minHits;
+                        } else {
+                            moves[i].hitCount = (minHits + maxHits) / 2.0;
+                        }
+                    } else if (moves[i].minHits == 1) {
+                        // Effect-driven multihit: only a case the native audit substantiated is used.
+                        Double driven = Gen7NativeProfile.effectDrivenHitCount(moves[i].effectIndex);
+                        if (driven != null) {
+                            moves[i].hitCount = driven;
+                            nativeHitCount = true;
+                        }
+                    }
                 }
-
+                if (!nativeHitCount) {
+                    if (GlobalConstants.normalMultihitMoves.contains(i)) {
+                        moves[i].hitCount = 19 / 6.0;
+                    } else if (GlobalConstants.doubleHitMoves.contains(i)) {
+                        moves[i].hitCount = 2;
+                    } else if (i == MoveIDs.tripleKick) {
+                        moves[i].hitCount = 2.71; // this assumes the first hit lands
+                    }
+                }
                 switch (qualities) {
                     case Gen7Constants.noDamageStatChangeQuality:
                     case Gen7Constants.noDamageStatusAndStatChangeQuality:
@@ -647,10 +1131,60 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                             break;
                     }
                 }
+
+                // Added for YAO (24/11/2026): an expanded hack can carry empty placeholder move records. They must
+                // never be chosen as a new level-up, TM, tutor or trainer move, or the game shows a blank move.
+                if (isPlaceholderMove(moveNames, i, moveData)) {
+                    placeholderMoves.add(i);
+                }
             }
+            if (missingMoveNames > 0) {
+                System.err.println("Warning: " + missingMoveNames
+                        + " move record(s) have no name in the text bank.");
+            }
+            if (!placeholderMoves.isEmpty()) {
+                System.out.println("NCCH: " + placeholderMoves.size()
+                        + " placeholder move record(s) are excluded from every new move selection.");
+            }
+            snapshotLoadedMoves(moves); // modified from FVX 15/10/2026: YAO move modifier
         } catch (IOException e) {
             throw new RomIOException(e);
         }
+    }
+
+    /**
+     * Added for YAO (24/11/2026): a move whose effect id is above every effect id the retail move table uses. On
+     * the verified hack these are the moves the hack appended with its own effect sequence (Population Bomb, the
+     * Gen 8 and Gen 9 moves), so the randomizer treats their effect-dependent bytes and description text as the
+     * ROM's own instead of rewriting them.
+     */
+    @Override
+    public boolean isRetailMoveEffect(Move move) {
+        return !(nexusProfile && move != null && retailEffectIdLimit >= 0
+                && move.effectIndex > retailEffectIdLimit);
+    }
+
+    /**
+     * Added for YAO (24/11/2026): a move record with no name or with every byte zero is a placeholder, not a move.
+     */
+    private static boolean isPlaceholderMove(List<String> moveNames, int index, byte[] moveData) {
+        String name = index < moveNames.size() ? moveNames.get(index) : null;
+        if (name == null) {
+            return true;
+        }
+        String trimmed = name.trim();
+        // Added for YAO (24/11/2026): Nexus names its empty slots with dash-like characters. Treating only blank
+        // names as placeholders missed them once their data had been randomized, which could let a later run pick
+        // one. A name made only of dashes, dots or underscores is a placeholder, never a real move.
+        if (trimmed.isEmpty() || trimmed.matches("[-\\u2013\\u2014_.]+")) {
+            return true;
+        }
+        for (byte b : moveData) {
+            if (b != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Modified from FVX (10/10/2026): adjustable shiny chance, see {@link CtrShinyPatch}. */
@@ -669,9 +1203,17 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         super.prepareSaveRom();
         try {
             writeCode(code);
-            writeGARC(romEntry.getFile("WildPokemon"), encounterGarc);
-            writeGARC(romEntry.getFile("TextStrings"), stringsGarc);
-            writeGARC(romEntry.getFile("StoryText"), storyTextGarc);
+            // Modified from FVX (24/11/2026): only rebuild an archive that was actually edited. Re-writing an
+            // untouched GARC would re-encode the hack's own data for no reason.
+            if (encounterGarcDirty) {
+                writeGARC(romEntry.getFile("WildPokemon"), encounterGarc);
+            }
+            if (stringsDirty) {
+                writeGARC(romEntry.getFile("TextStrings"), stringsGarc);
+            }
+            if (storyTextDirty) {
+                writeGARC(romEntry.getFile("StoryText"), storyTextGarc);
+            }
         } catch (IOException e) {
             throw new RomIOException(e);
         }
@@ -679,21 +1221,56 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
 
     @Override
     public void saveSpeciesStats() {
-        int k = Gen7Constants.bsSize;
-        int pokemonCount = Gen7Constants.getPokemonCount(romEntry.getRomType());
-        int formeCount = Gen7Constants.getFormeCount(romEntry.getRomType());
-
+        boolean personalChanged = false;
         try {
-            byte[] duplicateData = pokeGarc.getFile(pokemonCount + formeCount + 1);
             for (int i = 1; i <= pokemonCount + formeCount; i++) {
-                byte[] pokeData = pokeGarc.getFile(i);
-                saveBasicPokeStats(pokes[i], pokeData);
-                for (byte pokeDataByte : pokeData) {
-                    duplicateData[k] = pokeDataByte;
-                    k++;
+                Species species = pokes[i];
+                if (species == null) {
+                    continue;
+                }
+                int[] fingerprint = personalFingerprint(species);
+                int[] loaded = loadedPersonalFingerprints.get(i);
+                if (loaded != null && Arrays.equals(loaded, fingerprint)) {
+                    // Modified from FVX (24/11/2026): nothing was randomized for this species, so leave its record
+                    // byte-for-byte alone. This also avoids normalising fields the hack stores differently.
+                    continue;
+                }
+                int record = recordForSpecies(i);
+                if (record < 0 || record >= pokeGarc.size()) {
+                    continue;
+                }
+                byte[] pokeData = pokeGarc.getFile(record);
+                try {
+                    saveBasicPokeStats(species, pokeData);
+                    personalChanged = true;
+                } catch (RuntimeException e) {
+                    System.err.println("Warning: the changes for species " + i
+                            + " cannot be stored in this ROM's personal format and were skipped: " + e.getMessage());
                 }
             }
-            this.writeGARC(romEntry.getFile("PokemonStats"), pokeGarc);
+            if (personalChanged) {
+                boolean bulkOk = true;
+                if (duplicatePersonalRecordIndex >= 0 && duplicatePersonalRecordIndex < pokeGarc.size()) {
+                    // Modified for YAO (24/11/2026): the game also reads one record holding every earlier record
+                    // concatenated. Rebuild it in record order, which is what the archive stores, and only when
+                    // the ordinary records changed. The codec refuses an archive whose lengths do not match, so
+                    // a bulk block is never written at the wrong size.
+                    byte[][] records = new byte[ordinaryPersonalRecordCount][];
+                    for (int i = 0; i < ordinaryPersonalRecordCount; i++) {
+                        records[i] = pokeGarc.getFile(i);
+                    }
+                    byte[] duplicateData = pokeGarc.getFile(duplicatePersonalRecordIndex);
+                    bulkOk = Gen7AbilityCodec.rebuildBulk(records, ordinaryPersonalRecordCount, duplicateData);
+                    if (!bulkOk) {
+                        System.err.println("Warning: the concatenated personal record has an unexpected size ("
+                                + duplicateData.length + " bytes); the personal data was left as it was instead of "
+                                + "writing a bulk block that would not match it.");
+                    }
+                }
+                if (bulkOk) {
+                    this.writeGARC(romEntry.getFile("PokemonStats"), pokeGarc);
+                }
+            }
         } catch (IOException e) {
             throw new RomIOException(e);
         }
@@ -702,6 +1279,17 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
     }
 
     private void saveBasicPokeStats(Species pkmn, byte[] stats) {
+        // Modified for YAO (24/11/2026): the two halves of every slot are written together, so a value that
+        // drops below 256 clears the high byte it used to have. The old one-byte gate is replaced by the range
+        // this layout can actually store: 255 on retail, the native bound on the verified hack.
+        int[] ids = Gen7AbilityCodec.slotsForWrite(pkmn.getAbility1(), pkmn.getAbility2(), pkmn.getAbility3());
+        for (int slot = 0; slot < ids.length; slot++) {
+            if (ids[slot] < 0 || ids[slot] > maxStorableAbilityId) {
+                throw new IllegalArgumentException("ability id " + ids[slot] + " in slot " + (slot + 1)
+                        + " is outside 0.." + maxStorableAbilityId);
+            }
+        }
+        Gen7AbilityCodec.writeSlots(stats, ids, wideAbilityLayout);
         BaseStats bs = pkmn.getBaseStats();
         stats[Gen7Constants.bsHPOffset] = (byte) bs.getHp();
         stats[Gen7Constants.bsAttackOffset] = (byte) bs.getAttack();
@@ -718,10 +1306,6 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         stats[Gen7Constants.bsCatchRateOffset] = (byte) pkmn.getCatchRate();
         IOFunctions.write2ByteInt(stats, Gen7Constants.bsEVYieldOffset, pkmn.getEVYield().toWord());
         stats[Gen7Constants.bsGrowthCurveOffset] = pkmn.getGrowthCurve().toByte();
-
-        stats[Gen7Constants.bsAbility1Offset] = (byte) pkmn.getAbility1();
-        stats[Gen7Constants.bsAbility2Offset] = pkmn.getAbility2() != 0 ? (byte) pkmn.getAbility2() : (byte) pkmn.getAbility1();
-        stats[Gen7Constants.bsAbility3Offset] = (byte) pkmn.getAbility3();
 
         stats[Gen7Constants.bsCallRateOffset] = (byte) pkmn.getCallRate();
 
@@ -751,13 +1335,74 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         }
     }
 
+    /**
+     * Added for YAO (24/11/2026): checks every evolution row that would be written. The Nexus table keeps the retail
+     * 8-slot record and method ids, but its targets include added species and forms, so a row with an unknown method
+     * or an out-of-range target would corrupt the table. On failure the original table is written back untouched.
+     */
+    private boolean evolutionsWritable() {
+        int maxSpecies = pokemonCount + formeCount;
+        for (int i = 1; i <= maxSpecies; i++) {
+            Species pk = pokes[i];
+            if (pk == null) {
+                continue;
+            }
+            List<Evolution> evolutions = formesThatCopyBaseEvolutions.contains(pk)
+                    ? pk.getBaseForme().getEvolutionsFrom() : pk.getEvolutionsFrom();
+            int count = 0;
+            for (Evolution evo : evolutions) {
+                if (evo.getType() == EvolutionType.NONE) {
+                    continue;
+                }
+                int method = Gen7Constants.evolutionTypeToIndex(evo.getType());
+                if (method < 1 || method > Gen7Constants.evolutionMethodCount) {
+                    return false;
+                }
+                Species to = evo.getTo();
+                if (to == null || to.getNumber() < 1 || to.getNumber() > maxSpecies
+                        || to.getBaseNumber() < 1 || to.getBaseNumber() > pokemonCount) {
+                    return false;
+                }
+                if (to.getFormeNumber() < 0 || to.getFormeNumber() > 0xFF) {
+                    return false;
+                }
+                count++;
+            }
+            count += unmodeledEvolutionRows.getOrDefault(i, List.of()).size();
+            if (count > 8) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private void writeEvolutions() {
+        if (!evolutionDataChanged) {
+            // No option changed the evolution model: keep the archive and its native helper code untouched.
+            return;
+        }
+        if (nexusProfile) {
+            // Added for YAO (24/11/2026): the verified hack keeps its own evolution methods and form targets, so
+            // the retail rewrite (sequential rows, split and merge normalisers, the hardcoded Shedinja patch) is
+            // not used. Each original row is edited in place instead.
+            writeEvolutionsInPlace();
+            return;
+        }
+        if (!evolutionsWritable()) {
+            System.err.println("Warning: the randomized evolution table contains a row this ROM cannot store; "
+                    + "the original evolution table was kept unchanged.");
+            return;
+        }
         splitLevelItemEvolutions();
         try {
             Map<Evolution, Byte> evosWithLevelsInternally = getEvolutionsWithLevelsInternally();
             GARCArchive evoGARC = readGARC(romEntry.getFile("PokemonEvolutions"),true);
-            for (int i = 1; i <= Gen7Constants.getPokemonCount(romEntry.getRomType()) + Gen7Constants.getFormeCount(romEntry.getRomType()); i++) {
-                byte[] evoEntry = evoGARC.getFile(i);
+            for (int i = 1; i <= pokemonCount + formeCount; i++) {
+                int record = recordForSpecies(i);
+                if (record < 0 || record >= evoGARC.size() || pokes[i] == null) {
+                    continue;
+                }
+                byte[] evoEntry = evoGARC.getFile(record);
                 Species pk = pokes[i];
 
                 if (pk.getNumber() == SpeciesIDs.nincada) {
@@ -801,6 +1446,14 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                         break;
                     }
                 }
+                // Modified for YAO (24/11/2026): put back the raw rows the model could not represent.
+                for (byte[] raw : unmodeledEvolutionRows.getOrDefault(i, List.of())) {
+                    if (evosWritten == 8) {
+                        break;
+                    }
+                    System.arraycopy(raw, 0, evoEntry, evosWritten * 8, 8);
+                    evosWritten++;
+                }
                 while (evosWritten < 8) {
                     writeWord(evoEntry, evosWritten * 8, 0);
                     writeWord(evoEntry, evosWritten * 8 + 2, 0);
@@ -814,6 +1467,202 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
             throw new RomIOException(e);
         }
         mergeLevelItemEvolutions();
+    }
+
+    /**
+     * Added for YAO (24/11/2026): writes the evolution table of the verified hack by editing the rows the ROM
+     * already has, each in the slot it already occupies. A row the retail model described only gets its destination
+     * species and form rewritten, plus the method, argument or level when a feature really changed them and the row's
+     * own method is one the retail table describes; every other byte stays as the ROM stores it. A row the model does
+     * not describe (a custom method, an unknown target) is never touched. The retail split, merge and code-patch
+     * normalisers are not run, because they assume retail row order and retail method values.
+     */
+    private void writeEvolutionsInPlace() {
+        int written = 0;
+        int kept = 0;
+        int mirrorKept = 0;
+        int withoutSlot = 0;
+        int changedCount = 0;
+        try {
+            GARCArchive evoGARC = readGARC(romEntry.getFile("PokemonEvolutions"), true);
+            for (int species = 1; species <= pokemonCount + formeCount; species++) {
+                byte[][] rows = originalEvolutionRows.get(species);
+                if (rows == null || species >= pokes.length || pokes[species] == null) {
+                    continue;
+                }
+                int record = recordForSpecies(species);
+                if (record < 0 || record >= evoGARC.size()) {
+                    continue;
+                }
+                byte[] entry = evoGARC.getFile(record);
+                Species pk = pokes[species];
+                List<LoadedEvolutionRow> slots = modeledEvolutionSlots.getOrDefault(species, List.of());
+                List<Evolution> evolutions = pk.getEvolutionsFrom();
+                if (evolutions.size() < slots.size()) {
+                    // An edit removed evolutions here, so which row is which is no longer known: the whole record
+                    // keeps its original rows instead of guessing which one to clear.
+                    kept += slots.size();
+                    changedCount += slots.size() - evolutions.size();
+                    continue;
+                }
+                if (evolutions.size() > slots.size()) {
+                    // Evolutions the game hardcodes or derives (Shedinja, Burmy's formes) have no row of their own.
+                    withoutSlot += evolutions.size() - slots.size();
+                }
+                for (int k = 0; k < slots.size(); k++) {
+                    LoadedEvolutionRow loaded = slots.get(k);
+                    int slot = loaded.slot();
+                    int result = writeEvolutionRowInPlace(entry, slot, rows[slot], evolutions.get(k), loaded);
+                    if (result == 1) {
+                        written++;
+                    } else if (result == 2) {
+                        kept++;
+                    }
+                }
+                for (int slot : copyBaseEvolutionSlots.getOrDefault(species, List.of())) {
+                    int mirrored = mirrorCopiedBaseRow(entry, slot, rows, pk);
+                    if (mirrored > 0) {
+                        written++;
+                    } else if (mirrored < 0) {
+                        mirrorKept++;
+                    }
+                }
+            }
+            writeGARC(romEntry.getFile("PokemonEvolutions"), evoGARC);
+        } catch (IOException e) {
+            throw new RomIOException(e);
+        }
+        System.out.println("NCCH: evolution table written in place: " + written + " row(s) changed, "
+                + kept + " modeled row(s) kept as the ROM stores them, "
+                + unmodeledEvolutionRows.values().stream().mapToInt(List::size).sum()
+                + " row(s) with a method this ROM's retail model does not describe left byte-identical"
+                + (withoutSlot > 0 ? ", " + withoutSlot + " evolution(s) the game does not store in a row of its own "
+                + "(hardcoded or derived) not written" : "") + ".");
+        if (mirrorKept > 0) {
+            System.err.println("Warning: " + mirrorKept + " evolution row(s) of a form that copies its base forme's "
+                    + "evolutions could not follow the new destination and were left as they were.");
+        }
+        if (changedCount > 0) {
+            System.err.println("Warning: " + changedCount + " modeled evolution row(s) have no evolution in the "
+                    + "randomized model (an edit removed it); this ROM's rows are fixed in place, so the whole "
+                    + "record was left as it was instead of guessing which row to clear.");
+        }
+        int customRows = unmodeledEvolutionRows.values().stream().mapToInt(List::size).sum();
+        if (customRows > 0) {
+            System.err.println("Warning: " + customRows + " evolution row(s) use a method id this ROM's retail table "
+                    + "does not describe; an evolution feature that would change their trigger was not applied to "
+                    + "them and their bytes are unchanged.");
+        }
+    }
+
+    /**
+     * @return 0 when the row did not need a change, 1 when at least one byte was written, 2 when the new evolution
+     *         cannot be represented in this row (it is then left exactly as the ROM stores it).
+     */
+    private int writeEvolutionRowInPlace(byte[] entry, int slot, byte[] raw, Evolution evo,
+                                         LoadedEvolutionRow loaded) {
+        int offset = slot * 8;
+        EvolutionType type = evo.getType();
+        Species to = evo.getTo();
+        if (type == EvolutionType.NONE || to == null) {
+            return 2;
+        }
+        int originalMethod = readWord(raw, 0);
+        if (originalMethod < 1 || originalMethod > Gen7Constants.evolutionMethodCount) {
+            // The row uses a method id outside the retail table: this wave does not rewrite its method.
+            return 2;
+        }
+        int target = to.getBaseNumber();
+        int forme = to.getFormeNumber();
+        if (target < 1 || target > pokemonCount || forme < 0 || forme > 0xFF) {
+            return 2;
+        }
+        boolean triggerChanged = type != loaded.type();
+        int newMethod = Gen7Constants.evolutionTypeToIndex(type);
+        if (triggerChanged && (newMethod < 1 || newMethod > Gen7Constants.evolutionMethodCount)) {
+            // A trigger this ROM's table cannot express: the whole row keeps its data rather than half a change.
+            return 2;
+        }
+        if (!triggerChanged && newMethod != originalMethod) {
+            // The load normalised this row's method (the only case is Espurr's form-setting row, whose raw method
+            // carries "set forme 1"). Rewriting just the destination would leave that form-setting method pointing
+            // at a species that may not have the form, so the row is kept exactly as it is.
+            return 2;
+        }
+        int extraInfo = type.isGameSpecific() ? (getGameSpecificExtraInfo(type) & 0xFF)
+                : type.usesLevelThreshold() ? 0 : (evo.getExtraInfo() & 0xFFFF);
+        int level = type.usesLevelThreshold() ? (evo.getExtraInfo() & 0xFF) : (raw[7] & 0xFF);
+        boolean changed = false;
+        if (triggerChanged && newMethod != originalMethod) {
+            writeWord(entry, offset, newMethod);
+            changed = true;
+        }
+        if (triggerChanged || extraInfo != loaded.extraInfo()) {
+            if (extraInfo != readWord(raw, 2)) {
+                writeWord(entry, offset + 2, extraInfo);
+                changed = true;
+            }
+        }
+        int originalTarget = readWord(raw, 4);
+        // Byte 6 is signed: -1 means "keep the forme". It stays -1 unless the destination really asks for a form.
+        int originalForme = raw[6];
+        int resolvedOriginalForme = originalForme == -1 ? 0 : originalForme;
+        if (target != originalTarget) {
+            writeWord(entry, offset + 4, target);
+            changed = true;
+        }
+        if (forme != resolvedOriginalForme) {
+            entry[offset + 6] = (byte) forme;
+            changed = true;
+        }
+        if (level != loaded.level() && level != (raw[7] & 0xFF)) {
+            entry[offset + 7] = (byte) level;
+            changed = true;
+        }
+        return changed ? 1 : 0;
+    }
+
+    /**
+     * Added for YAO (24/11/2026): moves the destination of a form row that keeps the forme and copies its base
+     * forme's evolution list. Only the target species is written, and only when the row still points where the base
+     * forme's row points and the new destination is a base form (a keep-forme row cannot name a target form).
+     *
+     * @return 1 when the destination was written, 0 when it already matched, -1 when the row was kept as it is
+     */
+    private int mirrorCopiedBaseRow(byte[] entry, int slot, byte[][] formRows, Species form) {
+        Species base = form.getBaseForme();
+        if (base == null) {
+            return -1;
+        }
+        byte[][] baseRows = originalEvolutionRows.get(base.getNumber());
+        List<LoadedEvolutionRow> baseSlots = modeledEvolutionSlots.getOrDefault(base.getNumber(), List.of());
+        int k = -1;
+        for (int i = 0; i < baseSlots.size(); i++) {
+            if (baseSlots.get(i).slot() == slot) {
+                k = i;
+                break;
+            }
+        }
+        if (baseRows == null || k < 0 || k >= base.getEvolutionsFrom().size()) {
+            return -1;
+        }
+        if (readWord(formRows[slot], 4) != readWord(baseRows[slot], 4)) {
+            // Not the same row any more: do not guess which evolution this one used to mirror.
+            return -1;
+        }
+        Species to = base.getEvolutionsFrom().get(k).getTo();
+        if (to == null) {
+            return -1;
+        }
+        int target = to.getBaseNumber();
+        if (target < 1 || target > pokemonCount || to.getFormeNumber() != 0) {
+            return -1;
+        }
+        if (target == readWord(formRows[slot], 4)) {
+            return 0; // already the same destination, nothing to do
+        }
+        writeWord(entry, slot * 8 + 4, target);
+        return 1;
     }
 
     private byte getGameSpecificExtraInfo(EvolutionType type) {
@@ -923,22 +1772,64 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         extraEvolution.getEvolutionsTo().removeFirst();
     }
 
+    // Modified from FVX 15/10/2026: YAO move modifier (Phase 14).
+    private int toxicInflictCount = -1;
+    private int poisonInflictCount = -1;
+
+    @Override
+    public MoveEditCapabilities getMoveEditCapabilities() {
+        return MoveDataEditEncoder.gen5PlusCapabilities(7);
+    }
+
+    @Override
+    public List<String> checkMoveEdits() {
+        List<String> warnings = new ArrayList<>();
+        try {
+            byte[][] movesData = Mini.UnpackMini(moveGarc.getFile(0), "WD");
+            for (int i = 1; i <= moveCount && i < moves.length && i < movesData.length; i++) {
+                byte[] data = movesData[i];
+                data[3] = (byte) MoveDataEditEncoder.powerByte(moves[i], loadedMoveSnapshot(i), warnings);
+                data[5] = (byte) MoveDataEditEncoder.ppByte(moves[i], loadedMoveSnapshot(i), warnings);
+                MoveDataEditEncoder.safeEncodeGen5Plus(moves[i], loadedMoveSnapshot(i), data,
+                        toxicInflictCount, poisonInflictCount, warnings,
+                        !isRetailMoveEffect(moves[i]));
+            }
+        } catch (IOException | RuntimeException e) {
+            warnings.add("Move data could not be checked: " + e);
+        }
+        return warnings;
+    }
+
     @Override
     public void saveMoves() {
+        List<String> moveEditWarnings = new ArrayList<>(); // modified from FVX 15/10/2026
         List<String> moveNames = getStrings(false, romEntry.getIntValue("MoveNamesTextOffset"));
-        int moveCount = Gen7Constants.getMoveCount(romEntry.getRomType());
         byte[][] movesData;
+        byte[] originalMini;
         try {
-            movesData = Mini.UnpackMini(moveGarc.getFile(0), "WD");
+            originalMini = moveGarc.getFile(0);
+            movesData = Mini.UnpackMini(originalMini, "WD");
         } catch (IOException e) {
             throw new RomIOException(e);
         }
-        for (int i = 1; i <= moveCount; i++) {
+        int count = Math.min(moveCount, movesData.length - 1);
+        int keptPlaceholders = 0;
+        for (int i = 1; i <= count; i++) {
             byte[] moveData = movesData[i];
+            // Added for YAO (24/11/2026): a placeholder record is not a move. Even when the generic move data
+            // options roll a new power, type, accuracy, PP or category for it in memory, its record and its name
+            // are kept exactly as loaded. The old code wrote every record, so a generic move randomization
+            // rewrote all 32 placeholder records of this hack.
+            if (placeholderMoves.contains(i)) {
+                keptPlaceholders++;
+                continue;
+            }
             String newMoveName = moves[i].name;
-			moveNames.set(i, newMoveName);
+            if (i < moveNames.size()) {
+                moveNames.set(i, newMoveName);
+            }
             moveData[2] = Gen7Constants.moveCategoryToByte(moves[i].category);
-            moveData[3] = (byte) moves[i].power;
+            moveData[3] = (byte) MoveDataEditEncoder.powerByte(moves[i], loadedMoveSnapshot(i), moveEditWarnings);
             moveData[0] = Gen7Constants.typeToByte(moves[i].type);
             int hitratio = (int) Math.round(moves[i].hitratio);
             if (hitratio < 0) {
@@ -948,12 +1839,29 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 hitratio = 100;
             }
             moveData[4] = (byte) hitratio;
-            moveData[5] = (byte) moves[i].pp;
+            moveData[5] = (byte) MoveDataEditEncoder.ppByte(moves[i], loadedMoveSnapshot(i), moveEditWarnings);
+            // Modified from FVX 15/10/2026: YAO move modifier, write the other edited fields.
+            MoveDataEditEncoder.safeEncodeGen5Plus(moves[i], loadedMoveSnapshot(i), moveData,
+                    toxicInflictCount, poisonInflictCount, moveEditWarnings,
+                    !isRetailMoveEffect(moves[i]));
         }
-        setStrings(false, romEntry.getIntValue("MoveNamesTextOffset"), moveNames);
+        if (keptPlaceholders > 0) {
+            System.out.println("NCCH: " + keptPlaceholders + " placeholder move record(s) kept byte-identical; "
+                    + "they are never written or offered as a move.");
+        }
+        lastMoveSaveWarnings = moveEditWarnings;
+        MoveDataEditEncoder.printWarnings(moveEditWarnings);
         try {
-            moveGarc.setFile(0, Mini.PackMini(movesData, "WD"));
-            this.writeGARC(romEntry.getFile("MoveData"), moveGarc);
+            // Modified from FVX (24/11/2026): write the move archive and the name bank only when something actually
+            // changed, so a run that leaves moves alone keeps the hack's custom move data untouched.
+            byte[] newMini = Mini.PackMini(movesData, "WD");
+            if (!Arrays.equals(originalMini, newMini)) {
+                moveGarc.setFile(0, newMini);
+                this.writeGARC(romEntry.getFile("MoveData"), moveGarc);
+            }
+            if (loadedMoveNames == null || !moveNames.equals(loadedMoveNames)) {
+                setStrings(false, romEntry.getIntValue("MoveNamesTextOffset"), moveNames);
+            }
         } catch (IOException e) {
             throw new RomIOException(e);
         }
@@ -1052,7 +1960,7 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
 
     @Override
     public List<Species> getSpecies() {
-        int pokemonCount = Gen7Constants.getPokemonCount(romEntry.getRomType());
+        // Modified from FVX (24/11/2026): the base species count is the one derived from this archive.
         return Arrays.asList(pokes).subList(0, pokemonCount + 1);
     }
 
@@ -1063,17 +1971,103 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
 
     @Override
     public SpeciesSet getAltFormes() {
-        int formeCount = Gen7Constants.getFormeCount(romEntry.getRomType());
-        int pokemonCount = Gen7Constants.getPokemonCount(romEntry.getRomType());
         return new SpeciesSet(Arrays.asList(pokes).subList(pokemonCount + 1, pokemonCount + formeCount + 1));
     }
 
 	@Override
 	public SpeciesSet getIrregularFormes() {
+        // Modified from FVX (24/11/2026): the retail irregular-form list is keyed by retail form numbers, which
+        // point at unrelated species in an expanded archive. Instead of reporting none, the expanded layout uses a
+        // conservative predicate: a form that is a battle transform is never a valid random destination, while a
+        // form that is not matched stays eligible and keeps its own data.
+        if (expandedDataLayout) {
+            if (!nexusProfile) {
+                // Another expanded layout: its forms cannot be mapped to the retail lists, and this wave does not
+                // claim a transform set for an unverified hack. Keep the previous behaviour of reporting none.
+                return new SpeciesSet();
+            }
+            if (irregularFormeCache == null) {
+                irregularFormeCache = buildTransformOnlyFormes();
+            }
+            return irregularFormeCache;
+        }
 		return Gen7Constants.getIrregularFormes(romEntry.getRomType())
 				.stream().map(i -> pokes[i])
 				.collect(Collectors.toCollection(SpeciesSet::new));
 	}
+
+    /** Added for YAO (24/11/2026): built once per load, because every random selection asks for it. */
+    private SpeciesSet irregularFormeCache;
+
+    /**
+     * Added for YAO (24/11/2026): every form whose only reason to exist is a battle transformation, plus the forms of
+     * the few species whose extra forms are battle states the archive cannot label (they have no suffix). A matched
+     * form is excluded as a random destination because the game itself changes into it and reverts it; an unmatched
+     * form is treated like any other form, with its own data.
+     */
+    private SpeciesSet buildTransformOnlyFormes() {
+        SpeciesSet out = new SpeciesSet();
+        Set<Integer> battleOnlyBases = battleOnlyFormSpecies();
+        for (int i = pokemonCount + 1; i <= pokemonCount + formeCount; i++) {
+            Species form = pokes[i];
+            if (form == null) {
+                continue;
+            }
+            if (isTransformOnlyForme(form) || battleOnlyBases.contains(form.getBaseNumber())) {
+                out.add(form);
+            }
+        }
+        if (!out.isEmpty()) {
+            System.out.println("NCCH: " + out.size() + " form(s) are battle transformations and are excluded from "
+                    + "every new species selection; the other forms stay eligible with their own data.");
+        }
+        return out;
+    }
+
+    /**
+     * The form suffix families that exist only as a battle transformation. The suffix comes from the retail table,
+     * so it is only present on retail-derived families; the Gen 8 and Gen 9 forms are handled by
+     * {@link #battleOnlyFormSpecies()} instead.
+     */
+    static boolean isTransformOnlyForme(Species form) {
+        String suffix = form.getFormeSuffix() == null ? "" : form.getFormeSuffix();
+        if (suffix.startsWith("-Mega")) { // -Mega, -Mega-X, -Mega-Y
+            return true;
+        }
+        if (suffix.startsWith("-Tera")) { // -Tera, -Terastal, in case a later archive names them
+            return true;
+        }
+        // Families the design names explicitly, and the retail battle states whose suffix the retail list also
+        // treats as irregular (weather formes, Zen, Pirouette, the Kyurem fusions, School, Blade, Minior core,
+        // Ash-Greninja, Necrozma's Ultra Burst).
+        return switch (suffix) {
+            case "-Primal", "-Ultra", "-Complete", "-10p", "-PowerConstruct", "-School", "-Blade", "-Zen",
+                 "-Pirouette", "-Sunny", "-Rainy", "-Snowy", "-White", "-Black", "-Ash", "-BattleBond",
+                 "-DuskMane", "-DawnWings", "-Core", "-ZeroToHero", "-GulpMissile" -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * Added for YAO (24/11/2026): the Gen 8 and Gen 9 species whose extra forms are battle states. The archive gives
+     * these forms no suffix, so the species is resolved from the ROM's own name bank (the same way the freeze
+     * exclusions are resolved) and only on the verified profile. A name bank in another language leaves the list
+     * empty, which only means those forms stay eligible, as they were before this change.
+     */
+    private Set<Integer> battleOnlyFormSpecies() {
+        if (!nexusProfile) {
+            return Collections.emptySet();
+        }
+        Set<Integer> bases = new TreeSet<>();
+        for (String name : new String[]{"Cramorant", "Morpeko", "Eiscue", "Zacian", "Zamazenta", "Eternatus",
+                "Palafin", "Terapagos"}) {
+            int id = findSpeciesNumberByName(name);
+            if (id > 0) {
+                bases.add(id);
+            }
+        }
+        return bases;
+    }
 
     @Override
     public boolean hasFunctionalFormes() {
@@ -1093,7 +2087,7 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 StaticEncounter se = new StaticEncounter(pokes[species]);
                 SpeciesHolder sh = se.getSpeciesHolder();
                 sh.setAltFormeAllowed();
-                sh.setFormeNumber(getInternalForme(forme));
+                sh.setFormeNumber(safeForme(species, forme));
                 se.setLevel(giftsFile[offset + 3]);
                 starters.add(se);
             }
@@ -1285,11 +2279,11 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
             int speciesAndFormeData = readWord(encounterTable, offset);
             int species = speciesAndFormeData & 0x7FF;
             int forme = speciesAndFormeData >> 11;
-            if (species != 0) {
+            if (species != 0 && species < pokes.length && pokes[species] != null) {
                 Encounter enc = new Encounter(pokes[species], minLevel);
                 SpeciesHolder sh = enc.getSpeciesHolder();
                 sh.setAltFormeAllowed();
-                sh.setFormeNumber(forme);
+                applyEncounterForme(sh, species, forme);
                 enc.setMaxLevel(maxLevel);
                 area.add(enc);
 
@@ -1297,10 +2291,13 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 for (int j = 1; j < 8; j++) {
                     species = readWord(encounterTable, offset + (40 * j)) & 0x7FF;
                     forme = readWord(encounterTable, offset + (40 * j)) >> 11;
+                    if (species <= 0 || species >= pokes.length || pokes[species] == null) {
+                        continue;
+                    }
                     Encounter sos = new Encounter(pokes[species], minLevel);
                     SpeciesHolder sosSH = sos.getSpeciesHolder();
                     sosSH.setAltFormeAllowed();
-                    sosSH.setFormeNumber(forme);
+                    applyEncounterForme(sosSH, species, forme);
                     sos.setMaxLevel(maxLevel);
                     sos.setSOS(true);
                     sos.setSosType(SOSType.GENERIC);
@@ -1314,11 +2311,11 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
             int offset = 0x14C + (i * 4);
             int species = readWord(encounterTable, offset) & 0x7FF;
             int forme = readWord(encounterTable, offset) >> 11;
-            if (species != 0) {
+            if (species != 0 && species < pokes.length && pokes[species] != null) {
                 Encounter weatherSOS = new Encounter(pokes[species], minLevel);
                 SpeciesHolder weatherSOSSH = weatherSOS.getSpeciesHolder();
                 weatherSOSSH.setAltFormeAllowed();
-                weatherSOSSH.setFormeNumber(forme);
+                applyEncounterForme(weatherSOSSH, species, forme);
                 weatherSOS.setMaxLevel(maxLevel);
                 weatherSOS.setSOS(true);
                 weatherSOS.setSosType(getSOSTypeForIndex(i));
@@ -1326,6 +2323,19 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
             }
         }
         return area;
+    }
+
+    /**
+     * Added for YAO (24/11/2026): a wild record can name a form the species does not have. Use the base form rather
+     * than aborting the whole load.
+     */
+    private void applyEncounterForme(SpeciesHolder holder, int species, int forme) {
+        if (forme > 0 && species > 0 && species < pokes.length && pokes[species] != null
+                && pokes[species].isValidFormeNumber(forme)) {
+            holder.setFormeNumber(forme);
+        } else {
+            holder.setFormeNumber(0);
+        }
     }
 
     private SOSType getSOSTypeForIndex(int index) {
@@ -1377,6 +2387,11 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         // this is modeled as a static encounter.
         // This method finds whatever replaced the lvl 3 Pikipek on Route 1,
         // and writes the static encounter to match.
+        if (Gen7Constants.route1EncAreaIndex >= encounterAreas.size()
+                || Gen7Constants.route1PikipekEncIndex >= encounterAreas.get(Gen7Constants.route1EncAreaIndex).size()) {
+            System.err.println("Warning: the Route 1 static encounter could not be located; it was left unchanged.");
+            return;
+        }
         EncounterArea route1 = encounterAreas.get(Gen7Constants.route1EncAreaIndex);
         Encounter enc = route1.get(Gen7Constants.route1PikipekEncIndex);
 
@@ -1432,17 +2447,31 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
 
     private List<AreaData> getAreaData() throws IOException {
         GARCArchive worldDataGarc = readGARC(romEntry.getFile("WorldData"), false);
-        List<byte[]> worlds = new ArrayList<>();
-        for (int i = 0; i < worldDataGarc.size(); i++) {
-            byte[] world = Mini.UnpackMini(worldDataGarc.getFile(i), "WD")[0];
-            worlds.add(world);
-        }
+        // Modified from FVX (24/11/2026): read only the world files the zones actually use. The archive is over
+        // 2 GiB in an expanded hack, and loading all of it needed more RAM than the game itself.
+        Map<Integer, byte[]> worldCache = new HashMap<>();
+        java.util.function.IntFunction<byte[]> worldSupplier = worldIndex -> {
+            if (worldIndex < 0 || worldIndex >= worldDataGarc.size()) {
+                return null;
+            }
+            byte[] cached = worldCache.get(worldIndex);
+            if (cached != null) {
+                return cached;
+            }
+            try {
+                byte[] world = Mini.UnpackMini(worldDataGarc.getFile(worldIndex), "WD")[0];
+                worldCache.put(worldIndex, world);
+                return world;
+            } catch (IOException e) {
+                throw new RomIOException(e);
+            }
+        };
 
         GARCArchive zoneDataGarc = readGARC(romEntry.getFile("ZoneData"), false);
         byte[] zoneDataBytes = zoneDataGarc.getFile(0);
         byte[] worldData = zoneDataGarc.getFile(1);
         List<String> locationList = createGoodLocationList();
-        ZoneData[] zoneData = getZoneData(zoneDataBytes, worldData, locationList, worlds);
+        ZoneData[] zoneData = getZoneData(zoneDataBytes, worldData, locationList, worldSupplier);
 
         // This GARC is actually about 100 times bigger than the encounter data itself,
         // some hundreds of megabytes large (varies between games).
@@ -1486,13 +2515,32 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
             if (areaData.hasTables) {
                 byte[] encounterData = encounterGarc.getFile(areaData.fileNumber);
                 byte[][] encounterTables = Mini.UnpackMini(encounterData, "EA");
-                for (int i = 0; i < encounterTables.length; i++) {
+                boolean changed = false;
+                for (int i = 0; i < encounterTables.length && i < areaData.encounterTables.size(); i++) {
                     byte[] originalEncounterTable = encounterTables[i];
                     byte[] newEncounterTable = areaData.encounterTables.get(i);
-                    System.arraycopy(newEncounterTable, 0, originalEncounterTable, 4, newEncounterTable.length);
+                    if (originalEncounterTable.length < 4 + newEncounterTable.length) {
+                        System.err.println("Warning: encounter table " + areaData.fileNumber + "/" + i
+                                + " has an unexpected size; it was left unchanged.");
+                        continue;
+                    }
+                    boolean same = true;
+                    for (int b = 0; b < newEncounterTable.length; b++) {
+                        if (originalEncounterTable[4 + b] != newEncounterTable[b]) {
+                            same = false;
+                            break;
+                        }
+                    }
+                    if (!same) {
+                        System.arraycopy(newEncounterTable, 0, originalEncounterTable, 4, newEncounterTable.length);
+                        changed = true;
+                    }
                 }
-                byte[] newEncounterData = Mini.PackMini(encounterTables, "EA");
-                encounterGarc.setFile(areaData.fileNumber, newEncounterData);
+                if (changed) {
+                    byte[] newEncounterData = Mini.PackMini(encounterTables, "EA");
+                    encounterGarc.setFile(areaData.fileNumber, newEncounterData);
+                    encounterGarcDirty = true;
+                }
             }
         }
     }
@@ -1500,7 +2548,7 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
     private List<String> createGoodLocationList() {
         List<String> locationList = getStrings(false, romEntry.getIntValue("MapNamesTextOffset"));
         List<String> goodLocationList = new ArrayList<>(locationList);
-        for (int i = 0; i < locationList.size(); i += 2) {
+        for (int i = 0; i + 1 < locationList.size(); i += 2) {
             // The location list contains both areas and subareas. If a subarea is associated with an area, it will
             // appear directly after it. This code combines these subarea and area names.
             String subarea = locationList.get(i + 1);
@@ -1524,14 +2572,75 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         return goodLocationList;
     }
 
-    private ZoneData[] getZoneData(byte[] zoneDataBytes, byte[] worldData, List<String> locationList, List<byte[]> worlds) {
+    /** Modified from FVX (23/10/2026): ET trainer entities are separate from ordinary EP story NPCs. */
+    @Override
+    public Map<Integer, List<TrainerLocation>> getTrainerLocations() {
+        if (!trainerLocations.isEmpty()) return trainerLocations;
+        try {
+            GARCArchive maps = readGARC(romEntry.getFile("WildPokemon"), false);
+            List<String> spanish = readSecondaryText("es", romEntry.getIntValue("MapNamesTextOffset"));
+            Map<Integer, Set<Integer>> globalReferences = new HashMap<>(), globalCalls = new HashMap<>();
+            GARCArchive scripts = readGARC(romEntry.getFile("Scripts"), true);
+            for (int i = 0; i < scripts.size(); i++) {
+                var references = AmxTrainerReferences.analyze(scripts.getFile(i), trainers.size());
+                references.scripts().forEach((id, refs) -> globalReferences.computeIfAbsent(id, key -> new HashSet<>()).addAll(refs));
+                references.callsByScript().forEach((id, refs) -> globalCalls.computeIfAbsent(id, key -> new HashSet<>()).addAll(refs));
+            }
+            for (int area = 0; area < areaDataList.size(); area++) {
+                AreaData location = areaDataList.get(area);
+                if (location.zones.isEmpty()) continue;
+                byte[][] objects = Mini.UnpackMini(maps.getFile(area * 11), "ED");
+                if (objects == null) continue;
+                Set<String> spanishPlaces = new TreeSet<>();
+                if (spanish != null) for (ZoneData zone : location.zones) {
+                    int index = zone.parentMap;
+                    if (index >= 0 && index < spanish.size()) {
+                        String place = spanish.get(index);
+                        if (index + 1 < spanish.size()) {
+                            String subarea = spanish.get(index + 1);
+                            if (!subarea.isEmpty() && subarea.charAt(0) != '[') place += " (" + subarea + ")";
+                        }
+                        spanishPlaces.add(place);
+                    }
+                }
+                String translated = spanishPlaces.isEmpty() ? null : String.join(" / ", spanishPlaces);
+                Set<Integer> found = new TreeSet<>();
+                for (byte[] object : objects) {
+                    byte[][] variants = Mini.UnpackMini(object, "ET");
+                    if (variants != null) for (byte[] data : variants) found.addAll(TrainerLocationReader.ctr7Trainers(data, trainers.size()));
+                    byte[][] people = Mini.UnpackMini(object, "EP");
+                    if (people != null) for (byte[] data : people) for (int id : TrainerLocationReader.ctr7StoryScripts(data)) {
+                        found.addAll(AmxTrainerReferences.resolveScripts(List.of(id), globalReferences, globalCalls));
+                    }
+                }
+                for (int part : new int[]{7, 8}) {
+                    for (var refs : AmxTrainerReferences.inContainer(maps.getFile(area * 11 + part), trainers.size())) {
+                        found.addAll(refs.trainers());
+                        found.addAll(AmxTrainerReferences.resolveScripts(refs.globalCalls(), globalReferences, globalCalls));
+                    }
+                }
+                for (int trainer : found) addTrainerLocation(trainer, area, location.name, translated);
+            }
+        } catch (IOException | RuntimeException failure) {
+            System.err.println("Trainer locations: could not read some Gen 7 trainer entities: " + failure.getMessage());
+        }
+        return trainerLocations;
+    }
+
+    private ZoneData[] getZoneData(byte[] zoneDataBytes, byte[] worldData, List<String> locationList,
+                                   java.util.function.IntFunction<byte[]> worldSupplier) {
         ZoneData[] zoneData = new ZoneData[zoneDataBytes.length / ZoneData.size];
         for (int i = 0; i < zoneData.length; i++) {
             zoneData[i] = new ZoneData(zoneDataBytes, i);
             zoneData[i].worldIndex = IOFunctions.read2ByteInt(worldData, i * 0x2);
-            zoneData[i].locationName = locationList.get(zoneData[i].parentMap);
+            int parentMap = zoneData[i].parentMap;
+            zoneData[i].locationName = parentMap >= 0 && parentMap < locationList.size()
+                    ? locationList.get(parentMap) : "Area " + i;
 
-            byte[] world = worlds.get(zoneData[i].worldIndex);
+            byte[] world = worldSupplier.apply(zoneData[i].worldIndex);
+            if (world == null) {
+                continue;
+            }
             int mappingOffset = IOFunctions.readFullInt(world, 0x8);
             for (int offset = mappingOffset; offset < world.length; offset += 4) {
                 int potentialZoneIndex = IOFunctions.read2ByteInt(world, offset);
@@ -1584,12 +2693,13 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
     @Override
     public void saveTrainerClasses() {
         List<String> names = trainerClasses.stream().map(TrainerClass::getName).toList();
-        setStrings(false, romEntry.getIntValue("TrainerClassesTextOffset"), names);
-        try {
-            writeStringsForAllLanguages(names, romEntry.getIntValue("TrainerClassesTextOffset"));
-        } catch (IOException e) {
-            throw new RomIOException(e);
+        // Modified from FVX (24/11/2026): rewriting an unchanged text bank re-encodes the whole file, so skip it.
+        List<String> current = getStrings(false, romEntry.getIntValue("TrainerClassesTextOffset"));
+        if (!names.equals(current)) {
+            setStrings(false, romEntry.getIntValue("TrainerClassesTextOffset"), names);
         }
+        // modified from FVX (15/10/2026): other languages keep their own names, see Abstract3DSRomHandler
+        writePendingSecondaryClassNames();
     }
 
     @Override
@@ -1649,6 +2759,12 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                     int level = readWord(trpoke, pokeOffs + 14);
                     int species = readWord(trpoke, pokeOffs + 16);
                     int formnum = readWord(trpoke, pokeOffs + 18);
+                    if (species <= 0 || species >= pokes.length || pokes[species] == null) {
+                        System.err.println("Warning: trainer " + i + " has an unknown species id " + species
+                                + "; that slot was skipped.");
+                        pokeOffs += 32;
+                        continue;
+                    }
                     TrainerPokemon tpk = new TrainerPokemon(pokes[species], level);
                     tpk.setAbilitySlot((abilityAndFlag >>> 4) & 0xF);
                     tpk.setForcedGenderFlag((abilityAndFlag & 0xF));
@@ -1669,10 +2785,16 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                     }
                     SpeciesHolder sh = tpk.getSpeciesHolder();
                     sh.setAltFormeAllowed();
-                    sh.setFormeNumber(formnum);
+                    // Modified for YAO (24/11/2026): a form number the species does not have (some hacks leave
+                    // stale values in trainer records) falls back to the base form instead of aborting the load.
+                    if (formnum > 0 && pokes[species].isValidFormeNumber(formnum)) {
+                        sh.setFormeNumber(formnum);
+                    } else {
+                        sh.setFormeNumber(0);
+                    }
                     pokeOffs += 20;
                     int heldItemID = readWord(trpoke, pokeOffs);
-                    tpk.setHeldItem(items.get(heldItemID));
+                    tpk.setHeldItem(heldItemID >= 0 && heldItemID < items.size() ? items.get(heldItemID) : null);
                     tpk.setHasMegaStone(Gen6Constants.megaStones.contains(heldItemID));
                     tpk.setHasZCrystal(Gen7Constants.heldZCrystals.contains(heldItemID));
                     pokeOffs += 4;
@@ -1733,10 +2855,16 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
             // trainer mons.
             Map<Integer, List<MoveLearnt>> movesets = this.getMovesLearnt();
             int trainernum = trs.size();
+            boolean trainersChanged = false;
+            boolean trainerPokesChanged = false;
             for (int i = 1; i < trainernum; i++) {
                 byte[] trainer = trs.getFile(i);
+                byte[] originalTrainer = trainer.clone();
+                byte[] existingTrainerPokes = trpokes.getFile(i);
                 Trainer tr = allTrainers.next();
                 int offset = 0;
+                // Modified for YAO (24/11/2026): the byte is recomputed from the team below; keep the original one
+                // when the team itself is unchanged, because the ROM can store a coarser value than the model.
                 trainer[13] = (byte) tr.getPoketype();
                 // Added for YAO (13/10/2026): write the 4 battle item slots back.
                 if (tr.getBattleItems() != null) {
@@ -1777,7 +2905,15 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                     IOFunctions.writeFullInt(trpoke, pokeOffs + 8, tp.getIVs());
                     writeWord(trpoke, pokeOffs + 14, tp.getLevel());
                     writeWord(trpoke, pokeOffs + 16, tp.getSpecies().getBaseNumber());
-                    writeWord(trpoke, pokeOffs + 18, tp.getSpeciesHolder().getFormeNumber());
+                    // Modified for YAO (24/11/2026): keep the ROM's own form word when the species of this slot did
+                    // not change. Some records carry a form value the retail model rejects, and normalising it would
+                    // change an otherwise untouched team.
+                    int formToWrite = tp.getSpeciesHolder().getFormeNumber();
+                    if (pokeOffs + 19 < existingTrainerPokes.length
+                            && readWord(existingTrainerPokes, pokeOffs + 16) == tp.getSpecies().getBaseNumber()) {
+                        formToWrite = readWord(existingTrainerPokes, pokeOffs + 18);
+                    }
+                    writeWord(trpoke, pokeOffs + 18, formToWrite);
                     pokeOffs += 20;
                     int itemId = tp.getHeldItem() == null ? 0 : tp.getHeldItem().getId();
                     writeWord(trpoke, pokeOffs, itemId);
@@ -1795,10 +2931,25 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                     }
                     pokeOffs += 8;
                 }
-                trpokes.setFile(i,trpoke);
+                if (!Arrays.equals(existingTrainerPokes, trpoke)) {
+                    trpokes.setFile(i,trpoke);
+                    trainerPokesChanged = true;
+                } else {
+                    // The team is byte-identical, so keep the ROM's own poketype byte as well.
+                    trainer[13] = originalTrainer[13];
+                }
+                if (!Arrays.equals(originalTrainer, trainer)) {
+                    trs.setFile(i, trainer);
+                    trainersChanged = true;
+                }
             }
-            this.writeGARC(romEntry.getFile("TrainerData"), trs);
-            this.writeGARC(romEntry.getFile("TrainerPokemon"), trpokes);
+            // Modified from FVX (24/11/2026): do not rebuild either trainer archive when nothing changed.
+            if (trainersChanged) {
+                this.writeGARC(romEntry.getFile("TrainerData"), trs);
+            }
+            if (trainerPokesChanged) {
+                this.writeGARC(romEntry.getFile("TrainerPokemon"), trpokes);
+            }
 
             // In Sun/Moon, Beast Lusamine's Pokemon have aura boosts that are hardcoded.
             if (romEntry.getRomType() == Gen7Constants.Type_SM) {
@@ -1818,12 +2969,12 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         List<String> tnames = getStrings(false, romEntry.getIntValue("TrainerNamesTextOffset"));
         List<String> newTNames = new ArrayList<>(trainerNames);
         newTNames.addFirst(tnames.getFirst()); // the 0-entry, preserve it
-        setStrings(false, romEntry.getIntValue("TrainerNamesTextOffset"), newTNames);
-        try {
-            writeStringsForAllLanguages(newTNames, romEntry.getIntValue("TrainerNamesTextOffset"));
-        } catch (IOException e) {
-            throw new RomIOException(e);
+        // Modified from FVX (24/11/2026): only rewrite the bank when a name actually changed.
+        if (!newTNames.equals(tnames)) {
+            setStrings(false, romEntry.getIntValue("TrainerNamesTextOffset"), newTNames);
         }
+        // modified from FVX (15/10/2026): other languages keep their own names, see Abstract3DSRomHandler
+        writePendingSecondaryTrainerNames();
     }
 
     private void setBeastLusaminePokemonBuffs(Trainer beastLusamine) throws IOException {
@@ -1895,18 +3046,27 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         Map<Integer, List<MoveLearnt>> movesets = new TreeMap<>();
         try {
             GARCArchive movesLearnt = this.readGARC(romEntry.getFile("PokemonMovesets"),true);
-            int formeCount = Gen7Constants.getFormeCount(romEntry.getRomType());
-            for (int i = 1; i <= Gen7Constants.getPokemonCount(romEntry.getRomType()) + formeCount; i++) {
+            // Modified from FVX (24/11/2026): use the species count and the species-to-record mapping of this
+            // archive. A form without its own learnset record reuses its base forme's list in memory.
+            for (int i = 1; i <= pokemonCount + formeCount; i++) {
                 Species pkmn = pokes[i];
-                byte[] movedata;
-                movedata = movesLearnt.getFile(i);
-                int moveDataLoc = 0;
+                if (pkmn == null) {
+                    continue;
+                }
+                int record = recordForSpecies(i);
                 List<MoveLearnt> learnt = new ArrayList<>();
-                while (readWord(movedata, moveDataLoc) != 0xFFFF || readWord(movedata, moveDataLoc + 2) != 0xFFFF) {
-                    int move = readWord(movedata, moveDataLoc);
-                    int level = readWord(movedata, moveDataLoc + 2);
-                    learnt.add(new MoveLearnt(move, level));
-                    moveDataLoc += 4;
+                if (record >= 0 && record < movesLearnt.size()) {
+                    byte[] movedata = movesLearnt.getFile(record);
+                    int moveDataLoc = 0;
+                    while (moveDataLoc + 3 < movedata.length
+                            && (readWord(movedata, moveDataLoc) != 0xFFFF || readWord(movedata, moveDataLoc + 2) != 0xFFFF)) {
+                        int move = readWord(movedata, moveDataLoc);
+                        int level = readWord(movedata, moveDataLoc + 2);
+                        learnt.add(new MoveLearnt(move, level));
+                        moveDataLoc += 4;
+                    }
+                } else if (!pkmn.isBaseForme() && movesets.containsKey(pkmn.getBaseNumber())) {
+                    learnt.addAll(movesets.get(pkmn.getBaseNumber()));
                 }
                 movesets.put(pkmn.getNumber(), learnt);
             }
@@ -1920,10 +3080,22 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
     public void setMovesLearnt(Map<Integer, List<MoveLearnt>> movesets) {
         try {
             GARCArchive movesLearnt = readGARC(romEntry.getFile("PokemonMovesets"),true);
-            int formeCount = Gen7Constants.getFormeCount(romEntry.getRomType());
-            for (int i = 1; i <= Gen7Constants.getPokemonCount(romEntry.getRomType()) + formeCount; i++) {
+            boolean skipped = false;
+            for (int i = 1; i <= pokemonCount + formeCount; i++) {
                 Species pkmn = pokes[i];
+                if (pkmn == null) {
+                    continue;
+                }
+                int record = recordForSpecies(i);
+                if (record < 0 || record >= movesLearnt.size()) {
+                    // A form with no record of its own (the expanded hack reuses another one) is left alone.
+                    skipped = true;
+                    continue;
+                }
                 List<MoveLearnt> learnt = movesets.get(pkmn.getNumber());
+                if (learnt == null) {
+                    continue;
+                }
                 int sizeNeeded = learnt.size() * 4 + 4;
                 byte[] moveset = new byte[sizeNeeded];
                 int j = 0;
@@ -1934,7 +3106,10 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 }
                 writeWord(moveset, j * 4, 0xFFFF);
                 writeWord(moveset, j * 4 + 2, 0xFFFF);
-                movesLearnt.setFile(i, moveset);
+                movesLearnt.setFile(record, moveset);
+            }
+            if (skipped) {
+                System.err.println("Warning: some forms have no learnset record of their own; their data was kept as is.");
             }
             // Save
             this.writeGARC(romEntry.getFile("PokemonMovesets"), movesLearnt);
@@ -1951,8 +3126,12 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
             GARCArchive eggMovesGarc = this.readGARC(romEntry.getFile("EggMoves"),true);
             TreeMap<Species, Integer> altFormeEggMoveFiles = new TreeMap<>();
 
-            for (int i = 1; i <= Gen7Constants.getPokemonCount(romEntry.getRomType()); i++) {
+            for (int i = 1; i <= pokemonCount; i++) {
                 Species pkmn = pokes[i];
+                // Modified from FVX (24/11/2026): read the records this archive actually has.
+                if (pkmn == null || i >= eggMovesGarc.size()) {
+                    continue;
+                }
                 byte[] movedata = eggMovesGarc.getFile(i);
                 int formeReference = readWord(movedata, 0);
                 if (formeReference != pkmn.getNumber()) {
@@ -1960,7 +3139,7 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 }
                 int numberOfEggMoves = readWord(movedata, 2);
                 List<Integer> moves = new ArrayList<>();
-                for (int j = 0; j < numberOfEggMoves; j++) {
+                for (int j = 0; j < numberOfEggMoves && 4 + (j * 2) + 1 < movedata.length; j++) {
                     int move = readWord(movedata, 4 + (j * 2));
                     moves.add(move);
                 }
@@ -1971,10 +3150,14 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 int firstFormeFileNumber = altFormeEggMoveFiles.get(originalForme);
 
                 for (Species altForme : originalForme.getAltFormes()) {
-                    byte[] movedata = eggMovesGarc.getFile(firstFormeFileNumber + altForme.getFormeNumber() - 1);
+                    int file = firstFormeFileNumber + altForme.getFormeNumber() - 1;
+                    if (file < 0 || file >= eggMovesGarc.size()) {
+                        continue;
+                    }
+                    byte[] movedata = eggMovesGarc.getFile(file);
                     int numberOfEggMoves = readWord(movedata, 2);
                     List<Integer> moves = new ArrayList<>();
-                    for (int j = 0; j < numberOfEggMoves; j++) {
+                    for (int j = 0; j < numberOfEggMoves && 4 + (j * 2) + 1 < movedata.length; j++) {
                         int move = readWord(movedata, 4 + (j * 2));
                         moves.add(move);
                     }
@@ -1994,15 +3177,21 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
             GARCArchive eggMovesGarc = this.readGARC(romEntry.getFile("EggMoves"), true);
             TreeMap<Species, Integer> altFormeEggMoveFiles = new TreeMap<>();
 
-            for (int i = 1; i <= Gen7Constants.getPokemonCount(romEntry.getRomType()); i++) {
+            for (int i = 1; i <= pokemonCount; i++) {
                 Species pkmn = pokes[i];
+                if (pkmn == null || i >= eggMovesGarc.size()) {
+                    continue;
+                }
                 byte[] movedata = eggMovesGarc.getFile(i);
                 int formeReference = readWord(movedata, 0);
                 if (formeReference != pkmn.getNumber()) {
                     altFormeEggMoveFiles.put(pkmn, formeReference);
                 }
                 List<Integer> moves = eggMoves.get(pkmn.getNumber());
-                for (int j = 0; j < moves.size(); j++) {
+                if (moves == null) {
+                    continue;
+                }
+                for (int j = 0; j < moves.size() && 4 + (j * 2) + 1 < movedata.length; j++) {
                     writeWord(movedata, 4 + (j * 2), moves.get(j));
                 }
             }
@@ -2011,9 +3200,16 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 int firstFormeFileNumber = altFormeEggMoveFiles.get(originalForme);
 
                 for (Species altForme : originalForme.getAltFormes()) {
-                    byte[] movedata = eggMovesGarc.getFile(firstFormeFileNumber + altForme.getFormeNumber() - 1);
+                    int file = firstFormeFileNumber + altForme.getFormeNumber() - 1;
+                    if (file < 0 || file >= eggMovesGarc.size()) {
+                        continue;
+                    }
+                    byte[] movedata = eggMovesGarc.getFile(file);
                     List<Integer> moves = eggMoves.get(altForme.getNumber());
-                    for (int j = 0; j < moves.size(); j++) {
+                    if (moves == null) {
+                        continue;
+                    }
+                    for (int j = 0; j < moves.size() && 4 + (j * 2) + 1 < movedata.length; j++) {
                         writeWord(movedata, 4 + (j * 2), moves.get(j));
                     }
                 }
@@ -2077,7 +3273,7 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 TotemPokemon totem = new TotemPokemon(pokes[species]);
                 SpeciesHolder sh = totem.getSpeciesHolder();
                 sh.setAltFormeAllowed();
-                sh.setFormeNumber(getInternalForme(forme));
+                sh.setFormeNumber(safeForme(species, forme));
                 totem.setLevel(staticEncountersFile[offset + 3]);
                 int heldItem = IOFunctions.read2ByteInt(staticEncountersFile, offset + 4);
                 if (heldItem == 0xFFFF) {
@@ -2197,7 +3393,7 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         StaticEncounter se = new StaticEncounter(pokes[species]);
         SpeciesHolder sh = se.getSpeciesHolder();
         sh.setAltFormeAllowed();
-        sh.setFormeNumber(getInternalForme(forme));
+        sh.setFormeNumber(safeForme(species, forme));
         se.setLevel(giftsFile[offset + 3]);
         se.setHeldItem(items.get(IOFunctions.read2ByteInt(giftsFile, offset + 8)));
         se.setEgg(giftsFile[offset + 10] == 1);
@@ -2213,7 +3409,7 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         StaticEncounter se = new StaticEncounter(pokes[species]);
         SpeciesHolder sh = se.getSpeciesHolder();
         sh.setAltFormeAllowed();
-        sh.setFormeNumber(getInternalForme(forme));
+        sh.setFormeNumber(safeForme(species, forme));
         se.setLevel(staticEncountersFile[offset + 3]);
         int heldItem = IOFunctions.read2ByteInt(staticEncountersFile, offset + 4);
         if (heldItem == 0xFFFF) {
@@ -2270,7 +3466,7 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 forme = code[formeOffset];
             }
 
-            forme = getInternalForme(forme);
+            forme = safeForme(species, forme);
             StaticEncounter lowLevelAssembly = new StaticEncounter(pokes[species]);
             SpeciesHolder lowSH = lowLevelAssembly.getSpeciesHolder();
             lowSH.setAltFormeAllowed();
@@ -2530,6 +3726,22 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
     private void writeTypeTable(TypeTable typeTable) {
         int tableOffset = romEntry.getIntValue("TypeTableOffset");
         int tableWidth = typeTable.getTypes().size();
+        int tableSize = tableWidth * tableWidth;
+        if (tableOffset < 0 || tableOffset + (long) tableSize > code.length) {
+            System.err.println("Warning: the type chart table is outside this game's code; the type chart was kept.");
+            return;
+        }
+        // Modified for YAO (24/11/2026): on an expanded hack the table still lives in the patched .code at the same
+        // offset, but only trust it after checking that every byte is a valid effectiveness value. A relocated or
+        // restructured table fails this check and is left untouched.
+        for (int i = 0; i < tableSize; i++) {
+            int value = code[tableOffset + i] & 0xFF;
+            if (value != 0 && value != 2 && value != 4 && value != 8) {
+                System.err.println("Warning: the type chart table does not look valid at offset 0x"
+                        + Integer.toHexString(tableOffset) + "; the type chart was kept unchanged.");
+                return;
+            }
+        }
 
         for (Type attacker : typeTable.getTypes()) {
             for (Type defender : typeTable.getTypes()) {
@@ -2578,25 +3790,11 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 writeWord(code, offset + i * 2, moveIndexes.get(i));
             }
 
-            // Update TM item descriptions
-            List<String> itemDescriptions = getStrings(false, romEntry.getIntValue("ItemDescriptionsTextOffset"));
-            List<String> moveDescriptions = getStrings(false, romEntry.getIntValue("MoveDescriptionsTextOffset"));
-            // TM01 is item 328 and so on
-            for (int i = 0; i < Gen7Constants.tmBlockOneCount; i++) {
-                itemDescriptions.set(i + Gen7Constants.tmBlockOneOffset, moveDescriptions.get(moveIndexes.get(i)));
-            }
-            // TM93-95 are 618-620
-            for (int i = 0; i < Gen7Constants.tmBlockTwoCount; i++) {
-                itemDescriptions.set(i + Gen7Constants.tmBlockTwoOffset,
-                        moveDescriptions.get(moveIndexes.get(i + Gen7Constants.tmBlockOneCount)));
-            }
-            // TM96-100 are 690 and so on
-            for (int i = 0; i < Gen7Constants.tmBlockThreeCount; i++) {
-                itemDescriptions.set(i + Gen7Constants.tmBlockThreeOffset,
-                        moveDescriptions.get(moveIndexes.get(i + Gen7Constants.tmBlockOneCount + Gen7Constants.tmBlockTwoCount)));
-            }
-            // Save the new item descriptions
-            setStrings(false, romEntry.getIntValue("ItemDescriptionsTextOffset"), itemDescriptions);
+            // Update TM item descriptions. Modified from FVX (15/10/2026): in every text language of the cartridge,
+            // each from its own move descriptions, not only the primary (English) bank.
+            // Modified from YAO (24/11/2026): the expanded layout keeps the retail text banks, so the TM item
+            // descriptions are refreshed from the ROM's own move descriptions like on retail.
+            moveDescriptionBanks.refreshTMItemsAllLanguages();
             // Palettes
             String palettePrefix = Gen7Constants.itemPalettesPrefix;
             int offsPals = find(code, palettePrefix);
@@ -2643,6 +3841,112 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         }
     }
 
+    // Move descriptions, modified from FVX (15/10/2026). See CtrMoveDescriptionBanks.
+    private final CtrMoveDescriptionBanks moveDescriptionBanks = new CtrMoveDescriptionBanks() {
+        @Override
+        boolean hasTextFile(String key) {
+            return romEntry.getFileKeys().contains(key);
+        }
+
+        @Override
+        List<String> readStrings(String key, int fileIndex) {
+            if (key.equals("TextStrings")) {
+                return getStrings(stringsGarc, fileIndex);
+            }
+            try {
+                return getStrings(readGARC(romEntry.getFile(key), true), fileIndex);
+            } catch (IOException e) {
+                throw new RomIOException(e);
+            }
+        }
+
+        @Override
+        void writeStrings(String key, int fileIndex, List<String> strings) {
+            if (key.equals("TextStrings")) {
+                setStrings(stringsGarc, fileIndex, strings);
+                return;
+            }
+            try {
+                GARCArchive garc = readGARC(romEntry.getFile(key), true);
+                setStrings(garc, fileIndex, strings);
+                writeGARC(romEntry.getFile(key), garc);
+            } catch (IOException e) {
+                throw new RomIOException(e);
+            }
+        }
+
+        @Override
+        int moveDescriptionsFile() {
+            return romEntry.getIntValue("MoveDescriptionsTextOffset");
+        }
+
+        @Override
+        int itemDescriptionsFile() {
+            return romEntry.getIntValue("ItemDescriptionsTextOffset");
+        }
+
+        @Override
+        List<int[]> tmItems() {
+            List<int[]> pairs = new ArrayList<>();
+            List<Integer> tms = getTMMoves();
+            for (int i = 0; tms != null && i < tms.size(); i++) {
+                int item;
+                if (i < Gen7Constants.tmBlockOneCount) {
+                    item = Gen7Constants.tmBlockOneOffset + i;
+                } else if (i < Gen7Constants.tmBlockOneCount + Gen7Constants.tmBlockTwoCount) {
+                    item = Gen7Constants.tmBlockTwoOffset + i - Gen7Constants.tmBlockOneCount;
+                } else {
+                    item = Gen7Constants.tmBlockThreeOffset + i - Gen7Constants.tmBlockOneCount
+                            - Gen7Constants.tmBlockTwoCount;
+                }
+                pairs.add(new int[]{item, tms.get(i)});
+            }
+            return pairs;
+        }
+
+        @Override
+        List<int[]> hmItems() {
+            return new ArrayList<>(); // Gen 7 has no HMs
+        }
+    };
+
+    @Override
+    List<String> getTMHMItemDescriptions(String language) {
+        return moveDescriptionBanks.getTMHMItemDescriptions(language);
+    }
+
+    @Override
+    public List<String> getMoveDescriptionLanguages() {
+        return moveDescriptionBanks.languages();
+    }
+
+    @Override
+    public List<String> getMoveDescriptions(String language) {
+        try {
+            return moveDescriptionBanks.getMoveDescriptions(language);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    @Override
+    public int maxMoveDescriptionLength(String language) {
+        try {
+            return moveDescriptionBanks.maxMoveDescriptionLength(language);
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    @Override
+    public Set<Integer> setMoveDescriptions(String language, Map<Integer, String> descriptionsByMoveNumber) {
+        try {
+            return moveDescriptionBanks.setMoveDescriptions(language, descriptionsByMoveNumber);
+        } catch (RuntimeException e) {
+            return new TreeSet<>();
+        }
+    }
+
     @Override
     public int getTMCount() {
         return Gen7Constants.tmCount;
@@ -2657,16 +3961,19 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
     @Override
     public Map<Species, boolean[]> getTMHMCompatibility() {
         Map<Species, boolean[]> compat = new TreeMap<>();
-        int pokemonCount = Gen7Constants.getPokemonCount(romEntry.getRomType());
-        int formeCount = Gen7Constants.getFormeCount(romEntry.getRomType());
+        // Modified from FVX (24/11/2026): use the species-to-record mapping of this archive.
         for (int i = 1; i <= pokemonCount + formeCount; i++) {
+            Species pkmn = pokes[i];
+            int record = recordForSpecies(i);
+            if (pkmn == null || record < 0) {
+                continue;
+            }
             byte[] data;
             try {
-                data = pokeGarc.getFile(i);
+                data = pokeGarc.getFile(record);
             } catch (IOException e) {
                 throw new RomIOException(e);
             }
-            Species pkmn = pokes[i];
             boolean[] flags = new boolean[Gen7Constants.tmCount + 1];
             for (int j = 0; j < 13; j++) {
                 readByteIntoFlags(data, flags, j * 8 + 1, Gen7Constants.bsTMHMCompatOffset + j);
@@ -2681,9 +3988,13 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         for (Map.Entry<Species, boolean[]> compatEntry : compatData.entrySet()) {
             Species pkmn = compatEntry.getKey();
             boolean[] flags = compatEntry.getValue();
+            int record = recordForSpecies(pkmn.getNumber());
+            if (record < 0) {
+                continue;
+            }
             byte[] data;
             try {
-                data = pokeGarc.getFile(pkmn.getNumber());
+                data = pokeGarc.getFile(record);
             } catch (IOException e) {
                 throw new RomIOException(e);
             }
@@ -2720,16 +4031,39 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
     @Override
     public void setMoveTutorMoves(List<Integer> moves) {
         int mtOffset = find(code, Gen7Constants.tutorsPrefix);
-        if (mtOffset > 0) {
-            mtOffset += Gen7Constants.tutorsPrefix.length() / 2;
-            for (int move: moves) {
-                IOFunctions.write2ByteInt(code,mtOffset, move);
-                mtOffset += 2;
-            }
+        if (mtOffset <= 0) {
+            System.err.println("Warning: the move tutor table was not found in this game's code; move tutor "
+                    + "randomization was skipped.");
+            return;
         }
-
+        // Modified for YAO (24/11/2026): validate the Shop.cro side of the tutor list before writing. Nexus keeps
+        // the retail 67 four-byte entries (move id plus price) at the same offset; if the layout is not exactly
+        // that, leave the file alone rather than overwrite unrelated data.
+        int tableStart = mtOffset + Gen7Constants.tutorsPrefix.length() / 2;
+        int entries = 0;
+        while (entries < 512 && IOFunctions.read2ByteInt(code, tableStart + entries * 2) != 0xFFFF) {
+            entries++;
+        }
+        if (entries != moves.size()) {
+            System.err.println("Warning: the code move tutor table has " + entries + " entries, not "
+                    + moves.size() + "; move tutor randomization was skipped.");
+            return;
+        }
         try {
             byte[] tutorCRO = readFile(romEntry.getFile("ShopsAndTutors"));
+            if (Gen7Constants.tutorsOffset + (long) moves.size() * 4 > tutorCRO.length) {
+                System.err.println("Warning: the move tutor list does not fit this Shop.cro; move tutor "
+                        + "randomization was skipped.");
+                return;
+            }
+            for (int i = 0; i < moves.size(); i++) {
+                int old = readWord(tutorCRO, Gen7Constants.tutorsOffset + i * 4);
+                if (old < 1 || old > moveCount) {
+                    System.err.println("Warning: the Shop.cro move tutor entry " + i + " is not a move id (" + old
+                            + "); move tutor randomization was skipped.");
+                    return;
+                }
+            }
             for (int i = 0; i < moves.size(); i++) {
                 int offset = Gen7Constants.tutorsOffset + i * 4;
                 IOFunctions.write2ByteInt(tutorCRO, offset, moves.get(i));
@@ -2738,21 +4072,30 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         } catch (IOException e) {
             throw new RomIOException(e);
         }
+
+        mtOffset = tableStart;
+        for (int move: moves) {
+            IOFunctions.write2ByteInt(code,mtOffset, move);
+            mtOffset += 2;
+        }
     }
 
     @Override
     public Map<Species, boolean[]> getMoveTutorCompatibility() {
         Map<Species, boolean[]> compat = new TreeMap<>();
-        int pokemonCount = Gen7Constants.getPokemonCount(romEntry.getRomType());
-        int formeCount = Gen7Constants.getFormeCount(romEntry.getRomType());
+        // Modified from FVX (24/11/2026): use the species-to-record mapping of this archive.
         for (int i = 1; i <= pokemonCount + formeCount; i++) {
+            Species pkmn = pokes[i];
+            int record = recordForSpecies(i);
+            if (pkmn == null || record < 0) {
+                continue;
+            }
             byte[] data;
             try {
-                data = pokeGarc.getFile(i);
+                data = pokeGarc.getFile(record);
             } catch (IOException e) {
                 throw new RomIOException(e);
             }
-            Species pkmn = pokes[i];
             boolean[] flags = new boolean[Gen7Constants.tutorMoveCount + 1];
             for (int j = 0; j < 10; j++) {
                 readByteIntoFlags(data, flags, j * 8 + 1, Gen7Constants.bsMTCompatOffset + j);
@@ -2765,17 +4108,19 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
     @Override
     public void setMoveTutorCompatibility(Map<Species, boolean[]> compatData) {
         if (!hasMoveTutors()) return;
-        int pokemonCount = Gen7Constants.getPokemonCount(romEntry.getRomType());
-        int formeCount = Gen7Constants.getFormeCount(romEntry.getRomType());
-        for (int i = 1; i <= pokemonCount + formeCount; i++) {
+        for (Map.Entry<Species, boolean[]> compatEntry : compatData.entrySet()) {
+            Species pkmn = compatEntry.getKey();
+            boolean[] flags = compatEntry.getValue();
+            int record = recordForSpecies(pkmn.getNumber());
+            if (record < 0) {
+                continue;
+            }
             byte[] data;
             try {
-                data = pokeGarc.getFile(i);
+                data = pokeGarc.getFile(record);
             } catch (IOException e) {
                 throw new RomIOException(e);
             }
-            Species pkmn = pokes[i];
-            boolean[] flags = compatData.get(pkmn);
             for (int j = 0; j < 10; j++) {
                 data[Gen7Constants.bsMTCompatOffset + j] = getByteFromFlags(flags, j * 8 + 1);
             }
@@ -2794,7 +4139,13 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
 
     @Override
     public List<Integer> getMovesBannedFromLevelup() {
-        return Gen7Constants.bannedMoves;
+        // Modified from FVX (24/11/2026): placeholder records from an expanded hack are never selectable.
+        if (placeholderMoves.isEmpty()) {
+            return Gen7Constants.bannedMoves;
+        }
+        List<Integer> banned = new ArrayList<>(Gen7Constants.bannedMoves);
+        banned.addAll(placeholderMoves);
+        return banned;
     }
 
     @Override
@@ -2924,42 +4275,9 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
             }
         }
 
-        for (Species pkmn : pokes) {
-            if (pkmn != null) {
-                Evolution extraEntry = null;
-                for (Evolution evo : pkmn.getEvolutionsFrom()) {
-                    if (evo.getType() == EvolutionType.LEVEL_UPSIDE_DOWN) {
-                        markImprovedEvolutions(pkmn);
-                        evo.updateEvolutionMethod(EvolutionType.LEVEL, evo.getExtraInfo());
-                    } else if (changeWithOtherEvos && evo.getType() == EvolutionType.WITH_OTHER) {
-                        // Replace w/ level 35 or the estimated evo level is useEstimatedLevels
-                        markImprovedEvolutions(pkmn);
-                        evo.updateEvolutionMethod(EvolutionType.LEVEL, 35, useEstimatedLevels);
 
-                    } else if (romEntry.getRomType() == Gen7Constants.Type_SM) {
-                        if (evo.getType() == EvolutionType.SNOWY) {
-                            markImprovedEvolutions(pkmn);
-                            extraEntry = new Evolution(evo.getFrom(), evo.getTo(),
-                                    EvolutionType.LEVEL, useEstimatedLevels ? evo.getEstimatedEvoLvl() : 35,
-                                    evo.getEstimatedEvoLvl());
-                        } else if (evo.getType() == EvolutionType.MAGNETIC_FIELD) {
-                            markImprovedEvolutions(pkmn);
-                            extraEntry = new Evolution(evo.getFrom(), evo.getTo(),
-                                    EvolutionType.LEVEL, useEstimatedLevels ? evo.getEstimatedEvoLvl() : 35,
-                                    evo.getEstimatedEvoLvl());
-                        }
-                    }
-                }
-                if (extraEntry != null) {
-                    pkmn.getEvolutionsFrom().add(extraEntry);
-                    extraEntry.getTo().getEvolutionsTo().add(extraEntry);
-                }
-            }
-        }
-
-        if (romEntry.getRomType() == Gen7Constants.Type_USUM) {
-            unifyRockruffEvolutions();
-        }
+        // modified from FVX (19/10/2026): easier evolution removes environmental restrictions.
+        simplifyEvolutionRequirements(useEstimatedLevels);
     }
 
     private void unifyRockruffEvolutions() {
@@ -3016,14 +4334,31 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         return 10;
     }
 
-    private void writeStringsForAllLanguages(List<String> strings, int index) throws IOException {
-        List<String> nonEnglishLanguages = Arrays.asList("JaKana", "JaKanji", "Fr", "It", "De", "Es", "Ko", "ZhSimplified", "ZhTraditional");
-        for (String nonEnglishLanguage : nonEnglishLanguages) {
-            String key = "TextStrings" + nonEnglishLanguage;
-            GARCArchive stringsGarcForLanguage = readGARC(romEntry.getFile(key),true);
-            setStrings(stringsGarcForLanguage, index, strings);
-            writeGARC(romEntry.getFile(key), stringsGarcForLanguage);
-        }
+    // modified from FVX (15/10/2026): writeStringsForAllLanguages overwrote the text of every other language
+    // with the English list. It is gone, see Abstract3DSRomHandler (extra language text banks).
+    @Override
+    protected String secondaryBankPath(String fileKey) {
+        return romEntry.getFileKeys().contains(fileKey) ? romEntry.getFile(fileKey) : null;
+    }
+
+    @Override
+    protected int secondaryBankRomType() {
+        return romEntry.getRomType();
+    }
+
+    @Override
+    protected int trainerClassNamesTextIndex() {
+        return romEntry.getIntValue("TrainerClassesTextOffset");
+    }
+
+    @Override
+    protected int trainerNamesTextIndex() {
+        return romEntry.getIntValue("TrainerNamesTextOffset");
+    }
+
+    @Override
+    protected int trainerCount() {
+        return trainers.size();
     }
 
     @Override
@@ -3068,7 +4403,26 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
 
     @Override
     public int highestAbilityIndex() {
+        // Modified for YAO (24/11/2026): this is the highest *valid* id, inclusive. The exact hack's audited
+        // catalog ends at 319; an unrecognized expanded layout keeps the one-byte ceiling of 255 (the old 256 was
+        // an off-by-one: no consumer had an id 256 to offer and it is not a storable count).
+        if (abilityCatalog != null && abilityCatalog.highestEligibleId() > 0) {
+            return abilityCatalog.highestEligibleId();
+        }
+        if (expandedDataLayout) {
+            return Math.min(Gen7AbilityCodec.ONE_BYTE_MAX_ID, Math.max(0, abilityNames.size() - 1));
+        }
         return Gen7Constants.getHighestAbilityIndex(romEntry.getRomType());
+    }
+
+    @Override
+    public String abilityCatalogSummary() {
+        return abilityCatalog == null ? null : abilityCatalog.summary();
+    }
+
+    @Override
+    public List<Integer> getRandomizableAbilityIds() {
+        return randomizableAbilityIds;
     }
 
     @Override
@@ -3098,7 +4452,12 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
 
     @Override
     public String abilityName(int number) {
-        return abilityNames.get(number);
+        // Modified for YAO (24/11/2026): a caller that walks the id range must never hit an IndexOutOfBounds.
+        if (abilityNames == null || number < 0 || number >= abilityNames.size()) {
+            return "";
+        }
+        String name = abilityNames.get(number);
+        return name == null ? "" : name;
     }
 
     @Override
@@ -3245,6 +4604,59 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         }
     }
 
+    // Modified from FVX (23/10/2026): verified field-trade script and native selector, independently of rewards.
+    private boolean anySpeciesInGameTradeEnabled;
+
+    @Override
+    public boolean isAnySpeciesInGameTradeEnabled() { return anySpeciesInGameTradeEnabled; }
+
+    @Override
+    public FeatureAvailability checkAnySpeciesInGameTrades() {
+        if (anySpeciesInGameTradeEnabled) return FeatureAvailability.yes();
+        try {
+            byte[] script = readGARC(romEntry.getFile("Scripts"), true).getFile(14);
+            byte[] trades = readGARC(romEntry.getFile("StaticPokemon"), true).getFile(4);
+            return Gen7AnySpeciesTradePatch.verifiedScript(script)
+                    && Gen7AnySpeciesTradePatch.plan(code) != null
+                    && trades.length > 0 && trades.length % 0x34 == 0 ? FeatureAvailability.yes()
+                    : FeatureAvailability.no("The Gen 7 NPC trade script or selector does not match a verified layout.");
+        } catch (IOException | RuntimeException failure) {
+            return FeatureAvailability.no("The NPC trade checks could not be read: " + failure.getMessage());
+        }
+    }
+
+    @Override
+    public PatchResult applyAnySpeciesInGameTrades() {
+        if (anySpeciesInGameTradeEnabled) return PatchResult.applied("NPC trades already accept any offered species.");
+        var support = checkAnySpeciesInGameTrades();
+        if (!support.available()) return PatchResult.notApplied(support.reason());
+        GARCArchive data;
+        byte[] before;
+        byte[] patchedCode;
+        try {
+            var plan = Gen7AnySpeciesTradePatch.plan(code);
+            data = readGARC(romEntry.getFile("StaticPokemon"), true);
+            before = data.getFile(4);
+            patchedCode = plan.apply(code);
+            data.setFile(4, Gen7AnySpeciesTradePatch.anyOffers(before));
+        } catch (IOException | RuntimeException failure) {
+            return PatchResult.notApplied("The NPC trade patch could not be applied: " + failure.getMessage());
+        }
+        try { writeGARC(romEntry.getFile("StaticPokemon"), data); }
+        catch (IOException | RuntimeException failure) {
+            data.setFile(4, before);
+            try { writeGARC(romEntry.getFile("StaticPokemon"), data); }
+            catch (IOException | RuntimeException rollback) {
+                failure.addSuppressed(rollback);
+                throw new RomIOException(failure);
+            }
+            return PatchResult.notApplied("NPC trade expansion was rolled back: " + failure.getMessage());
+        }
+        code = patchedCode;
+        anySpeciesInGameTradeEnabled = true;
+        return PatchResult.applied("NPC trades accept any non-egg Pokemon. Rewards and the script's egg/cancel checks are preserved; original dialogue may still mention the old request.");
+    }
+
     @Override
     public List<InGameTrade> getInGameTrades() {
         List<InGameTrade> ingameTrades = new ArrayList<>();
@@ -3259,7 +4671,7 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 int givenSpecies = IOFunctions.read2ByteInt(tradesFile, offset);
                 int requestedSpecies = IOFunctions.read2ByteInt(tradesFile, offset + 0x2C);
                 InGameTrade trade = new InGameTrade(pokes[requestedSpecies], pokes[givenSpecies]);
-                int givenForme = getInternalForme(tradesFile[offset + 4]);
+                int givenForme = safeForme(givenSpecies, tradesFile[offset + 4]);
                 SpeciesHolder givenSH = trade.getGivenSpeciesHolder();
                 givenSH.setAltFormeAllowed();
                 givenSH.setFormeNumber(givenForme);
@@ -3295,7 +4707,8 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 int offset = i * 0x34;
                 IOFunctions.write2ByteInt(tradesFile, offset, trade.getGivenSpecies().getBaseNumber());
                 tradesFile[offset + 4] = (byte) trade.getGivenSpeciesHolder().getFormeNumber();
-                IOFunctions.write2ByteInt(tradesFile, offset + 0x2C, trade.getRequestedSpecies().getNumber());
+                IOFunctions.write2ByteInt(tradesFile, offset + 0x2C,
+                        trade.getRequestedSpecies() == null ? 0 : trade.getRequestedSpecies().getNumber());
                 tradeStrings.set(IOFunctions.read2ByteInt(tradesFile, offset + 2), trade.getNickname());
                 tradeStrings.set(IOFunctions.read2ByteInt(tradesFile, offset + 0x18), trade.getOtName());
                 IOFunctions.writeFullInt(tradesFile, offset + 0x10, trade.getOtId());
@@ -3321,11 +4734,12 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
     private void updateHardcodedTradeText(InGameTrade oldTrade, InGameTrade newTrade, List<String> tradeStrings, List<Integer> hardcodedTextOffsets) {
         for (int offset : hardcodedTextOffsets) {
             String hardcodedText = tradeStrings.get(offset);
-            String oldRequestedName = oldTrade.getRequestedSpecies().getName();
+            String oldRequestedName = oldTrade.getRequestedSpecies() == null ? null : oldTrade.getRequestedSpecies().getName();
             String oldGivenName = oldTrade.getGivenSpecies().getName();
-            String newRequestedName = newTrade.getRequestedSpecies().getName();
+            String newRequestedName = newTrade.getRequestedSpecies() == null ? null : newTrade.getRequestedSpecies().getName();
             String newGivenName = newTrade.getGivenSpecies().getName();
-            hardcodedText = hardcodedText.replace(oldRequestedName, newRequestedName);
+            if (oldRequestedName != null && newRequestedName != null)
+                hardcodedText = hardcodedText.replace(oldRequestedName, newRequestedName);
             hardcodedText = hardcodedText.replace(oldGivenName, newGivenName);
             tradeStrings.set(offset, hardcodedText);
         }
@@ -3365,7 +4779,11 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         try {
             // baby pokemon
             GARCArchive babyGarc = readGARC(romEntry.getFile("BabyPokemon"), true);
-            int pokemonCount = Gen7Constants.getPokemonCount(romEntry.getRomType());
+            // Modified from FVX (24/11/2026): use the base species count and the master record this archive has.
+            if (pokemonCount + 1 >= babyGarc.size()) {
+                System.err.println("Warning: the baby Pokemon archive is too small; it was left unchanged.");
+                return;
+            }
             byte[] masterFile = babyGarc.getFile(pokemonCount + 1);
             for (int i = 1; i <= pokemonCount; i++) {
                 byte[] babyFile = babyGarc.getFile(i);
@@ -3402,6 +4820,18 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         return new ArrayList<>();
     }
 
+    // Modified from FVX, 24/10/2026: relocate secondary-shop stock inside its original storage budget.
+    private CtrShopTable.Plan randomShopTable(byte[] data) {
+        Set<Integer> fixed=new HashSet<>();
+        for(int id:romEntry.getArrayValue("RegularShops"))fixed.add(id);
+        for(int id:romEntry.getArrayValue("TMShops"))fixed.add(id);
+        return CtrShopTable.cro(data, Gen7Constants.getShopItemsOffset(romEntry.getRomType()), romEntry.getArrayValue("ShopItemSizes"),fixed);
+    }
+    @Override public int getRandomShopSizeLimit() {
+        try { var plan=randomShopTable(readFile(romEntry.getFile("ShopsAndTutors")));return plan==null?0:plan.uniformLimit(); }
+        catch(Exception e){return 0;}
+    }
+
     @Override
     public List<Shop> getShops() {
         int[] shopItemSizes = romEntry.getArrayValue("ShopItemSizes");
@@ -3409,6 +4839,8 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         List<Shop> shops = new ArrayList<>();
         try {
             byte[] shopsCRO = readFile(romEntry.getFile("ShopsAndTutors"));
+            var table=randomShopTable(shopsCRO);
+            if(table!=null)shopItemSizes=table.sizes(shopsCRO);
             int offset = Gen7Constants.getShopItemsOffset(romEntry.getRomType());
             for (int i = 0; i < shopCount; i++) {
                 List<Item> shopItems = new ArrayList<>();
@@ -3442,6 +4874,12 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         int shopCount = romEntry.getIntValue("ShopCount");
         try {
             byte[] shopsCRO = readFile(romEntry.getFile("ShopsAndTutors"));
+            var table=randomShopTable(shopsCRO);
+            if(table!=null) {
+                writeFile(romEntry.getFile("ShopsAndTutors"),table.write(shopsCRO,
+                        shops.stream().map(shop->shop.getItems().stream().map(Item::getId).toList()).toList()));
+                return;
+            }
             int offset = Gen7Constants.getShopItemsOffset(romEntry.getRomType());
             for (int i = 0; i < shopCount; i++) {
                 List<Item> shopContents = shops.get(i).getItems();
@@ -3533,13 +4971,26 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
     }
 
     private void computeCRC32sForRom() throws IOException {
+        // Modified from FVX (24/11/2026): only the code CRC is computed at load. File CRCs are streamed on the
+        // first isRomValid() call, after the code CRC matches, so an expanded hack (whose code never matches the
+        // retail CRC) does not spend time hashing 4.6 GiB of RomFS it would never validate.
         this.actualFileCRC32s = new HashMap<>();
         this.actualCodeCRC32 = IOFunctions.getCRC32(code);
-        for (String fileKey : romEntry.getFileKeys()) {
-            byte[] file = readFile(romEntry.getFile(fileKey));
-            long crc32 = IOFunctions.getCRC32(file);
-            this.actualFileCRC32s.put(fileKey, crc32);
+    }
+
+    private long fileCRC32(String fileKey) {
+        Long cached = actualFileCRC32s.get(fileKey);
+        if (cached != null) {
+            return cached;
         }
+        long crc;
+        try {
+            crc = readFileCRC32(romEntry.getFile(fileKey));
+        } catch (IOException | RuntimeException e) {
+            crc = -1;
+        }
+        actualFileCRC32s.put(fileKey, crc);
+        return crc;
     }
 
     @Override
@@ -3557,7 +5008,7 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
 
         for (String fileKey : romEntry.getFileKeys()) {
             long expectedCRC32 = romEntry.getFileExpectedCRC32s(fileKey)[index];
-            long actualCRC32 = actualFileCRC32s.get(fileKey);
+            long actualCRC32 = fileCRC32(fileKey);
             if (logStream != null) {
                 System.out.println(fileKey + "\texpected:\t" + Long.toHexString(expectedCRC32));
                 System.out.println(fileKey + "\tactual:  \t" + Long.toHexString(actualCRC32));

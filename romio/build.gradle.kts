@@ -18,13 +18,14 @@ tasks.register<Test>("testROMs") {
 
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
-    systemProperty("romsPath", rootProject.file("roms").absolutePath)
+    systemProperty("romsPath", (project.findProperty("romsPath") as String?) ?: rootProject.file("roms").absolutePath)
 
     shouldRunAfter("test")
 
     useJUnitPlatform()
     ignoreFailures = true
-    maxHeapSize = "4G"
+    // yao 15/10/2026: -PromTestHeap=7G for the 3DS move data tests
+    maxHeapSize = (project.findProperty("romTestHeap") as String?) ?: "4G"
 
     filter {
         includeTestsMatching("*RomHandler*Test")

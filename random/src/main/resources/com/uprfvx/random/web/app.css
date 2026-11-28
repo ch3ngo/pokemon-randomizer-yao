@@ -280,6 +280,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offs
 .search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--faint); }
 /* The flattened section label shown above search results (same "section" meaning as the .side buttons). */
 #rand-content > h3.faint { font-family: var(--display); color: var(--accent); }
+#rand-content > .card, #rand-content > .family { margin-bottom: 14px; }
 .group { margin-bottom: 14px; }
 /* Added 11/10/2026 (settings grouping pass): a shared visual container for native and YAO controls that
    change the same kind of thing (so far only the Pokemon panel's base stats family), so they no longer read

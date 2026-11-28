@@ -65,14 +65,32 @@ public abstract class Randomizer {
         return lower == 0 || (upper > 0 && lower * 10 < upper);
     }
 
+    /**
+     * Custom names for the ROM's text language (modified from FVX 15/10/2026): English ROMs use the plain
+     * lists, other languages use their own files ({@code TrainerNames_es.txt}...), and a language without
+     * files, or that cannot be told, gets empty lists. Names that the game text cannot encode are removed
+     * for non-English languages, English keeps the lists untouched.
+     */
     protected CustomNamesSet getCustomNames() {
+        return getCustomNames(romHandler.getTextLanguage());
+    }
+
+    protected CustomNamesSet getCustomNames(String language) {
         // This is not in line with how most /data resources are loaded for randomization.
         // Am not certain whether this or the other ways are more elegant, might be up
         // for future unification. This works for now though.
+        if (language == null) {
+            return new CustomNamesSet(List.of(), List.of(), List.of(), List.of(), List.of());
+        }
         try {
-            return CustomNamesSet.readNamesFromFile();
+            return CustomNamesSet.readNamesFromFile(language);
         } catch (IOException e) {
             throw new RandomizationException("Could not read custom names from file.");
         }
+    }
+
+    /** The text language of the ROM, or null when it cannot be told (English is never assumed). */
+    protected String textLanguage() {
+        return romHandler.getTextLanguage();
     }
 }

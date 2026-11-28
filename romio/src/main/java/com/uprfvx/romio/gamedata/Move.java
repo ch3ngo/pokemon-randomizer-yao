@@ -97,6 +97,19 @@ public class Move implements Comparable<Move> {
     public int effectIndex;
     public int target;
     public double hitCount = 1; // not saved, only used in randomized move powers.
+    // Modified from FVX 15/10/2026: fields for the YAO move modifier (Phase 14).
+    /**
+     * Critical hit stage the move adds. Gen 5 to 7 store it as a byte (0..6, 6 = always crits).
+     * Gen 1 to 4 have no such byte: it is derived from {@link #criticalChance} (1 for INCREASED,
+     * 0 otherwise), and editing it maps back onto {@link #criticalChance}.
+     */
+    public int criticalStage;
+    /**
+     * Minimum and maximum number of hits, as stored by Gen 5 to 7 (0 means a normal single hit move).
+     * Always 0 in Gen 1 to 4, where multi hit behaviour belongs to the effect index.
+     */
+    public int minHits;
+    public int maxHits;
 
     public Move() {
         // Initialize all statStageChanges to something sensible so that we don't need to have
@@ -142,6 +155,61 @@ public class Move implements Comparable<Move> {
         this.effectIndex = original.effectIndex;
         this.target = original.target;
         this.hitCount = original.hitCount;
+        this.criticalStage = original.criticalStage;
+        this.minHits = original.minHits;
+        this.maxHits = original.maxHits;
+    }
+
+    // Modified from FVX 15/10/2026: helpers for the YAO move modifier, so an editor only shows the
+    // fields a move really has.
+
+    /** True when the move inflicts a non volatile status or confusion. */
+    public boolean hasStatusEffect() {
+        return statusType != null && statusType != StatusType.NONE;
+    }
+
+    /** True when the move has a chance to make the target flinch. */
+    public boolean hasFlinchEffect() {
+        return flinchPercentChance > 0;
+    }
+
+    /** Number of stat change slots that hold a stat (slot order is kept, a NONE slot in the middle counts as unused). */
+    public int statChangeSlotsInUse() {
+        int used = 0;
+        for (StatChange sc : statChanges) {
+            if (sc != null && sc.type != null && sc.type != StatChangeType.NONE) {
+                used++;
+            }
+        }
+        return used;
+    }
+
+    /** True when at least one stat change slot is in use. */
+    public boolean hasStatChange() {
+        return statChangeSlotsInUse() > 0;
+    }
+
+    /** True when the stat change applies to the user (as opposed to the target). */
+    public boolean statChangeAffectsUser() {
+        return statChangeMoveType == StatChangeMoveType.NO_DAMAGE_USER
+                || statChangeMoveType == StatChangeMoveType.DAMAGE_USER;
+    }
+
+    public boolean hasRecoil() {
+        return recoilPercent > 0;
+    }
+
+    public boolean hasAbsorb() {
+        return absorbPercent > 0;
+    }
+
+    public boolean isMultiHit() {
+        return maxHits > 1;
+    }
+
+    /** True when the move deals damage (power above 0, or a damaging move with variable power). */
+    public boolean isDamaging() {
+        return category != MoveCategory.STATUS;
     }
 
     public boolean hasSpecificStatChange(StatChangeType type, boolean isPositive) {

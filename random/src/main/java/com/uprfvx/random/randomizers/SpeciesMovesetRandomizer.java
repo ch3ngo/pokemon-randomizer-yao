@@ -15,6 +15,15 @@ public class SpeciesMovesetRandomizer extends Randomizer {
         super(romHandler, settings, random);
     }
 
+    // Modified from FVX, 24/10/2026: independently drawn stone-evolution moves use the same legal move pool.
+    public com.uprfvx.random.yao.StoneEvolutionLearnsets.Expansion expandStoneEvolutionLearnsets(
+            Map<Integer, List<MoveLearnt>> learnsets, List<com.uprfvx.random.yao.StoneEvolutionLearnsets.Route> routes) {
+        List<Move> valid = new ArrayList<>();
+        createSetsOfMoves(settings.isBlockBrokenMovesetMoves(), valid, new ArrayList<>(), new HashMap<>(), new HashMap<>());
+        return com.uprfvx.random.yao.StoneEvolutionLearnsets.expand(learnsets, routes,
+                valid.stream().map(m -> m.number).toList(), random);
+    }
+
     public void randomizeMovesLearnt() {
         boolean typeThemed = settings.getMovesetsMod() == Settings.MovesetsMod.RANDOM_PREFER_SAME_TYPE;
         boolean noBroken = settings.isBlockBrokenMovesetMoves();
@@ -333,7 +342,7 @@ public class SpeciesMovesetRandomizer extends Randomizer {
         allBanned.addAll(romHandler.getIllegalMoves());
 
         for (Move mv : allMoves) {
-            if (mv != null && !GlobalConstants.bannedRandomMoves[mv.number] && !allBanned.contains(mv.number)) {
+            if (mv != null && !GlobalConstants.isBannedRandomMove(mv.number) && !allBanned.contains(mv.number)) {
                 validMoves.add(mv);
                 if (mv.type != null) {
                     if (!validTypeMoves.containsKey(mv.type)) {
@@ -342,7 +351,7 @@ public class SpeciesMovesetRandomizer extends Randomizer {
                     validTypeMoves.get(mv.type).add(mv);
                 }
 
-                if (!GlobalConstants.bannedForDamagingMove[mv.number]) {
+                if (!GlobalConstants.isBannedForDamagingMove(mv.number)) {
                     if (mv.isGoodDamaging(romHandler.getPerfectAccuracy())) {
                         validDamagingMoves.add(mv);
                         if (mv.type != null) {

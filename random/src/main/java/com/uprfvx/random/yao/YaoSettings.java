@@ -113,6 +113,7 @@ public class YaoSettings {
     private boolean megaOtherBosses = false;
     private boolean megaEveryone = false;
     private boolean megaFinaleReplace = false;
+    private boolean megaNormalPoint = false;
     private int megaFromLevel = 0; // 0 = from the start
 
     // ---- Battle style rules (12/10/2026): a chance that a trainer group fights as a double, triple or rotation battle ----
@@ -132,6 +133,29 @@ public class YaoSettings {
     // ---- Stone evolutions also by level (13/10/2026, Phase 19) ----
     /** Single-evolution Pokemon that evolve by stone can also evolve by leveling. Off by default. */
     private boolean stoneEvolutionsAlsoLevel = false;
+    // Added 23/10/2026: independent of adding level-based evolution routes.
+    private boolean stoneEvolutionLearnsets = false;
+    private boolean earlyPlayerMega = false;
+    public boolean isEarlyPlayerMega() { return earlyPlayerMega; }
+    public void setEarlyPlayerMega(boolean value) { earlyPlayerMega = value; }
+    public boolean isStoneEvolutionLearnsets() { return stoneEvolutionLearnsets; }
+    public void setStoneEvolutionLearnsets(boolean value) { stoneEvolutionLearnsets = value; }
+    private int healingMovePp = 0;
+    private boolean tradeAnyPokemon = false;
+    public boolean isTradeAnyPokemon() { return tradeAnyPokemon; }
+    public void setTradeAnyPokemon(boolean value) { tradeAnyPokemon = value; }
+    private int boostingMovePp = 0;
+
+    public int getHealingMovePp() { return healingMovePp; }
+    public int getBoostingMovePp() { return boostingMovePp; }
+    public void setHealingMovePp(int value) { healingMovePp = repairPp(value); }
+    public void setBoostingMovePp(int value) { boostingMovePp = repairPp(value); }
+
+    private int repairPp(int value) {
+        int fixed = Math.max(0, Math.min(63, value));
+        if (value != fixed) warnings.add("Move group PP " + value + " was adjusted to " + fixed + " (0 disables the option).");
+        return fixed;
+    }
 
     public boolean isStoneEvolutionsAlsoLevel() {
         return stoneEvolutionsAlsoLevel;
@@ -256,6 +280,9 @@ public class YaoSettings {
     public boolean isMegaEveryone() {
         return megaEveryone;
     }
+
+    public boolean isMegaNormalPoint() { return megaNormalPoint; }
+    public void setMegaNormalPoint(boolean enabled) { megaNormalPoint = enabled; }
 
     public int getMegaFromLevel() {
         return megaFromLevel;
@@ -617,6 +644,204 @@ public class YaoSettings {
         return true;
     }
 
+    // ---------------- per-species type edits (added 15/10/2026, v1.1.0) ----------------
+
+    public static final int MAX_TYPE_EDITS = 256;
+
+    /**
+     * One Pokemon's type edit. {@code primary} and {@code secondary} are {@link com.uprfvx.romio.gamedata.Type}
+     * names in upper case, or "" to leave that slot as it is. {@code secondary} may also be {@value #NO_TYPE}, which
+     * removes the second type. Which types really exist depends on the loaded game (no Fairy before Gen 6), that is
+     * checked when the edit is applied, see {@link PerSpeciesTypeEditor}.
+     */
+    public record TypeEdit(int speciesNumber, String primary, String secondary) {
+    }
+
+    /** The {@link TypeEdit#secondary()} value that removes the second type. */
+    public static final String NO_TYPE = "NONE";
+
+    private final Map<Integer, TypeEdit> typeEdits = new LinkedHashMap<>();
+
+    public List<TypeEdit> getTypeEdits() {
+        return Collections.unmodifiableList(new ArrayList<>(typeEdits.values()));
+    }
+
+    /**
+     * Adds (or replaces) the type edit of a Pokemon. A type name that is not a known type is dropped with a warning
+     * (the slot is then left as it is); an edit that changes nothing is ignored.
+     */
+    public boolean addTypeEdit(int speciesNumber, String primary, String secondary) {
+        if (speciesNumber <= 0) {
+            warnings.add("Type edit for an invalid Pokemon (" + speciesNumber + ") was ignored.");
+            return false;
+        }
+        if (!typeEdits.containsKey(speciesNumber) && typeEdits.size() >= MAX_TYPE_EDITS) {
+            warnings.add("Only " + MAX_TYPE_EDITS + " type edits are supported; Pokemon #" + speciesNumber
+                    + " was ignored.");
+            return false;
+        }
+        String first = cleanTypeName(primary, false, speciesNumber);
+        String second = cleanTypeName(secondary, true, speciesNumber);
+        if (first.isEmpty() && second.isEmpty()) {
+            typeEdits.remove(speciesNumber);
+            return false;
+        }
+        typeEdits.put(speciesNumber, new TypeEdit(speciesNumber, first, second));
+        return true;
+    }
+
+    private String cleanTypeName(String raw, boolean allowNone, int speciesNumber) {
+        String text = raw == null ? "" : raw.strip().toUpperCase(java.util.Locale.ROOT);
+        if (text.isEmpty() || text.equals("-") || text.equals("KEEP")) {
+            return "";
+        }
+        if (allowNone && (text.equals(NO_TYPE) || text.equals("NO") || text.equals("OFF"))) {
+            return NO_TYPE;
+        }
+        try {
+            return com.uprfvx.romio.gamedata.Type.valueOf(text).name();
+        } catch (IllegalArgumentException e) {
+            warnings.add("Unknown type \"" + abbreviate(String.valueOf(raw)) + "\" in the type edit of Pokemon #"
+                    + speciesNumber + " was ignored.");
+            return "";
+        }
+    }
+
+    // ---------------- move edits (added 15/10/2026, v1.1.0) ----------------
+
+    public static final int MAX_MOVE_EDITS = 128;
+
+    /**
+     * The edit of one move: any of the keys in {@link MoveEditor#FIELD_KEYS} with a text value (a number, or a type,
+     * category or status name). Keys that are not set are left as the game has them. Which of them the loaded game
+     * can really store is checked when the edit is applied, see {@link MoveEditor}.
+     */
+    public record MoveEdit(int moveNumber, Map<String, String> values) {
+    }
+
+    private final Map<Integer, MoveEdit> moveEdits = new LinkedHashMap<>();
+
+    public List<MoveEdit> getMoveEdits() {
+        return Collections.unmodifiableList(new ArrayList<>(moveEdits.values()));
+    }
+
+    /** Adds (or replaces) the edit of a move. Unknown keys and empty values are dropped; an empty edit is ignored. */
+    public boolean addMoveEdit(int moveNumber, Map<String, String> values) {
+        if (moveNumber <= 0) {
+            warnings.add("Move edit for an invalid move (" + moveNumber + ") was ignored.");
+            return false;
+        }
+        if (!moveEdits.containsKey(moveNumber) && moveEdits.size() >= MAX_MOVE_EDITS) {
+            warnings.add("Only " + MAX_MOVE_EDITS + " move edits are supported; move #" + moveNumber + " was ignored.");
+            return false;
+        }
+        Map<String, String> clean = new LinkedHashMap<>();
+        if (values != null) {
+            for (Map.Entry<String, String> e : values.entrySet()) {
+                String key = e.getKey() == null ? "" : e.getKey().strip();
+                String value = e.getValue() == null ? "" : e.getValue().strip();
+                if (value.isEmpty() || value.contains(";") || value.contains("=")) {
+                    continue;
+                }
+                if (!MoveEditor.FIELD_KEYS.contains(key)) {
+                    warnings.add("Unknown move edit field \"" + abbreviate(key) + "\" for move #" + moveNumber
+                            + " was ignored.");
+                    continue;
+                }
+                clean.put(key, value);
+            }
+        }
+        if (clean.isEmpty()) {
+            moveEdits.remove(moveNumber);
+            return false;
+        }
+        moveEdits.put(moveNumber, new MoveEdit(moveNumber, Collections.unmodifiableMap(clean)));
+        return true;
+    }
+
+    // ---------------- shop item count (added 15/10/2026, v1.1.0) ----------------
+
+    public static final int MAX_SHOP_ITEM_COUNT = 64;
+
+    /** How many items every fully randomized shop holds. 0 leaves the number of items of each shop as it is. */
+    private int shopItemCount = 0;
+
+    public int getShopItemCount() {
+        return shopItemCount;
+    }
+
+    public void setShopItemCount(int count) {
+        int fixed = Math.max(0, Math.min(MAX_SHOP_ITEM_COUNT, count));
+        if (fixed != count) {
+            warnings.add("Shop item count " + count + " is not valid; using " + fixed + " instead.");
+        }
+        this.shopItemCount = fixed;
+    }
+
+    // ---------------- global level modifier (added 15/10/2026, v1.1.0) ----------------
+
+    public static final int MIN_LEVEL_MODIFIER = -90;
+    public static final int MAX_LEVEL_MODIFIER = 300;
+
+    /** Percentage added to the level of every trainer, wild, static and gift Pokemon. 0 changes nothing. */
+    private int levelModifierPercent = 0;
+
+    public int getLevelModifierPercent() {
+        return levelModifierPercent;
+    }
+
+    public void setLevelModifierPercent(int percent) {
+        int fixed = Math.max(MIN_LEVEL_MODIFIER, Math.min(MAX_LEVEL_MODIFIER, percent));
+        if (fixed != percent) {
+            warnings.add("Level modifier " + percent + "% is not valid; using " + fixed + "% instead.");
+        }
+        this.levelModifierPercent = fixed;
+    }
+
+    // ---------------- TM scope (added 15/10/2026, v1.1.0) ----------------
+
+    /**
+     * Which TM items get randomized, independently of the Items settings. FOLLOW_ITEMS keeps the old behaviour (TMs
+     * in shops and on the floor follow the shop and field item settings). NONE never touches a TM item, SHOPS only
+     * the TMs sold in shops, FLOOR only the TMs lying on the ground, BOTH both of them, whatever the item settings say.
+     */
+    public enum TmScope { FOLLOW_ITEMS, NONE, SHOPS, FLOOR, BOTH;
+
+        public boolean randomizesShops() {
+            return this == SHOPS || this == BOTH;
+        }
+
+        public boolean randomizesFloor() {
+            return this == FLOOR || this == BOTH;
+        }
+    }
+
+    private TmScope tmScope = TmScope.FOLLOW_ITEMS;
+
+    public TmScope getTmScope() {
+        return tmScope;
+    }
+
+    public void setTmScope(TmScope scope) {
+        this.tmScope = scope == null ? TmScope.FOLLOW_ITEMS : scope;
+    }
+
+    /** Parses "follow", "none", "shops", "floor" or "both"; anything else falls back to follow with a warning. */
+    public void setTmScope(String text) {
+        String t = text == null ? "" : text.strip().toLowerCase(java.util.Locale.ROOT);
+        switch (t) {
+            case "follow", "follow_items", "items", "default" -> tmScope = TmScope.FOLLOW_ITEMS;
+            case "none", "off" -> tmScope = TmScope.NONE;
+            case "shops", "shop" -> tmScope = TmScope.SHOPS;
+            case "floor", "field" -> tmScope = TmScope.FLOOR;
+            case "both", "all" -> tmScope = TmScope.BOTH;
+            default -> {
+                warnings.add("Unknown TM scope \"" + abbreviate(String.valueOf(text)) + "\"; the Items settings are followed.");
+                tmScope = TmScope.FOLLOW_ITEMS;
+            }
+        }
+    }
+
     // ---------------- custom evolutions ----------------
 
     public List<EvolutionEdit> getEvolutionEdits() {
@@ -797,7 +1022,10 @@ public class YaoSettings {
                 && battleStyleRules.isEmpty() && fullyEvolvedByLevel == 0 && !stoneEvolutionsAlsoLevel && playerSpriteMale.isEmpty() && playerSpriteFemale.isEmpty()
                 && evolutionEdits.isEmpty() && evolutionRemovals.isEmpty() && evolutionScalePercent == 0
                 && statEdits.isEmpty() && incrementalMovesets && trainerItemMode == TrainerItemMode.TIERED
-                && !regularTrainersKeepItems;
+                && !regularTrainersKeepItems
+                && typeEdits.isEmpty() && moveEdits.isEmpty() && shopItemCount == 0 && levelModifierPercent == 0
+                && tmScope == TmScope.FOLLOW_ITEMS && healingMovePp == 0 && boostingMovePp == 0 && !tradeAnyPokemon
+                && !stoneEvolutionLearnsets && !earlyPlayerMega && !megaNormalPoint;
     }
 
     public YaoSettings copy() {
@@ -810,6 +1038,11 @@ public class YaoSettings {
         copy.boostFloorBst = boostFloorBst;
         copy.boostPercent = boostPercent;
         copy.statEdits.putAll(statEdits);
+        copy.typeEdits.putAll(typeEdits);
+        copy.moveEdits.putAll(moveEdits);
+        copy.shopItemCount = shopItemCount;
+        copy.levelModifierPercent = levelModifierPercent;
+        copy.tmScope = tmScope;
         copy.eggBoxCount = eggBoxCount;
         copy.megaGymLeaders = megaGymLeaders;
         copy.megaLeague = megaLeague;
@@ -817,12 +1050,18 @@ public class YaoSettings {
         copy.megaOtherBosses = megaOtherBosses;
         copy.megaEveryone = megaEveryone;
         copy.megaFromLevel = megaFromLevel;
+        copy.megaNormalPoint = megaNormalPoint;
         copy.battleStyleRules.addAll(battleStyleRules);
         copy.fullyEvolvedByLevel = fullyEvolvedByLevel;
         copy.incrementalMovesets = incrementalMovesets;
         copy.trainerItemMode = trainerItemMode;
         copy.regularTrainersKeepItems = regularTrainersKeepItems;
         copy.stoneEvolutionsAlsoLevel = stoneEvolutionsAlsoLevel;
+        copy.stoneEvolutionLearnsets = stoneEvolutionLearnsets;
+        copy.earlyPlayerMega = earlyPlayerMega;
+        copy.healingMovePp = healingMovePp;
+        copy.tradeAnyPokemon = tradeAnyPokemon;
+        copy.boostingMovePp = boostingMovePp;
         copy.playerSpriteMale = playerSpriteMale;
         copy.playerSpriteFemale = playerSpriteFemale;
         copy.megaFinaleReplace = megaFinaleReplace;
@@ -855,6 +1094,7 @@ public class YaoSettings {
         if (!playerSpriteFemale.isEmpty()) {
             sb.append("sprite.female=").append(playerSpriteFemale).append('\n');
         }
+        if (megaNormalPoint) sb.append("megafinale.normalpoint=1\n");
         if (isMegaFinaleOn()) {
             sb.append("megafinale.gym=").append(megaGymLeaders ? 1 : 0).append('\n');
             sb.append("megafinale.league=").append(megaLeague ? 1 : 0).append('\n');
@@ -885,6 +1125,11 @@ public class YaoSettings {
         if (stoneEvolutionsAlsoLevel) {
             sb.append("stonelevel=1\n");
         }
+        if (stoneEvolutionLearnsets) sb.append("stonelearnsets=1\n");
+        if (earlyPlayerMega) sb.append("megaplayer.early=1\n");
+        if (healingMovePp > 0) sb.append("moves.healing.pp=").append(healingMovePp).append('\n');
+        if (tradeAnyPokemon) sb.append("trades.any=1\n");
+        if (boostingMovePp > 0) sb.append("moves.boosting.pp=").append(boostingMovePp).append('\n');
         if (fullyEvolvedByLevel != 0) {
             sb.append("fullyevolved=").append(fullyEvolvedByLevel).append('\n');
         }
@@ -917,6 +1162,29 @@ public class YaoSettings {
                 sb.append(":quick:").append(e.percent());
             }
             sb.append('\n');
+        }
+        int te = 0;
+        for (TypeEdit e : typeEdits.values()) {
+            sb.append("typeedit.").append(te++).append('=').append(e.speciesNumber()).append(':')
+                    .append(e.primary().isEmpty() ? "-" : e.primary()).append(':')
+                    .append(e.secondary().isEmpty() ? "-" : e.secondary()).append('\n');
+        }
+        int me = 0;
+        for (MoveEdit e : moveEdits.values()) {
+            sb.append("moveedit.").append(me++).append('=').append(e.moveNumber());
+            for (Map.Entry<String, String> field : e.values().entrySet()) {
+                sb.append(';').append(field.getKey()).append('=').append(field.getValue());
+            }
+            sb.append('\n');
+        }
+        if (shopItemCount != 0) {
+            sb.append("shopcount=").append(shopItemCount).append('\n');
+        }
+        if (levelModifierPercent != 0) {
+            sb.append("levelmod=").append(levelModifierPercent).append('\n');
+        }
+        if (tmScope != TmScope.FOLLOW_ITEMS) {
+            sb.append("tmscope=").append(tmScope.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
         }
         int ev = 0;
         for (EvolutionEdit e : evolutionEdits) {
@@ -1000,6 +1268,8 @@ public class YaoSettings {
                 settings.megaEveryone = value.strip().equals("1");
             } else if (key.equals("megafinale.replace")) {
                 settings.setMegaFinaleReplace(value.strip().equals("1"));
+            } else if (key.equals("megafinale.normalpoint")) {
+                settings.setMegaNormalPoint(value.strip().equals("1"));
             } else if (key.equals("megafinale.fromlevel")) {
                 Integer level = parseInt(value);
                 if (level == null) {
@@ -1018,6 +1288,21 @@ public class YaoSettings {
                 } else {
                     settings.addBattleStyleRule(group, style, chance);
                 }
+            } else if (key.equals("trades.any")) {
+                settings.tradeAnyPokemon = value.equals("1") || value.equalsIgnoreCase("true");
+            } else if (key.equals("moves.healing.pp") || key.equals("moves.boosting.pp")) {
+                Integer pp = parseInt(value);
+                if (pp == null) settings.addWarning("Unreadable move group PP skipped: " + abbreviate(line));
+                else if (key.equals("moves.healing.pp")) settings.setHealingMovePp(pp);
+                else settings.setBoostingMovePp(pp);
+            } else if (key.equals("levels.hard")) {
+                if (value.equals("1") || value.equalsIgnoreCase("true")) {
+                    settings.addWarning("Hard level caps were deferred to a later version and were disabled.");
+                }
+            } else if (key.equals("megaplayer.early")) {
+                settings.earlyPlayerMega = value.equals("1") || value.equalsIgnoreCase("true");
+            } else if (key.equals("stonelearnsets")) {
+                settings.stoneEvolutionLearnsets = value.equals("1") || value.equalsIgnoreCase("true");
             } else if (key.equals("stonelevel")) {
                 settings.stoneEvolutionsAlsoLevel = value.equals("1") || value.equalsIgnoreCase("true");
             } else if (key.equals("fullyevolved")) {
@@ -1106,6 +1391,45 @@ public class YaoSettings {
                 } else {
                     settings.warnings.add("Unreadable stat edit skipped: \"" + abbreviate(line) + "\".");
                 }
+            } else if (key.startsWith("typeedit.")) {
+                String[] parts = value.split(":", -1);
+                Integer species = parts.length == 3 ? parseInt(parts[0]) : null;
+                if (species == null) {
+                    settings.warnings.add("Unreadable type edit skipped: \"" + abbreviate(line) + "\".");
+                } else {
+                    settings.addTypeEdit(species, parts[1], parts[2]);
+                }
+            } else if (key.startsWith("moveedit.")) {
+                String[] parts = value.split(";");
+                Integer move = parts.length >= 2 ? parseInt(parts[0]) : null;
+                if (move == null) {
+                    settings.warnings.add("Unreadable move edit skipped: \"" + abbreviate(line) + "\".");
+                } else {
+                    Map<String, String> fields = new LinkedHashMap<>();
+                    for (int i = 1; i < parts.length; i++) {
+                        int eq2 = parts[i].indexOf('=');
+                        if (eq2 > 0) {
+                            fields.put(parts[i].substring(0, eq2), parts[i].substring(eq2 + 1));
+                        }
+                    }
+                    settings.addMoveEdit(move, fields);
+                }
+            } else if (key.equals("shopcount")) {
+                Integer count = parseInt(value);
+                if (count == null) {
+                    settings.warnings.add("Unreadable shop item count skipped: \"" + abbreviate(line) + "\".");
+                } else {
+                    settings.setShopItemCount(count);
+                }
+            } else if (key.equals("levelmod")) {
+                Integer percent = parseInt(value);
+                if (percent == null) {
+                    settings.warnings.add("Unreadable level modifier skipped: \"" + abbreviate(line) + "\".");
+                } else {
+                    settings.setLevelModifierPercent(percent);
+                }
+            } else if (key.equals("tmscope")) {
+                settings.setTmScope(value);
             } else if (key.startsWith("evoremove.")) {
                 int colon = value.indexOf(':');
                 Integer from = colon > 0 ? parseInt(value.substring(0, colon)) : null;

@@ -27,6 +27,14 @@ dependencies {
     implementation("com.formdev:flatlaf:3.7")
 }
 
+// Modified from FVX (23/10/2026): form instrumentation edits compiled classes in place.
+// Always compile this module from Java sources before instrumenting it. Reusing even
+// partially compiled output can add duplicate generated methods on a second build.
+tasks.named<JavaCompile>("compileJava") {
+    options.isIncremental = false
+    outputs.upToDateWhen { false }
+}
+
 tasks.jar {
     // Renamed from FVX's UPR-FVX.jar (11/10/2026): this is our own build, not an FVX build.
     archiveFileName.set("PokemonRandomizerYAO.jar")
@@ -41,6 +49,18 @@ tasks.jar {
     ) {
         exclude("META-INF/LICENSE")
     }
+}
+
+// Modified from FVX (23/10/2026): load the packaged entry point before distributing it.
+tasks.register<JavaExec>("verifyPackagedLauncher") {
+    group = "verification"
+    description = "Checks that the packaged launcher loads and displays CLI help."
+    dependsOn(tasks.jar)
+    classpath = files(tasks.jar.flatMap { it.archiveFile })
+    mainClass.set("com.uprfvx.random.gui.RandomizerGUI")
+    jvmArgs("-Djava.awt.headless=true")
+    args("cli", "-h")
+    standardOutput = ByteArrayOutputStream()
 }
 
 tasks.register<Delete>("clearReleaseDir") {
@@ -160,6 +180,7 @@ PlatformConfig.entries.forEach { cfg ->
     val copy = tasks.register<Copy>("moveIntoReleaseDir${taskName(cfg)}") {
         group = "release setup"
         dependsOn("jar")
+        dependsOn("verifyPackagedLauncher")
         dependsOn("clearReleaseDir")
         dependsOn(jlink)
 
@@ -200,6 +221,10 @@ PlatformConfig.entries.forEach { cfg ->
             rename { "web-launcher.${cfg.launcherExtension}" }
         }
         from(layout.buildDirectory.dir("libs")) {
+            into("app")
+        }
+        // Modified from FVX (01/11/2026): every distributed archive carries this fork's GPL license.
+        from(rootProject.file("LICENSE.txt")) {
             into("app")
         }
         from(layout.buildDirectory.dir("java-runtime-image/${cfg.name}")) {
@@ -300,7 +325,8 @@ tasks.register<Test>("testROMs") {
 
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
-    systemProperty("romsPath", rootProject.file("roms").absolutePath)
+    // Modified from FVX (23/10/2026): match romio's optional external ROM test directory.
+    systemProperty("romsPath", (project.findProperty("romsPath") as String?) ?: rootProject.file("roms").absolutePath)
 
     shouldRunAfter("test")
 

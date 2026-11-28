@@ -60,14 +60,22 @@ public class ProtectedShopItemsTest {
     }
 
     @Test
-    public void shopsThatDoNotLineUpAreLeftAloneInsteadOfRiskingTheWrongSlot() {
+    public void resizedShopsKeepProtectedSuppliesButDifferentShopCountsAreLeftAlone() {
         List<Shop> before = List.of(shop(POKE_BALL, POTION));
         List<Shop> afterOtherSize = copy(List.of(shop(NUGGET)));
-        assertEquals(0, ProtectedShopItems.restore(before, afterOtherSize, Set.of(ItemIDs.pokeBall)));
-        assertEquals(List.of(NUGGET), afterOtherSize.get(0).getItems());
+        assertEquals(1, ProtectedShopItems.restore(before, afterOtherSize, Set.of(ItemIDs.pokeBall)));
+        assertEquals(List.of(POKE_BALL), afterOtherSize.get(0).getItems());
 
         List<Shop> afterOtherCount = copy(List.of(shop(NUGGET, NUGGET), shop(NUGGET)));
         assertEquals(0, ProtectedShopItems.restore(before, afterOtherCount, Set.of(ItemIDs.pokeBall)));
+    }
+
+    @Test
+    public void resizedProtectedPrefixNeverOverwritesAnotherProtectedItem() {
+        var before=List.of(shop(POKE_BALL,POTION,NUGGET));
+        var after=copy(List.of(shop(POTION,NUGGET)));
+        ProtectedShopItems.restore(before,after,Set.of(ItemIDs.pokeBall,ItemIDs.potion));
+        assertTrue(after.getFirst().getItems().containsAll(List.of(POKE_BALL,POTION)));
     }
 
     @Test

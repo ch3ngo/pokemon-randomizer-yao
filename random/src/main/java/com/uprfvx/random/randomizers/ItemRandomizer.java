@@ -67,15 +67,45 @@ public class ItemRandomizer extends Randomizer {
             (item.isTM() ? tms : nonTMs).push(item);
         }
 
+        // Modified for YAO (15/10/2026, v1.1.0, Phase 21): the TM scope decides what happens to the TMs on the
+        // floor, independently of what the field item setting does to the other items. FOLLOW_ITEMS is the old
+        // behaviour; NONE and SHOPS leave every TM lying where it is; FLOOR and BOTH randomize the TMs even when
+        // the field item setting is "unchanged".
+        YaoSettings.TmScope scope = settings.getYaoSettings().getTmScope();
+        boolean follow = scope == YaoSettings.TmScope.FOLLOW_ITEMS;
+        boolean randomizeTMs = scope.randomizesFloor();
+
+        // The stacks are popped in the order of the original list, so a stack that is left alone must be reversed
+        // first or its items would come back in the opposite order.
         switch (settings.getFieldItemsMod()) {
             case SHUFFLE:
-                Collections.shuffle(tms, random);
+                replaceMail(nonTMs, settings.isBanBadRandomFieldItems());
                 Collections.shuffle(nonTMs, random);
+                if (follow) {
+                    Collections.shuffle(tms, random);
+                } else if (randomizeTMs) {
+                    randomizeTMFieldItems(tms);
+                } else {
+                    Collections.reverse(tms);
+                }
                 break;
             case RANDOM:
             case RANDOM_EVEN:
-                randomizeTMFieldItems(tms);
+                if (follow || randomizeTMs) {
+                    randomizeTMFieldItems(tms);
+                } else {
+                    Collections.reverse(tms);
+                }
                 randomizeNonTMFieldItems(nonTMs);
+                break;
+            default:
+                // unchanged field items: only the TMs can still be randomized, by the TM scope
+                Collections.reverse(nonTMs);
+                if (randomizeTMs) {
+                    randomizeTMFieldItems(tms);
+                } else {
+                    Collections.reverse(tms);
+                }
                 break;
         }
 
@@ -185,18 +215,23 @@ public class ItemRandomizer extends Randomizer {
         // non-TM slots keep shuffling only within the randomizable (special) shops exactly as before. Before this,
         // a TM item could only ever land back in a special shop (which, per setupNewTMItems's own comment, never
         // actually holds a TM in any currently supported game) so a real TM shop's TM rack was never touched.
+        // Phase 21 (15/10/2026): the TM scope can freeze the TM slots of the shops.
+        final boolean shuffleTMs = shopTMsFollowShopSetting();
         List<Item> nonTmItems = new ArrayList<>();
         List<Item> tmItems = new ArrayList<>();
         for (Shop shop : shops) {
             boolean randomizable = isRandomizableShop(shop);
             for (Item item : shop.getItems()) {
                 if (item != null && item.isTM()) {
-                    tmItems.add(item);
+                    if (shuffleTMs) {
+                        tmItems.add(item);
+                    }
                 } else if (randomizable) {
                     nonTmItems.add(item);
                 }
             }
         }
+        replaceMail(nonTmItems, settings.isBanBadRandomShopItems());
         Collections.shuffle(nonTmItems, random);
         Collections.shuffle(tmItems, random);
 
@@ -209,7 +244,9 @@ public class ItemRandomizer extends Randomizer {
             while (shopIter.hasNext()) {
                 Item original = shopIter.next();
                 if (original != null && original.isTM()) {
-                    shopIter.set(tmIter.next()); // assumes tmIter will always have a next
+                    if (shuffleTMs) {
+                        shopIter.set(tmIter.next()); // assumes tmIter will always have a next
+                    }
                 } else if (randomizable) {
                     shopIter.set(nonTmIter.next()); // assumes nonTmIter will always have a next
                 }
@@ -218,6 +255,21 @@ public class ItemRandomizer extends Randomizer {
 
         romHandler.setShops(shops);
         shopChangesMade = true;
+    }
+
+    /** modified from FVX (19/10/2026): shuffled item pools must exclude mail too. */
+    private void replaceMail(List<Item> items, boolean banBad) {
+        boolean hasMail = items.stream().anyMatch(i -> i != null
+                && i.getId() >= ItemIDs.mail1 && i.getId() <= ItemIDs.mail12);
+        if (!hasMail) return;
+        List<Item> replacements = (banBad ? romHandler.getNonBadItems() : romHandler.getAllowedItems()).stream()
+                .filter(i -> !i.isTM()).sorted().toList();
+        if (replacements.isEmpty()) {
+            settings.getYaoSettings().addRunNote("Mail could not be replaced in a shuffled item pool: no eligible replacement exists.");
+            return;
+        }
+        items.replaceAll(i -> i != null && i.getId() >= ItemIDs.mail1 && i.getId() <= ItemIDs.mail12
+                ? replacements.get(random.nextInt(replacements.size())) : i);
     }
 
     /**
@@ -259,6 +311,14 @@ public class ItemRandomizer extends Randomizer {
         Set<Item> guaranteed = setupGuaranteed();
 
         List<Shop> shops = deepCopy(romHandler.getShops());
+        List<Shop> shopsBeforeResize = deepCopy(shops);
+
+        // Added for YAO (15/10/2026, v1.1.0): every fully randomized shop can hold a number of items chosen by the user.
+        shopCountNotes.clear();
+        int wantedCount = settings.getYaoSettings().getShopItemCount();
+        if (wantedCount > 0) {
+            resizeRandomizableShops(shops, wantedCount);
+        }
 
         List<Item> newItems = setupNewItems(possible, guaranteed, shops);
         // Modified from FVX (11/10/2026, broadened 13/10/2026 web UI feedback): a shop slot that originally held
@@ -270,6 +330,106 @@ public class ItemRandomizer extends Randomizer {
 
         placeNewItems(newItems, newTMItems, shops, guaranteed);
 
+        try {
+            romHandler.setShops(shops);
+        } catch (RuntimeException e) {
+            if (wantedCount <= 0) {
+                throw e;
+            }
+            // the game rejected the new shop sizes: undo the resize and randomize the shops at their original size
+            shopCountNotes.clear();
+            shopCountNotes.add("The game could not hold shops of " + wantedCount + " items (" + e.getMessage()
+                    + "); the shops kept their original number of items.");
+            shops = shopsBeforeResize;
+            newItems = setupNewItems(setupPossible(), setupGuaranteed(), shops);
+            newTMItems = setupNewTMItems(shops);
+            placeNewItems(newItems, newTMItems, shops, setupGuaranteed());
+            romHandler.setShops(shops);
+        }
+        shopChangesMade = true;
+    }
+
+    /** What the shop item count did, one line each, for the randomization log. */
+    public List<String> getShopCountNotes() {
+        return Collections.unmodifiableList(shopCountNotes);
+    }
+
+    private final List<String> shopCountNotes = new ArrayList<>();
+
+    /**
+     * Gives every randomizable shop exactly {@code wanted} slots when the game allows it: longer shops are cut,
+     * shorter ones grow when the game can enlarge shops (placeholder slots, filled by the randomization right
+     * after). Games that cannot enlarge shops keep their size for the shops that would have to grow.
+     */
+    private void resizeRandomizableShops(List<Shop> shops, int wanted) {
+        int limit=romHandler.getRandomShopSizeLimit();
+        boolean canGrow=limit>0;
+        if(canGrow && wanted>limit) {
+            shopCountNotes.add("Shop item count: requested " + wanted + "; using " + limit + " to fit this game's shop storage.");
+            wanted=limit;settings.getYaoSettings().setShopItemCount(limit);
+        }
+        if (!canGrow) {
+            // Unknown layouts retain their original stock sizes.
+            shopCountNotes.add("Shop item count: this game cannot change the size of its shops, so every randomized "
+                    + "shop kept its number of items.");
+            return;
+        }
+        int cut = 0, grown = 0, kept = 0, shopsTouched = 0;
+        for (Shop shop : shops) {
+            if (!isRandomizableShop(shop) || shop.getItems() == null || shop.getItems().isEmpty()) {
+                continue;
+            }
+            int protectedCount=(int)shop.getItems().stream().filter(Objects::nonNull)
+                    .filter(item->settings.getYaoSettings().effectiveProtectedShopItems().contains(item.getId()))
+                    .map(Item::getId).distinct().count();
+            int target=Math.max(wanted,protectedCount);
+            if(target>wanted)shopCountNotes.add("Shop item count: " + shop.getName() + " keeps " + target + " slots to retain protected items.");
+            shopsTouched++;
+            List<Item> items = shop.getItems();
+            if (items.size() > target) {
+                // never cut away a TM slot (those slots are handled by the TM scope, not the shop count)
+                while (items.size() > target && !(items.get(items.size() - 1) != null && items.get(items.size() - 1).isTM())) {
+                    items.remove(items.size() - 1);
+                }
+                cut++;
+            } else if (items.size() < target) {
+                if (canGrow) {
+                    Item placeholder = items.get(0);
+                    while (items.size() < target) {
+                        items.add(placeholder);
+                    }
+                    grown++;
+                } else {
+                    kept++;
+                }
+            }
+        }
+        shopCountNotes.add("Shop item count: " + shopsTouched + " randomized shop(s) set to " + wanted + " item(s): "
+                + cut + " shortened, " + grown + " enlarged"
+                + (kept > 0 ? ", " + kept + " could not be enlarged (this game cannot make shops bigger) and kept "
+                + "their size" : "") + ".");
+    }
+
+    /**
+     * Phase 21 (15/10/2026): whether the TM slots of the shops follow the shop setting that is running. True for
+     * the default (follow the Items settings), for SHOPS and for BOTH; false for NONE and FLOOR.
+     */
+    private boolean shopTMsFollowShopSetting() {
+        YaoSettings.TmScope scope = settings.getYaoSettings().getTmScope();
+        return scope == YaoSettings.TmScope.FOLLOW_ITEMS || scope.randomizesShops();
+    }
+
+    /**
+     * Phase 21: randomizes the TMs sold in shops without touching anything else, used when the TM scope asks for
+     * shop TMs but the shop item setting itself is "unchanged".
+     */
+    public void randomizeShopTMsOnly() {
+        List<Shop> shops = romHandler.hasShopSupport() ? deepCopy(romHandler.getShops()) : null;
+        if (shops == null || countTMSlots(shops) == 0) {
+            return;
+        }
+        List<Item> newTMItems = setupNewTMItems(shops);
+        refillTMSlots(newTMItems, shops);
         romHandler.setShops(shops);
         shopChangesMade = true;
     }
@@ -349,7 +509,8 @@ public class ItemRandomizer extends Randomizer {
      * anywhere should always be randomized unless individually protected.
      */
     private List<Item> setupNewTMItems(List<Shop> shops) {
-        int tmSlotCount = countTMSlots(shops);
+        // Phase 21 (15/10/2026): with the TM scope on NONE or FLOOR the TMs sold in shops are not touched at all.
+        int tmSlotCount = shopTMsFollowShopSetting() ? countTMSlots(shops) : 0;
         List<Item> newTMItems = new ArrayList<>(tmSlotCount);
         if (tmSlotCount == 0) {
             return newTMItems;
@@ -380,11 +541,10 @@ public class ItemRandomizer extends Randomizer {
                 .filter(item -> item != null && item.isTM()).count();
     }
 
-    private void placeNewItems(List<Item> newItems, List<Item> newTMItems, List<Shop> shops, Set<Item> guaranteed) {
-        // Added 13/10/2026 (web UI feedback): every shop's TM slots are refilled first, from the shared TM pool,
-        // regardless of whether the shop itself is randomizable. A dedicated TM shop or a regular Poke Mart's TM
-        // rack is randomized this way too; its non-TM slots (if it even has any, a regular mart with a TM rack
-        // is excluded from isRegularMart) are left alone exactly as before.
+    private void refillTMSlots(List<Item> newTMItems, List<Shop> shops) {
+        if (newTMItems.isEmpty()) {
+            return; // the TM scope froze the TM slots, or there are none
+        }
         Collections.shuffle(newTMItems, random);
         for (Shop shop : shops) {
             List<Item> items = shop.getItems();
@@ -395,6 +555,14 @@ public class ItemRandomizer extends Randomizer {
                 }
             }
         }
+    }
+
+    private void placeNewItems(List<Item> newItems, List<Item> newTMItems, List<Shop> shops, Set<Item> guaranteed) {
+        // Added 13/10/2026 (web UI feedback): every shop's TM slots are refilled first, from the shared TM pool,
+        // regardless of whether the shop itself is randomizable. A dedicated TM shop or a regular Poke Mart's TM
+        // rack is randomized this way too; its non-TM slots (if it even has any, a regular mart with a TM rack
+        // is excluded from isRegularMart) are left alone exactly as before.
+        refillTMSlots(newTMItems, shops);
 
         // Modified 12/10/2026: only special shops are filled. As in FVX, the guaranteed items go to the special
         // shops that are reachable in the main game (isMainGame), the other special shops are filled first.

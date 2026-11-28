@@ -110,6 +110,14 @@ public class Species implements Comparable<Species> {
 
     private int generation = -1;
 
+    /**
+     * Added for YAO (24/11/2026): the generation whose content this species is from, which for an expanded hack can
+     * be later than the engine generation. Only for labelling and for an optional content filter; every engine path
+     * keeps using {@link #generation}, because the game's own rules (formes, evolutions, restrictions) are still the
+     * retail ones.
+     */
+    private int contentGeneration = -1;
+
     private SpeciesSet originalEvolvedForms, originalPreEvolvedForms;
 
     private Type primaryType;
@@ -883,6 +891,18 @@ public class Species implements Comparable<Species> {
     }
 
     /**
+     * Added for YAO (24/11/2026): the generation the species' content is from. On a retail ROM it equals
+     * {@link #getGeneration()}; an expanded hack can report Gen 8 or Gen 9 content while the engine stays Gen 7.
+     */
+    public int getContentGeneration() {
+        return contentGeneration >= 0 ? contentGeneration : generation;
+    }
+
+    public void setContentGeneration(int contentGeneration) {
+        this.contentGeneration = contentGeneration;
+    }
+
+    /**
      * Returns the {@link Species}'s secondary type. If it has no secondary type, it will return null.
      * @param useOriginal Whether to use type data from before randomization.
      * @return The {@link Species}'s secondary type.
@@ -1216,6 +1236,7 @@ public class Species implements Comparable<Species> {
         copy.name = original.getName();
 
         copy.generation = original.generation;
+        copy.contentGeneration = original.contentGeneration;
 
         //Types
         copy.primaryType = original.primaryType;

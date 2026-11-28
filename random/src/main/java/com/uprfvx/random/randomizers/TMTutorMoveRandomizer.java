@@ -77,10 +77,10 @@ public class TMTutorMoveRandomizer extends Randomizer {
         Set<Move> unusableDamagingMoves = new HashSet<>();
 
         for (Move mv : usableMoves) {
-            if (GlobalConstants.bannedRandomMoves[mv.number] || GlobalConstants.zMoves.contains(mv.number) ||
+            if (GlobalConstants.isBannedRandomMove(mv.number) || GlobalConstants.zMoves.contains(mv.number) ||
                     hms.contains(mv.number) || banned.contains(mv.number)) {
                 unusableMoves.add(mv);
-            } else if (GlobalConstants.bannedForDamagingMove[mv.number] || !mv.isGoodDamaging(romHandler.getPerfectAccuracy())) {
+            } else if (GlobalConstants.isBannedForDamagingMove(mv.number) || !mv.isGoodDamaging(romHandler.getPerfectAccuracy())) {
                 unusableDamagingMoves.add(mv);
             }
         }
@@ -174,10 +174,10 @@ public class TMTutorMoveRandomizer extends Randomizer {
         Set<Move> unusableDamagingMoves = new HashSet<>();
 
         for (Move mv : usableMoves) {
-            if (GlobalConstants.bannedRandomMoves[mv.number] || tms.contains(mv.number) || hms.contains(mv.number)
+            if (GlobalConstants.isBannedRandomMove(mv.number) || tms.contains(mv.number) || hms.contains(mv.number)
                     || banned.contains(mv.number) || GlobalConstants.zMoves.contains(mv.number)) {
                 unusableMoves.add(mv);
-            } else if (GlobalConstants.bannedForDamagingMove[mv.number] || !mv.isGoodDamaging(romHandler.getPerfectAccuracy())) {
+            } else if (GlobalConstants.isBannedForDamagingMove(mv.number) || !mv.isGoodDamaging(romHandler.getPerfectAccuracy())) {
                 unusableDamagingMoves.add(mv);
             }
         }

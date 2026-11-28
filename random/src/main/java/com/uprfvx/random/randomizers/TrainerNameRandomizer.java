@@ -8,19 +8,60 @@ import com.uprfvx.romio.gamedata.TrainerClass;
 import com.uprfvx.romio.romhandlers.RomHandler;
 
 import java.util.*;
+import java.util.function.LongSupplier;
+import java.util.regex.Pattern;
 
+/**
+ * Modified from FVX (15/10/2026): the names come from the list of the ROM's text language (English lists only
+ * for English games, Spanish lists for Spanish games...), a language without a list is left untouched with a
+ * warning, and the extra text banks of multi-language ROMs (3DS) are changed with names of their own language
+ * from a separate random stream, so the English result of a seed does not depend on them.
+ */
 public class TrainerNameRandomizer extends Randomizer {
 
     private static final int MAX_TRIES = 10000;
+    /** Guard for the class name pick loop, which used to be able to loop forever. */
+    private static final int MAX_CLASS_PICKS = 1000;
 
     private static final int MAX_TRAINER_NAME_LEN = 10; // why this? should logically depend on the game
     private static final List<String> REPEATED_TRAINER_NAMES =
             Arrays.asList("GRUNT", "EXECUTIVE", "SHADOW", "ADMIN", "GOON", "EMPLOYEE");
 
+    /** Hyphenated pair such as VITO-LETI, how the Spanish Gen 3 games write a doubles name. */
+    private static final Pattern HYPHEN_PAIR = Pattern.compile("^\\p{L}{2,}-\\p{L}{2,}$");
+
     private record CustomNames(List<String> all, Map<Integer, List<String>> byLength) {}
 
+    private final LongSupplier seedSupplier;
+    private final List<String> warnings = new ArrayList<>();
+
     public TrainerNameRandomizer(RomHandler romHandler, Settings settings, Random random) {
+        this(romHandler, settings, random, () -> 0L);
+    }
+
+    public TrainerNameRandomizer(RomHandler romHandler, Settings settings, Random random, LongSupplier seedSupplier) {
         super(romHandler, settings, random);
+        this.seedSupplier = seedSupplier;
+    }
+
+    /** Warnings of the last randomizations (missing name lists, banks that could not be updated). */
+    public List<String> getWarnings() {
+        return Collections.unmodifiableList(warnings);
+    }
+
+    private void warn(String message) {
+        warnings.add(message);
+        System.err.println("Warning: " + message);
+    }
+
+    private boolean isEnglish(String language) {
+        return CustomNamesSet.ENGLISH.equals(language);
+    }
+
+    /** A separate random stream for an extra language, derived from the seed, never the main one. */
+    private Random secondaryRandom(String kind, String language) {
+        long mix = seedSupplier.getAsLong() * 0x9E3779B97F4A7C15L + (kind + ":" + language).hashCode() * 0xBF58476D1CE4E5B9L;
+        return new Random(mix);
     }
 
     public void randomizeTrainerNames() {
@@ -29,13 +70,34 @@ public class TrainerNameRandomizer extends Randomizer {
             return;
         }
 
-        // Setup custom names
-        CustomNamesSet customNamesRaw = getCustomNames();
-        CustomNames singlesCustomNames = readCustomNameList(customNamesRaw.trainerNames(), MAX_TRAINER_NAME_LEN);
-        CustomNames doublesCustomNames = readCustomNameList(customNamesRaw.doublesTrainerNames(), MAX_TRAINER_NAME_LEN);
+        // Which language, and are there names for it?
+        String language = textLanguage();
+        boolean english = isEnglish(language);
+        CustomNamesSet customNamesRaw = getCustomNames(language);
+        if (!english) {
+            if (language == null) {
+                warn("Trainer names were not randomized: the language of this game could not be told, "
+                        + "so no matching name list could be chosen.");
+                return;
+            }
+            if (customNamesRaw.trainerNames().isEmpty() && customNamesRaw.doublesTrainerNames().isEmpty()) {
+                warn("Trainer names were not randomized: there is no name list for the language '" + language
+                        + "' (data/trainer_and_mon_names/TrainerNames_" + language + ".txt). "
+                        + "English names are never put into a game of another language.");
+                return;
+            }
+        }
 
         // RomHandler-dependent variables
         List<String> currentTrainerNames = getTrainerNames();
+        boolean upperCase = !english && detectUpperCaseNames(currentTrainerNames);
+
+        // Setup custom names
+        CustomNames singlesCustomNames = readCustomNameList(customNamesRaw.trainerNames(), MAX_TRAINER_NAME_LEN,
+                !english, upperCase);
+        CustomNames doublesCustomNames = readCustomNameList(customNamesRaw.doublesTrainerNames(), MAX_TRAINER_NAME_LEN,
+                !english, upperCase);
+
         RomHandler.TrainerNameMode mode = romHandler.trainerNameMode();
         int maxLength = romHandler.maxTrainerNameLength();
         int totalMaxLength = romHandler.maxSumOfTrainerNameLengths();
@@ -66,7 +128,7 @@ public class TrainerNameRandomizer extends Randomizer {
                     newTrainerNames.add(translation.get(trainerName));
                     totalLength += romHandler.internalStringLength(translation.get(trainerName));
                 } else {
-                    boolean doubles = trainerName.contains("&");
+                    boolean doubles = english ? trainerName.contains("&") : isDoublesName(trainerName);
                     CustomNames customNames = doubles ? doublesCustomNames : singlesCustomNames;
 
                     List<String> pickFrom = customNames.all();
@@ -114,9 +176,47 @@ public class TrainerNameRandomizer extends Randomizer {
             newTrainerNames.replaceAll(String::toUpperCase);
         }
 
+        // Names of the extra languages need the primary names before and after, aligned with the trainers.
+        List<String> trainersBefore = trainerNamesByTrainer();
+
         // Done choosing, save
         setTrainerNames(newTrainerNames);
         changesMade = true;
+
+        localizeSecondaryTrainerNames(trainersBefore, trainerNamesByTrainer());
+    }
+
+    /** Names aligned with {@link RomHandler#getTrainers()}, null where a trainer has no name. */
+    private List<String> trainerNamesByTrainer() {
+        List<String> names = new ArrayList<>();
+        for (Trainer tr : romHandler.getTrainers()) {
+            names.add(tr.getName());
+        }
+        return names;
+    }
+
+    private void localizeSecondaryTrainerNames(List<String> before, List<String> after) {
+        for (String language : romHandler.getSecondaryTextLanguages()) {
+            if (isEnglish(language) || !CustomNamesSet.hasNamesFor(language)) {
+                continue; // no list for it, the bank keeps its own original names
+            }
+            try {
+                List<String> local = romHandler.getSecondaryTrainerNames(language);
+                if (local == null) {
+                    continue;
+                }
+                CustomNamesSet names = getCustomNames(language);
+                LocalizedNamePicker picker = new LocalizedNamePicker(names.trainerNames(),
+                        names.doublesTrainerNames(), n -> REPEATED_TRAINER_NAMES.contains(n.toUpperCase()));
+                List<String> result = picker.localize(before, after, local,
+                        i -> before.get(i) != null && before.get(i).contains("&"),
+                        romHandler.maxTrainerNameLength(), romHandler::internalStringLength,
+                        romHandler::canEncodeText, secondaryRandom("trainerNames", language));
+                romHandler.setSecondaryTrainerNames(language, result);
+            } catch (RuntimeException e) {
+                warn("The " + language + " trainer names keep their original values: " + e);
+            }
+        }
     }
 
     private List<String> getTrainerNames() {
@@ -144,15 +244,34 @@ public class TrainerNameRandomizer extends Randomizer {
         }
     }
 
+    /** Doubles entries of non-English games: "Ana&Eva", "Ana y Eva", "VITO-LETI". */
+    private static boolean isDoublesName(String name) {
+        return name.contains("&") || name.contains(" y ") || name.contains(" e ")
+                || HYPHEN_PAIR.matcher(name).matches();
+    }
+
     public void randomizeTrainerClassNames() {
         if (!romHandler.canChangeTrainerText()) {
             return;
         }
 
-        // Setup custom names
-        CustomNamesSet customNamesRaw = getCustomNames();
-        CustomNames singlesCustomClasses = readCustomNameList(customNamesRaw.trainerClasses(), Integer.MAX_VALUE);
-        CustomNames doublesCustomClasses = readCustomNameList(customNamesRaw.doublesTrainerClasses(), Integer.MAX_VALUE);
+        // Which language, and are there names for it?
+        String language = textLanguage();
+        boolean english = isEnglish(language);
+        CustomNamesSet customNamesRaw = getCustomNames(language);
+        if (!english) {
+            if (language == null) {
+                warn("Trainer class names were not randomized: the language of this game could not be told, "
+                        + "so no matching name list could be chosen.");
+                return;
+            }
+            if (customNamesRaw.trainerClasses().isEmpty() && customNamesRaw.doublesTrainerClasses().isEmpty()) {
+                warn("Trainer class names were not randomized: there is no name list for the language '" + language
+                        + "' (data/trainer_and_mon_names/TrainerClasses_" + language + ".txt). "
+                        + "English names are never put into a game of another language.");
+                return;
+            }
+        }
 
         // RomHandler-dependent variables
         List<String> currentClassNames = getTrainerClassNames();
@@ -160,6 +279,21 @@ public class TrainerNameRandomizer extends Randomizer {
         List<Integer> doublesClasses = romHandler.getDoublesTrainerClasses();
         boolean mustBeSameLength = romHandler.fixedTrainerClassNamesLength();
         int maxLength = romHandler.maxTrainerClassNameLength();
+        if (!english) {
+            // The game's own names are the truth about how long a class name can be.
+            for (String name : currentClassNames) {
+                if (name != null) {
+                    maxLength = Math.max(maxLength, romHandler.internalStringLength(name));
+                }
+            }
+        }
+        boolean upperCase = !english && detectUpperCaseNames(currentClassNames);
+
+        // Setup custom names
+        CustomNames singlesCustomClasses = readCustomNameList(customNamesRaw.trainerClasses(),
+                english ? Integer.MAX_VALUE : maxLength, !english, upperCase);
+        CustomNames doublesCustomClasses = readCustomNameList(customNamesRaw.doublesTrainerClasses(),
+                english ? Integer.MAX_VALUE : maxLength, !english, upperCase);
 
         // Init the translation map and new list
         Map<String, String> translation = new HashMap<>();
@@ -183,7 +317,12 @@ public class TrainerNameRandomizer extends Randomizer {
                 String changeTo = trainerClassName;
                 if (pickFrom != null && !pickFrom.isEmpty()) {
                     changeTo = pickFrom.get(random.nextInt(pickFrom.size()));
+                    int picks = 1;
                     while (changeTo.length() > maxLength) {
+                        if (++picks > MAX_CLASS_PICKS) {
+                            changeTo = trainerClassName; // no name fits, keep the original
+                            break;
+                        }
                         changeTo = pickFrom.get(random.nextInt(pickFrom.size()));
                     }
                 }
@@ -196,9 +335,51 @@ public class TrainerNameRandomizer extends Randomizer {
             newClassNames.replaceAll(String::toUpperCase);
         }
 
+        // Names of the extra languages need the primary names before and after, aligned with the classes.
+        List<String> classesBefore = classNamesByClass();
+
         // Done choosing, save
         setTrainerClassNames(newClassNames);
         changesMade = true;
+
+        localizeSecondaryClassNames(classesBefore, classNamesByClass(), doublesClasses);
+    }
+
+    private List<String> classNamesByClass() {
+        List<String> names = new ArrayList<>();
+        for (TrainerClass tc : romHandler.getTrainerClasses()) {
+            names.add(tc.getName());
+        }
+        return names;
+    }
+
+    private void localizeSecondaryClassNames(List<String> before, List<String> after, List<Integer> doublesClasses) {
+        for (String language : romHandler.getSecondaryTextLanguages()) {
+            if (isEnglish(language) || !CustomNamesSet.hasNamesFor(language)) {
+                continue; // no list for it, the bank keeps its own original names
+            }
+            try {
+                List<String> local = romHandler.getSecondaryTrainerClassNames(language);
+                if (local == null) {
+                    continue;
+                }
+                int maxLength = romHandler.maxTrainerClassNameLength();
+                for (String name : local) {
+                    if (name != null) {
+                        maxLength = Math.max(maxLength, name.length());
+                    }
+                }
+                CustomNamesSet names = getCustomNames(language);
+                LocalizedNamePicker picker = new LocalizedNamePicker(names.trainerClasses(),
+                        names.doublesTrainerClasses(), n -> false);
+                List<String> result = picker.localize(before, after, local, doublesClasses::contains,
+                        maxLength, String::length, romHandler::canEncodeText,
+                        secondaryRandom("trainerClasses", language));
+                romHandler.setSecondaryTrainerClassNames(language, result);
+            } catch (RuntimeException e) {
+                warn("The " + language + " trainer class names keep their original values: " + e);
+            }
+        }
     }
 
     private List<String> getTrainerClassNames() {
@@ -222,10 +403,23 @@ public class TrainerNameRandomizer extends Randomizer {
         }
     }
 
-    private CustomNames readCustomNameList(List<String> customNames, int limit) {
+    /**
+     * @param filterEncodable drop names the game text cannot encode (non-English games)
+     * @param upperCase       write the names in ALL CAPS first, so the encodability and length checks see the
+     *                        real text (non-English games with an ALL CAPS charset)
+     */
+    private CustomNames readCustomNameList(List<String> customNames, int limit, boolean filterEncodable,
+                                           boolean upperCase) {
         List<String> allNames = new ArrayList<>();
         Map<Integer, List<String>> byLength = new TreeMap<>();
         for (String trainername : customNames) {
+            if (upperCase) {
+                trainername = trainername.toUpperCase(Locale.ROOT);
+            }
+            if (filterEncodable && (trainername.isEmpty() || !romHandler.canEncodeText(trainername)
+                    || allNames.contains(trainername))) {
+                continue;
+            }
             int len = romHandler.internalStringLength(trainername);
             if (len <= limit) {
                 allNames.add(trainername);

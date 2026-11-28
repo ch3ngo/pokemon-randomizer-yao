@@ -15,6 +15,9 @@ import java.util.Random;
 
 public class SpeciesAbilityRandomizer extends Randomizer {
 
+    /** Added for YAO (24/11/2026): ids this ROM can store, or null for the retail 1..highest range. */
+    private List<Integer> abilityPool;
+
     public SpeciesAbilityRandomizer(RomHandler romHandler, Settings settings, Random random) {
         super(romHandler, settings, random);
     }
@@ -66,12 +69,16 @@ public class SpeciesAbilityRandomizer extends Randomizer {
         }
 
         final int maxAbility = romHandler.highestAbilityIndex();
+        // Modified for YAO (24/11/2026): when the ROM publishes an audited pool, every id in it is storable and
+        // routable, so it is authoritative. Otherwise the retail range 1..highestAbilityIndex() is used.
+        this.abilityPool = romHandler.getRandomizableAbilityIds();
 
         // copy abilities straight up evolution lines
         // still keep WG as an exception, though
         BasicSpeciesAction basicAction = pk -> {
-            if (pk.getAbility1() != AbilityIDs.wonderGuard && pk.getAbility2() != AbilityIDs.wonderGuard
-                    && pk.getAbility3() != AbilityIDs.wonderGuard) {
+            // Modified for YAO (24/11/2026): the ROM says which species must keep their slots, so an expanded
+            // hack's Wonder Guard placeholders are randomized while Shedinja's gimmick is preserved.
+            if (!romHandler.preserveAbilitySlots(pk)) {
                 // Pick first ability
                 pk.setAbility1(pickRandomAbility(maxAbility, bannedAbilities, weighDuplicatesTogether));
 
@@ -93,8 +100,7 @@ public class SpeciesAbilityRandomizer extends Randomizer {
             }
         };
         EvolvedSpeciesAction evolvedAction = (evFrom, evTo, _) -> {
-            if (evTo.getAbility1() != AbilityIDs.wonderGuard && evTo.getAbility2() != AbilityIDs.wonderGuard
-                    && evTo.getAbility3() != AbilityIDs.wonderGuard) {
+            if (!romHandler.preserveAbilitySlots(evTo)) {
                 evTo.copyBaseFormeAbilities(evFrom);
             }
         };
@@ -109,6 +115,14 @@ public class SpeciesAbilityRandomizer extends Randomizer {
                 .treatMegasAsEvos(megaEvolutionSanity)
                 .build();
         copyUpEvolutionsHelper.apply(cuehOptions);
+
+        // modified from FVX (19/10/2026): Mega Evolution has one ability regardless of the base form's slot.
+        // Apply after evolution/cosmetic copying too, so follow-Mega and ensure-two cannot introduce extra abilities.
+        for (var mega : romHandler.getMegaEvolutions()) {
+            int ability = mega.getAbility1();
+            mega.setAbility2(ability);
+            mega.setAbility3(ability);
+        }
 
         changesMade = true;
     }
@@ -147,7 +161,12 @@ public class SpeciesAbilityRandomizer extends Randomizer {
         int newAbility;
 
         while (true) {
-            newAbility = random.nextInt(maxAbility) + 1;
+            // Modified for YAO (24/11/2026): use the pool the ROM can actually store when it provides one.
+            if (abilityPool != null && !abilityPool.isEmpty()) {
+                newAbility = abilityPool.get(random.nextInt(abilityPool.size()));
+            } else {
+                newAbility = random.nextInt(maxAbility) + 1;
+            }
 
             if (bannedAbilities.contains(newAbility)) {
                 continue;

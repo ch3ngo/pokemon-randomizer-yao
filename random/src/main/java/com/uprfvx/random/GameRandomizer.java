@@ -128,6 +128,8 @@ public class GameRandomizer {
 
     public GameRandomizer(Settings settings, CustomPlayerGraphics customPlayerGraphics, RomHandler romHandler,
                           ResourceBundle bundle, boolean saveAsDirectory) {
+        // Modified from FVX (24/10/2026): resolve global/individual conflicts for every entry point.
+        com.uprfvx.random.yao.GlobalLevelModifier.resolveIndividualModifiers(settings);
         this.settings = settings;
         this.customPlayerGraphics = customPlayerGraphics;
         this.romHandler = romHandler;
@@ -152,7 +154,8 @@ public class GameRandomizer {
         this.speciesMovesetRandomizer = new SpeciesMovesetRandomizer(romHandler, settings, randomSource.getNonCosmetic());
         this.trainerPokeRandomizer = new TrainerPokemonRandomizer(romHandler, settings, randomSource.getNonCosmetic());
         this.trainerMovesetRandomizer = new TrainerMovesetRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.trainerNameRandomizer = new TrainerNameRandomizer(romHandler, settings, randomSource.getCosmetic());
+        this.trainerNameRandomizer = new TrainerNameRandomizer(romHandler, settings, randomSource.getCosmetic(),
+                randomSource::getSeed); // modified from FVX (15/10/2026): language-aware names
         this.wildEncounterRandomizer = new WildEncounterRandomizer(romHandler, settings, randomSource.getNonCosmetic());
         this.encHeldItemRandomizer = new EncounterHeldItemRandomizer(romHandler, settings, randomSource.getNonCosmetic());
         this.tmtMoveRandomizer = new TMTutorMoveRandomizer(romHandler, settings, randomSource.getNonCosmetic());
@@ -206,6 +209,9 @@ public class GameRandomizer {
             randomSource.seed(seed);
 
             setupSpeciesRestrictions();
+            // Added for YAO (24/11/2026): before the updaters, so updating base stats or moves to a later generation
+            // is also skipped for an expanded layout.
+            applyExpandedLayoutRestrictions();
             applyUpdaters();
             applyRandomizers();
             maybeSetCustomPlayerGraphics();
@@ -236,6 +242,7 @@ public class GameRandomizer {
     private void setupSpeciesRestrictions() {
         romHandler.getRestrictedSpeciesService().setRestrictions(settings.getCurrentRestrictions());
         if (settings.isLimitPokemon()) {
+            romHandler.markEvolutionDataChanged();
             romHandler.removeEvosForPokemonPool();
         }
     }
@@ -269,6 +276,9 @@ public class GameRandomizer {
         maybeRandomizeTypeEffectiveness();
 
         maybeRandomizeMoveData();
+        // Added for YAO (15/10/2026, v1.1.0): the user's own move edits, the final word for each edited move.
+        maybeApplyMoveEdits();
+        maybeApplyMovePpLimits();
 
         maybeApplyMiscTweaks();
 
@@ -280,11 +290,14 @@ public class GameRandomizer {
         // Modified from FVX (10/10/2026): the user's own evolution edits, applied right after the game's evolution
         // step so that everything that follows sees them.
         maybeEditEvolutionStructure();
+        // Modified from FVX (23/10/2026): retain stone relationships before simplifying evolution methods.
+        stoneLearnsetRoutes = com.uprfvx.random.yao.StoneEvolutionLearnsets.routes(romHandler.getSpeciesSetInclFormes());
 
         maybeRandomizeSpeciesBaseStatTotals();
 
         // Applied after both evo and BST randomization, so the right evos/BSTs are used.
         if (settings.isAdjustEvolutionLevels()) {
+            romHandler.markEvolutionDataChanged();
             evoRandomizer.adjustEvolutionLevels();
         }
 
@@ -295,6 +308,8 @@ public class GameRandomizer {
         // Added for YAO (11/10/2026): runs after both whole-dex base stat randomization and the automatic stat
         // floor, so a manual per-species edit is always the final word for that species.
         maybeApplyStatEdits();
+        // Added for YAO (15/10/2026, v1.1.0): the user's own type edits are applied right after, for the same reason.
+        maybeApplyTypeEdits();
         maybeRandomizeSpeciesAbilities();
 
         maybeApplyEvolutionImprovements();
@@ -314,6 +329,7 @@ public class GameRandomizer {
         // Applied before trainer randomization so "trainers use local pokémon"
         // may be based on new "local pokémon".
         maybeRandomizeWildPokemon();
+        maybeApplyGlobalLevelsToWild();
 
         maybeRandomizeTrainerPokemon();
         maybeRandomizeTrainerMovesets();
@@ -331,6 +347,7 @@ public class GameRandomizer {
 
         maybeRandomizeStaticPokemon();
         maybeRandomizeTotemPokemon();
+        maybeApplyGlobalLevelsToStatics();
 
         maybeRandomizeInGameTrades();
 
@@ -347,9 +364,175 @@ public class GameRandomizer {
         maybeApplyPlayerSprites();
         maybeApplyShinyChance();
         maybeApplyLocke();
+        // Modified from FVX (23/10/2026): player Mega access is independent of NPC stone allocation.
+        if (settings.getYaoSettings().isEarlyPlayerMega()) {
+            var patch = settings.getYaoSettings().isCodePatchesAccepted()
+                    ? romHandler.applyEarlyPlayerMega()
+                    : com.uprfvx.romio.romhandlers.PatchResult.notApplied("Code patches were not accepted.");
+            settings.getYaoSettings().addRunNote("Early player Mega: "
+                    + (patch.applied() ? "applied. " : "NOT applied. ") + patch.message());
+        }
+        maybeWriteMoveDescriptions();
+    }
+
+    /**
+     * Added for YAO (15/10/2026, v1.1.0): the text the game shows for an edited move is rewritten, in every language
+     * the game carries that has templates (English and Spanish), so it says what the move now does. Runs last, after
+     * everything that could change the TM to move mapping; the handlers keep the TM and HM bag text in step.
+     * <br><br>
+     * Modified for YAO (24/11/2026): the generic move data options (power, accuracy, PP, type, category) now record
+     * what they changed, and those moves are refreshed here too, through the existing number-preserving branch, so
+     * a randomized move no longer keeps the numbers of its vanilla data. A move whose effect belongs to the ROM's
+     * own table (the hack's appended moves) only ever gets the numbers added to its original text: no sentence
+     * about an effect is invented for it.
+     * <br><br>
+     * Modified for YAO (24/11/2026): that generic refresh only runs on the expanded Gen 7 data layout (the verified
+     * Nexus profile). On retail ROMs the in-game box only fits the numbers, so refreshing a generically randomized
+     * move drops the flavour sentence from the 93 longer English texts. Retail therefore keeps its descriptions
+     * exactly as they were before this feature, and only a move edited by hand is still rewritten there.
+     */
+    private void maybeWriteMoveDescriptions() {
+        com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
+        java.util.Map<Integer, java.util.Set<String>> changedMoves = movesToRefreshDescriptions(appliedMoveEdits,
+                moveDataRandomizer.getGenericChanges(), romHandler.isExpandedDataLayout());
+        if (changedMoves.isEmpty()) {
+            return;
+        }
+        try {
+            java.util.List<String> languages = romHandler.getMoveDescriptionLanguages();
+            if (languages.isEmpty()) {
+                yao.addRunNote("This game stores no move descriptions, so the changed moves show only their new "
+                        + "numbers.");
+                return;
+            }
+            java.util.List<com.uprfvx.romio.gamedata.Move> moves = romHandler.getMoves();
+            java.util.Set<Integer> romOwnEffects = new java.util.TreeSet<>();
+            for (Integer number : changedMoves.keySet()) {
+                if (number == null || number <= 0 || number >= moves.size()) {
+                    continue;
+                }
+                if (!romHandler.isRetailMoveEffect(moves.get(number))) {
+                    romOwnEffects.add(number);
+                }
+            }
+            for (String language : languages) {
+                if (!com.uprfvx.random.yao.MoveDescriptionText.supports(language)) {
+                    yao.addRunNote("Move descriptions: \"" + language + "\" has no text templates, its original "
+                            + "descriptions of the changed moves were left as they are.");
+                    continue;
+                }
+                java.util.List<String> originals = romHandler.getMoveDescriptions(language);
+                int max = romHandler.maxMoveDescriptionLength(language);
+                boolean percentOk = originals != null && originals.stream().anyMatch(t -> t != null && t.contains("%"));
+                java.util.Map<Integer, String> texts = new java.util.LinkedHashMap<>();
+                int keptAsStored = 0;
+                for (java.util.Map.Entry<Integer, java.util.Set<String>> changed : changedMoves.entrySet()) {
+                    int number = changed.getKey() == null ? 0 : changed.getKey();
+                    if (number <= 0 || number >= moves.size() || moves.get(number) == null) {
+                        continue;
+                    }
+                    java.util.Set<String> keys = changed.getValue();
+                    if (romOwnEffects.contains(number)) {
+                        // This ROM's own effect: keep its text and only let the numbers the move screen shows be
+                        // added. An edit that only touched the effect leaves the text exactly as the ROM has it.
+                        java.util.Set<String> numeric = new java.util.LinkedHashSet<>();
+                        for (String key : keys) {
+                            if (key.equals("power") || key.equals("accuracy") || key.equals("pp")
+                                    || key.equals("type") || key.equals("category")) {
+                                numeric.add(key);
+                            }
+                        }
+                        if (numeric.isEmpty()) {
+                            keptAsStored++;
+                            continue;
+                        }
+                        keys = numeric;
+                    }
+                    String original = originals != null && number < originals.size()
+                            ? originals.get(number) : "";
+                    String text = com.uprfvx.random.yao.MoveDescriptionText.generate(language,
+                            moves.get(number), keys, original, max > 0 ? max : 80,
+                            romHandler.getPerfectAccuracy(), percentOk);
+                    if (text != null && !text.isBlank() && !text.equals(original)) {
+                        texts.put(number, text);
+                    }
+                }
+                if (keptAsStored > 0) {
+                    yao.addRunNote("Move descriptions (" + language + "): " + keptAsStored + " move(s) whose "
+                            + "effect belongs to this ROM's own move table keep their original text verbatim.");
+                }
+                if (!texts.isEmpty()) {
+                    java.util.Set<Integer> written = romHandler.setMoveDescriptions(language, texts);
+                    yao.addRunNote("Move descriptions (" + language + "): " + written.size() + " of " + texts.size()
+                            + " changed move(s) have a new in-game description.");
+                }
+            }
+        } catch (RuntimeException e) {
+            yao.addRunNote("The move descriptions could not be rewritten (" + e + ").");
+        }
+    }
+
+    /**
+     * Added for YAO (24/11/2026): the moves whose in-game description has to be rewritten, and only those. A move
+     * edited by hand is always included, on every ROM, exactly as the description writer worked before the generic
+     * refresh existed. The moves the generic data options changed are included only on the expanded Gen 7 data layout
+     * (the verified Nexus profile, the same gate the other Nexus-only changes use), because on retail the in-game
+     * box only fits the numbers and the longer texts lose their flavour sentence there.
+     */
+    static java.util.Map<Integer, java.util.Set<String>> movesToRefreshDescriptions(
+            java.util.List<com.uprfvx.random.yao.MoveEditor.Applied> manualEdits,
+            java.util.Map<Integer, java.util.Set<String>> genericChanges,
+            boolean expandedDataLayout) {
+        java.util.Map<Integer, java.util.Set<String>> changedMoves = new java.util.LinkedHashMap<>();
+        for (com.uprfvx.random.yao.MoveEditor.Applied applied : manualEdits) {
+            changedMoves.computeIfAbsent(applied.moveNumber(), k -> new java.util.LinkedHashSet<>())
+                    .addAll(applied.keys());
+        }
+        if (expandedDataLayout) {
+            for (java.util.Map.Entry<Integer, java.util.Set<String>> generic : genericChanges.entrySet()) {
+                changedMoves.computeIfAbsent(generic.getKey(), k -> new java.util.LinkedHashSet<>())
+                        .addAll(generic.getValue());
+            }
+        }
+        return changedMoves;
     }
 
     // ---- Modified from FVX (10/10/2026): stat floor and custom evolutions ----
+
+    /**
+     * Added for YAO (24/11/2026): an expanded ROM hack keeps the retail record formats but adds species, forms and
+     * moves, and repurposes parts of the evolution table. The features that would rewrite those tables are switched
+     * off here with an explicit note, instead of silently producing a ROM with the wrong data.
+     */
+    private boolean expandedLayout;
+
+    private void applyExpandedLayoutRestrictions() {
+        expandedLayout = romHandler.isExpandedDataLayout();
+        if (!expandedLayout) {
+            return;
+        }
+        com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
+        // Modified for YAO (24/11/2026): the expanded layout now supports the species, move, ability, tutor, type,
+        // evolution and code-patch features. Ability ids are written as the two bytes the game itself reads, so
+        // an id above 255 is stored and reloaded correctly on a layout that has the second byte; what remains
+        // limited is named here instead of disabling anything silently.
+        String abilityEvidence = romHandler.abilityCatalogSummary();
+        yao.addRunNote("This ROM uses an expanded Gen 7 data layout. Species, forms, moves and evolution methods are "
+                + "read from the ROM itself. Each ability slot is written as both halves of the value the game "
+                + "reads (record offsets 0x18 and 0x48), so a save does not leave a stale high byte behind. "
+                + (abilityEvidence != null ? "Ability ids: " + abilityEvidence
+                : "Ability ids are limited to the range this layout can store; ids without a real name and "
+                + "placeholder records are not offered."));
+        if (!yao.getMoveEdits().isEmpty()) {
+            yao.addRunNote("Move edits: the edited move's own description is regenerated in the game's languages; "
+                    + "descriptions of moves that were not edited are left untouched.");
+        }
+        yao.addRunNote("Move descriptions (modified for YAO, 24/11/2026): the description of a move whose power, "
+                + "accuracy, PP, type or category changed, by the generic move options or by the move modifier, is "
+                + "regenerated in the languages that have templates. A move whose effect belongs to this ROM's own "
+                + "move table only gets the numbers the move screen shows updated; no effect sentence is invented "
+                + "for it.");
+    }
 
     private com.uprfvx.random.yao.EvolutionEditor evolutionEditor;
 
@@ -398,6 +581,7 @@ public class GameRandomizer {
         if (yao.getEvolutionEdits().isEmpty() && yao.getEvolutionRemovals().isEmpty()) {
             return;
         }
+        romHandler.markEvolutionDataChanged();
         try {
             yao.getEvolutionEdits(); // nothing else to prepare
             evolutionEditor().applyStructural().forEach(yao::addRunNote);
@@ -412,6 +596,7 @@ public class GameRandomizer {
                 && !yao.isStoneEvolutionsAlsoLevel()) {
             return;
         }
+        romHandler.markEvolutionDataChanged();
         try {
             if (yao.isStoneEvolutionsAlsoLevel()) {
                 // Added (13/10/2026, Phase 19): runs after the evolution randomization, the user's edits and the
@@ -450,6 +635,89 @@ public class GameRandomizer {
                     .forEach(yao::addRunNote);
         } catch (RuntimeException e) {
             yao.addRunNote("The stat edits could not be applied (" + e + ").");
+        }
+    }
+
+    // ---- Added for YAO (15/10/2026, v1.1.0): global level modifier, see GlobalLevelModifier ----
+
+    private void maybeApplyGlobalLevelsToTrainers() {
+        com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
+        if (yao.getLevelModifierPercent() == 0) {
+            return;
+        }
+        try {
+            yao.addRunNote(com.uprfvx.random.yao.GlobalLevelModifier.applyToTrainers(romHandler, yao.getLevelModifierPercent()));
+        } catch (RuntimeException e) {
+            yao.addRunNote("The level modifier could not be applied to trainers (" + e + ").");
+        }
+    }
+
+    private void maybeApplyGlobalLevelsToWild() {
+        com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
+        if (yao.getLevelModifierPercent() == 0) {
+            return;
+        }
+        try {
+            yao.addRunNote(com.uprfvx.random.yao.GlobalLevelModifier.applyToWild(romHandler,
+                    // Preserve every native time/season table when changing levels without species randomization.
+                    settings.isUseTimeBasedEncounters() || !settings.isRandomizeWildPokemon(), yao.getLevelModifierPercent()));
+        } catch (RuntimeException e) {
+            yao.addRunNote("The level modifier could not be applied to wild Pokemon (" + e + ").");
+        }
+    }
+
+    private void maybeApplyGlobalLevelsToStatics() {
+        com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
+        if (yao.getLevelModifierPercent() == 0) {
+            return;
+        }
+        try {
+            yao.addRunNote(com.uprfvx.random.yao.GlobalLevelModifier.applyToStatics(romHandler, yao.getLevelModifierPercent()));
+        } catch (RuntimeException e) {
+            yao.addRunNote("The level modifier could not be applied to static Pokemon (" + e + ").");
+        }
+    }
+
+    private final java.util.List<com.uprfvx.random.yao.MoveEditor.Applied> appliedMoveEdits = new java.util.ArrayList<>();
+
+    private void maybeApplyMovePpLimits() {
+        var yao = settings.getYaoSettings();
+        if (yao.getHealingMovePp() == 0 && yao.getBoostingMovePp() == 0) return;
+        try {
+            if (!romHandler.getMoveEditCapabilities().pp()) {
+                yao.addRunNote("Move group PP: this game cannot store PP changes; skipped.");
+                return;
+            }
+            com.uprfvx.random.yao.MovePpLimits.apply(romHandler.getMoves(), yao).forEach(yao::addRunNote);
+        } catch (RuntimeException e) {
+            yao.addRunNote("Move group PP could not be fully applied: " + e.getMessage());
+        }
+    }
+
+    /** Added for YAO (15/10/2026, v1.1.0): the move modifier, see {@link com.uprfvx.random.yao.MoveEditor}. */
+    private void maybeApplyMoveEdits() {
+        com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
+        if (yao.getMoveEdits().isEmpty()) {
+            return;
+        }
+        try {
+            com.uprfvx.random.yao.MoveEditor.apply(romHandler, yao, appliedMoveEdits).forEach(yao::addRunNote);
+        } catch (RuntimeException e) {
+            yao.addRunNote("The move edits could not be applied (" + e + ").");
+        }
+    }
+
+    /** Added for YAO (15/10/2026, v1.1.0): single-Pokemon type edits, see {@link com.uprfvx.random.yao.PerSpeciesTypeEditor}. */
+    private void maybeApplyTypeEdits() {
+        com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
+        if (yao.getTypeEdits().isEmpty()) {
+            return;
+        }
+        try {
+            com.uprfvx.random.yao.PerSpeciesTypeEditor.apply(romHandler.getSpeciesSetInclFormes(),
+                    romHandler.getTypeTable().getTypes(), yao).forEach(yao::addRunNote);
+        } catch (RuntimeException e) {
+            yao.addRunNote("The type edits could not be applied (" + e + ").");
         }
     }
 
@@ -661,6 +929,7 @@ public class GameRandomizer {
 
     private void maybeRandomizeEvolutions() {
         if (settings.getEvolutionsMod() != Settings.EvolutionsMod.UNCHANGED) {
+            romHandler.markEvolutionDataChanged();
             evoRandomizer.randomizeEvolutions();
         }
     }
@@ -689,6 +958,12 @@ public class GameRandomizer {
 
     private void maybeApplyEvolutionImprovements() {
         boolean useEstimatedLevels = settings.useEstimatedLevelsForEvolutionImprovements();
+        if (!settings.isChangeImpossibleEvolutions() && !settings.isMakeEvolutionsEasier()
+                && settings.getYaoSettings().getFullyEvolvedByLevel() == 0
+                && !settings.isRemoveTimeBasedEvolutions()) {
+            return;
+        }
+        romHandler.markEvolutionDataChanged();
 
         // Trade evolutions (etc.) removal
         if (settings.isChangeImpossibleEvolutions()) {
@@ -752,7 +1027,13 @@ public class GameRandomizer {
             if (settings.isReorderDamagingMoves()) {
                 speciesMovesetRandomizer.orderDamagingMovesByDamage();
             }
-            trainerMovesetRandomizer.setLearnsets(copyLearnsets(romHandler.getMovesLearnt()),
+            var trainerLearnt = copyLearnsets(romHandler.getMovesLearnt());
+            if (settings.getYaoSettings().isStoneEvolutionLearnsets()) {
+                var expansion = speciesMovesetRandomizer.expandStoneEvolutionLearnsets(trainerLearnt, stoneLearnsetRoutes);
+                trainerLearnt = expansion.learnsets();
+                expansion.notes().forEach(settings.getYaoSettings()::addRunNote);
+            }
+            trainerMovesetRandomizer.setLearnsets(trainerLearnt,
                     copyEggMoves(romHandler.getEggMoves()));
 
             romHandler.setMovesLearnt(originalLearnt);
@@ -767,7 +1048,17 @@ public class GameRandomizer {
         if (settings.isReorderDamagingMoves()) {
             speciesMovesetRandomizer.orderDamagingMovesByDamage();
         }
+        if (settings.getYaoSettings().isStoneEvolutionLearnsets()
+                && settings.getMovesetsMod() != Settings.MovesetsMod.METRONOME_ONLY) {
+            com.uprfvx.random.yao.StoneEvolutionLearnsets.apply(romHandler,
+                    speciesMovesetRandomizer.expandStoneEvolutionLearnsets(romHandler.getMovesLearnt(), stoneLearnsetRoutes))
+                    .forEach(settings.getYaoSettings()::addRunNote);
+        } else if (settings.getYaoSettings().isStoneEvolutionLearnsets()) {
+            settings.getYaoSettings().addRunNote("Stone-evolution learnsets: skipped because Metronome-only mode takes priority.");
+        }
     }
+
+    private java.util.List<com.uprfvx.random.yao.StoneEvolutionLearnsets.Route> stoneLearnsetRoutes = java.util.List.of();
 
     private static Map<Integer, List<MoveLearnt>> copyLearnsets(Map<Integer, List<MoveLearnt>> source) {
         Map<Integer, List<MoveLearnt>> copy = new HashMap<>();
@@ -884,6 +1175,8 @@ public class GameRandomizer {
         if (settings.isTrainersLevelModified()) {
             trainerPokeRandomizer.applyTrainerLevelModifier();
         }
+        // Modified from FVX (24/10/2026): individual modifiers yield to the global percentage.
+        maybeApplyGlobalLevelsToTrainers();
 
         boolean additionalPokemonAdded = settings.getAdditionalRegularTrainerPokemon() > 0
                 || settings.getAdditionalImportantTrainerPokemon() > 0
@@ -905,7 +1198,9 @@ public class GameRandomizer {
 
         if (settings.getTrainersMod() != Settings.TrainersMod.UNCHANGED || additionalPokemonAdded) {
             trainerPokeRandomizer.randomizeTrainerPokes();
-        } else if (settings.isTrainersEvolveTheirPokemon()) {
+        }
+        // modified from FVX (19/10/2026): validate final teams, including preserved rival and extra slots.
+        if (settings.isTrainersEvolveTheirPokemon()) {
             trainerPokeRandomizer.evolveTrainerPokemonAsFarAsLegal();
         }
     }
@@ -982,8 +1277,20 @@ public class GameRandomizer {
             return;
         }
         try {
+            var selection = yao.getMegaFinaleSelection();
+            if (yao.isMegaNormalPoint()) {
+                int threshold = com.uprfvx.random.yao.NormalMegaPoint.level(romHandler.generationOfPokemon(),
+                        romHandler.getROMType(),settings);
+                if (threshold == 0) {
+                    yao.addRunNote("Mega finale: NOT applied. No normal-point level is defined for this game.");
+                    return;
+                }
+                selection = new com.uprfvx.random.yao.MegaFinaleApplier.Selection(selection.gymLeaders(),
+                        selection.league(),selection.evilBosses(),selection.otherBosses(),selection.everyone(),threshold);
+                yao.addRunNote("NPC Mega start: normal point (Lv " + threshold + "), using current trainer/global level modifiers.");
+            }
             for (String note : com.uprfvx.random.yao.MegaFinaleApplier.apply(romHandler.getTrainers(),
-                    romHandler.getMegaEvolutions(), yao.getMegaFinaleSelection(), yao.isMegaFinaleReplace(),
+                    romHandler.getMegaEvolutions(), selection, yao.isMegaFinaleReplace(),
                     romHandler.generationOfPokemon(), romHandler.getROMType(),
                     randomSource.getNonCosmetic())) {
                 yao.addRunNote(note);
@@ -1001,6 +1308,10 @@ public class GameRandomizer {
 
             if (settings.isRandomizeTrainerNames()) {
                 trainerNameRandomizer.randomizeTrainerNames();
+            }
+            // modified from FVX (15/10/2026): name warnings (missing lists for the game language...) go to the log
+            for (String warning : trainerNameRandomizer.getWarnings()) {
+                settings.getYaoSettings().addRunNote(warning);
             }
         }
     }
@@ -1044,6 +1355,16 @@ public class GameRandomizer {
             case RANDOMIZE_GIVEN_AND_REQUESTED:
                 tradeRandomizer.randomizeIngameTrades();
         }
+        // modified from FVX (19/10/2026): offer requirements are independent of reward randomization.
+        if (settings.getYaoSettings().isTradeAnyPokemon()) {
+            try {
+                var result = romHandler.applyAnySpeciesInGameTrades();
+                if (result.applied()) settings.getYaoSettings().addRunNote(result.message());
+                else settings.getYaoSettings().addWarning(result.message());
+            } catch (RuntimeException e) {
+                settings.getYaoSettings().addWarning("Any-Pokemon in-game trades could not be applied: " + e.getMessage());
+            }
+        }
     }
 
     private void maybeRandomizeFieldItems() {
@@ -1052,6 +1373,13 @@ public class GameRandomizer {
             case RANDOM:
             case RANDOM_EVEN:
                 itemRandomizer.randomizeFieldItems();
+                break;
+            default:
+                // Added for YAO (15/10/2026, Phase 21): the TM scope can randomize the TMs on the floor even
+                // when the field item setting leaves everything else unchanged.
+                if (settings.getYaoSettings().getTmScope().randomizesFloor()) {
+                    itemRandomizer.randomizeFieldItems();
+                }
         }
     }
 
@@ -1077,6 +1405,12 @@ public class GameRandomizer {
                 break;
             case RANDOM:
                 itemRandomizer.randomizeShopItems();
+                break;
+            default:
+                // Added for YAO (15/10/2026, Phase 21): TMs sold in shops, whatever the shop setting says.
+                if (settings.getYaoSettings().getTmScope().randomizesShops()) {
+                    itemRandomizer.randomizeShopTMsOnly();
+                }
         }
         if (shopsBefore != null) {
             try {

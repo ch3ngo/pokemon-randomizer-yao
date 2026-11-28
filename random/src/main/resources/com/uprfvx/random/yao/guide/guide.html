@@ -287,12 +287,23 @@ ul.finds .ftext .waylist { margin-top: 2px; }
   .shell { display: block; padding: 0; max-width: none; }
   .card { background: #fff; border-color: #bbb; break-inside: avoid; backdrop-filter: none; }
   .tablewrap, .logbox { max-height: none !important; overflow: visible !important; border: 0; }
-  body.hide .spoiler:not(.revealed) > .inner { filter: none; max-height: none; opacity: 1; }
+  body.hide .spoiler:not(.revealed) > .inner { display: none !important; }
+  body.hide .spoiler:not(.revealed)::before { content: attr(data-concealed-label); display: block; }
   th { position: static; background: #eee; color: #000; }
   .ln { color: #000; } .logbox { background: #fff; }
   details.card > * { display: block; }
   tr { break-inside: avoid; }
 }
+/* Field reveals never expose original values while concealed, including print. */
+/* Added 24/10/2026: reversible per-section and per-field spoiler controls. */
+.section-rehide { display: none; margin-bottom: 12px; }
+body.hide .section-rehide { display: flex; gap: 8px; }
+.secret-hide { display: none; padding: 1px 6px; margin-left: 5px; }
+body.hide .secret.revealed > .secret-content > .secret-hide { display: inline-block; }
+@media print { .section-rehide, .secret-hide { display: none !important; } }
+.secret-reveal { display: none; }
+body.hide .secret:not(.revealed) > .secret-content { display: none; }
+body.hide .secret:not(.revealed) > .secret-reveal { display: inline-block; }
 </style>
 </head>
 <body class="hide">
@@ -328,7 +339,7 @@ const TYPE_COLORS = { NORMAL:"#a8a77a", FIRE:"#ee8130", WATER:"#6390f0", ELECTRI
 
 /* ---------- state ---------- */
 const META = DATA.meta || {};
-const S = { lang: META.lang === "es" ? "es" : "en", tab: "ov", showOrig: false, openD: {}, changedOnly: false, sort: {}, filter: {}, open: {}, revealed: {}, lim: {},
+const S = { lang: META.lang === "es" ? "es" : "en", tab: "ov", showOrig: false, openD: {}, changedOnly: false, sort: {}, filter: {}, open: {}, revealed: {}, fields: {}, lim: {},
   logStart: 0, logLimit: 1200 };
 try { const l = localStorage.getItem("guideLang"); if (l === "es" || l === "en") S.lang = l; } catch (e) {}
 try { const th = localStorage.getItem("guideTheme"); if (th) document.documentElement.dataset.theme = th; } catch (e) {}
@@ -340,7 +351,25 @@ const t = (k, vars) => {
   return s;
 };
 const O = DATA.original || {}, R = DATA.randomized || {};
+const TRACK_KEY = "yao-guide-progress:" + (META.guideId || [META.code, META.seed, META.date].join(":"));
+S.tracker = { enabled: false, done: [] };
+try { const saved = JSON.parse(localStorage.getItem(TRACK_KEY)); if (saved && typeof saved.enabled === "boolean") S.tracker = {enabled:saved.enabled,done:Array.isArray(saved.done)?saved.done.filter(k=>typeof k==="string"):[]}; } catch (e) {}
+function saveTracker() { try { localStorage.setItem(TRACK_KEY, JSON.stringify(S.tracker)); } catch (e) {} }
+function visibleField(key) { return !document.body.classList.contains("hide") || !!S.fields[key]; }
 
+/* Granular reveals remain hidden after opening a section (19/10/2026). */
+const fieldHideKeys = new Set();
+function secret(content, key, label) {
+  const hide = S.fields[key] && !fieldHideKeys.has(key);
+  fieldHideKeys.add(key);
+  const control = hide ? `<button class="chip secret-hide" type="button" data-field-hide="${esc(key)}" aria-label="${esc(t("hideField", { field: label }))}" title="${esc(t("hideField", { field: label }))}">×</button>` : "";
+  return `<span class="secret${S.fields[key] ? " revealed" : ""}"><button class="chip secret-reveal" type="button" data-field-reveal="${esc(key)}">${esc(t("revealField", { field: label }))}</button><span class="secret-content">${content}${control}</span></span>`;
+}
+function secretCell(now, was, cls, plainWas, key, label) {
+  const result = cell(now, was, cls, plainWas);
+  // Keep original-value tooltips inside the concealed content, not on a visible table cell.
+  return `<td class="${cls || ""}">${secret(result.replace(/^<td[^>]*>/, "").replace(/<\/td>$/, ""), key, label)}</td>`;
+}
 /* ---------- helpers ---------- */
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : "";
@@ -362,7 +391,8 @@ const PLACES = DATA.placeNames || {};
 const SMALL = new Set(["of", "the", "de", "del", "la", "las", "los", "el", "al", "y", "and", "at", "in", "on"]);
 const placeCase = s => String(s).toLowerCase().split(" ").map((w, i) => i && SMALL.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 /* Some games store a trainer's name as a text code such as "[~ 61]"; it means nothing to a reader. */
-const cleanName = n => String(n ?? "").replace(/\s*\[~ \d+\]/g, "").trim() || String(n ?? "");
+const cleanName = n => String(n ?? "").replace(/\s*\[~\s*\d+\s*\]/g, "").trim();
+const trainerName = tr => cleanName(nm(tr)) || t("trainerUnknown", { n: tr.id ?? tr.n });
 const typeName = ty => has("type" + ty) ? t("type" + ty) : pretty(ty);
 const catName = c => has("cat" + c) ? t("cat" + c) : pretty(c);
 const typeTag = ty => `<span class="tag type" style="background:${TYPE_COLORS[ty] || "#8aa0c8"}">${esc(typeName(ty))}</span>`;
@@ -450,7 +480,7 @@ function cell(now, was, cls = "", plainWas, display) {
   return `<td class="${cls}${changed ? " changed" : ""}"${tip}>${shown}${changed ? `<span class="was" data-lbl="${esc(t("origShort"))}">${was}</span>` : ""}</td>`;
 }
 function spoiler(inner) {
-  return `<div class="spoiler${S.revealed[S.tab] ? " revealed" : ""}"><div class="inner">${inner}</div><div class="veil"><div class="box"><b>${esc(t("hiddenTitle"))}</b><p>${esc(t("hiddenHint"))}</p><button class="btn" type="button" data-reveal>${esc(t("reveal"))}</button></div></div></div>`;
+  return `${S.revealed[S.tab] ? `<div class="section-rehide"><button class="chip" type="button" data-conceal>${esc(t("hideSection"))}</button></div>` : ""}<div class="spoiler${S.revealed[S.tab] ? " revealed" : ""}" data-concealed-label="${esc(t("hiddenTitle"))}"><div class="inner">${inner}</div><div class="veil"><div class="box"><b>${esc(t("hiddenTitle"))}</b><p>${esc(t("hiddenHint"))}</p><button class="btn" type="button" data-reveal>${esc(t("reveal"))}</button></div></div></div>`;
 }
 function sortRows(rows, key, cols) {
   const s = S.sort[key]; if (!s) return rows;
@@ -504,7 +534,7 @@ const logLines = () => LOGLINES || (LOGLINES = String(DATA.log || "").replace(/\
 const BANNER = /^\s*\(\s*(.+?)\s*\{([A-Z0-9]{3,5})\}\s*\)\s*$/;
 
 /* ---------- tabs ---------- */
-const TABS = [["ov","tabOverview"],["pk","tabPokemon"],["mv","tabMoves"],["wd","tabWild"],["fd","tabFind"],["st","tabStatic"],["tr","tabTrades"],["tn","tabTrainers"],["sh","tabShops"],["lg","tabLog"]];
+const TABS = [["tc","tabTypeChart"],["ov","tabOverview"],["pk","tabPokemon"],["mv","tabMoves"],["wd","tabWild"],["fd","tabFind"],["st","tabStatic"],["tr","tabTrades"],["tn","tabTrainers"],["lc","tabLevelCap"],["sh","tabShops"],["lg","tabLog"]];
 function tabCount(id) {
   const { c } = statsOf();
   switch (id) {
@@ -572,7 +602,7 @@ function renderPokemon() {
   ];
   const q = norm(S.filter.pk), tf = S.filter.pkType || "";
   const { speciesChanged } = statsOf();
-  let rows = (R.species || []).filter(r => (!q || norm(nm(r)).includes(q) || String(r.id) === q || (r.abilities || []).some(a => norm(abName(a)).includes(q)))
+  let rows = (R.species || []).filter(r => (!q || norm(nm(r)).includes(q) || String(r.id) === q || (visibleField("pk:" + r.id + ":abilities") && (r.abilities || []).some(a => norm(abName(a)).includes(q))))
     && (!tf || (r.types || []).includes(tf)) && (!S.changedOnly || speciesChanged.has(r.id)));
   rows = sortRows(rows, "pk", cols);
   const types = [...new Set((R.species || []).flatMap(r => r.types || []))].sort((a, b) => typeName(a).localeCompare(typeName(b), S.lang));
@@ -582,9 +612,9 @@ function renderPokemon() {
     const o = spO.get(r.id) || r;
     const open = !!S.open["pk:" + r.id];
     html += `<tr class="row"><td class="num">${r.id}</td>${cell(esc(nm(r)), esc(nm(o)), "", nm(o), `<button class="rowbtn" type="button" data-open="pk:${r.id}" aria-expanded="${open}">${esc(nm(r))}</button>`)}
-      ${cell((r.types || []).map(typeTag).join(""), (o.types || []).map(typeTag).join(""), "types", (o.types || []).map(typeName).join("/"))}`;
-    for (let i = 0; i < 6; i++) html += cell(`<span class="stat">${r.stats?.[i] ?? ""}</span>`, `<span class="stat">${o.stats?.[i] ?? ""}</span>`, "num", String(o.stats?.[i] ?? ""));
-    html += cell(bst(r), bst(o), "num") + cell(abilityChips(r), abilityChips(o), "", abilityText(o)) + "</tr>";
+      ${secretCell((r.types || []).map(typeTag).join(""), (o.types || []).map(typeTag).join(""), "types", "", "pk:" + r.id + ":types", t("type"))}`;
+    for (let i = 0; i < 6; i++) html += secretCell(`<span class="stat">${r.stats?.[i] ?? ""}</span>`, `<span class="stat">${o.stats?.[i] ?? ""}</span>`, "num", "", "pk:" + r.id + ":stats", t("statsGroup"));
+    html += secretCell(bst(r), bst(o), "num", "", "pk:" + r.id + ":stats", t("statsGroup")) + secretCell(abilityChips(r), abilityChips(o), "", "", "pk:" + r.id + ":abilities", t("abilities")) + "</tr>";
     if (open) html += `<tr class="detail"><td colspan="11">${pokemonDetail(r, o)}</td></tr>`;
   }
   html += "</table></div>";
@@ -595,6 +625,9 @@ function renderPokemon() {
 function pokemonDetail(r, o) {
   const evoList = (x, orig) => (x.evos || []).map(e => `<button class="rowbtn evolink" type="button" data-gopk="${e.to}">${esc(spName(e.to, orig))}</button> <span class="pill-evo">${esc(evoText(e))}</span>`).join("; ");
   const evo = evoList(r, false) || esc(t("none")), evoWas = evoList(o, true);
+  const fromList = (data, orig) => (data.species || []).flatMap(parent => (parent.evos || []).filter(e => e.to === r.id).map(e => `<button class="rowbtn evolink" type="button" data-gopk="${parent.id}">${esc(spName(parent.id, orig))}</button> <span class="pill-evo">${esc(evoText(e))}</span>`)).join("; ");
+  const from = fromList(R, false) || esc(t("none"));
+  const fromWas = fromList(O, true);
   const learnList = (x, orig) => (x.learn || []).map(([lv, mv]) => `<span class="mv">${esc(t("level"))}${lv} ${esc(mvName(mv, orig))}</span>`).join(" ");
   const learn = learnList(r, false) || esc(t("none")), learnWas = learnList(o, true);
   const list = arr => arr.map(n => `<span class="mv">${esc(n)}</span>`).join(" ");
@@ -602,9 +635,9 @@ function pokemonDetail(r, o) {
   const hm = list((r.hm || []).map(n => mvName((R.hms || [])[n - 1])));
   const tut = list((r.tut || []).map(n => mvName((R.tutors || [])[n - 1])));
   const egg = list((r.egg || []).map(m => mvName(m)));
-  return `<div class="grid detailgrid"><div><b>${esc(t("evo"))}</b><div class="dl">${evo}${evoWas && evoWas !== evo ? `<span class="was" data-lbl="${esc(t("origShort"))}">${evoWas}</span>` : ""}</div></div>
-    <div><b>${esc(t("learn"))}</b><div class="dl">${learn}${learnWas && learnWas !== learn ? `<span class="was" data-lbl="${esc(t("origShort"))}">${learnWas}</span>` : ""}</div></div>
-    <div><b>${esc(t("tms"))}</b><div class="dl">${tm}</div>${hm ? `<b>${esc(t("hms"))}</b><div class="dl">${hm}</div>` : ""}${tut ? `<b>${esc(t("tut"))}</b><div class="dl">${tut}</div>` : ""}${egg ? `<b>${esc(t("egg"))}</b><div class="dl">${egg}</div>` : ""}</div></div>`;
+  return `<div class="grid detailgrid"><div><b>${esc(t("evolvesFrom"))}</b><div class="dl">${secret(from + (fromWas && fromWas !== from ? `<span class="was">${fromWas}</span>` : ""), "pk:" + r.id + ":evolutions", t("evo"))}</div><b>${esc(t("evo"))}</b><div class="dl">${secret(evo + (evoWas && evoWas !== evo ? `<span class="was" data-lbl="${esc(t("origShort"))}">${evoWas}</span>` : ""), "pk:" + r.id + ":evolutions", t("evo"))}</div></div>
+    <div><b>${esc(t("learn"))}</b><div class="dl">${secret(learn + (learnWas && learnWas !== learn ? `<span class="was" data-lbl="${esc(t("origShort"))}">${learnWas}</span>` : ""), "pk:" + r.id + ":moves", t("tabMoves"))}</div></div>
+    <div><b>${esc(t("tms"))}</b><div class="dl">${secret(tm, "pk:" + r.id + ":moves", t("tabMoves"))}</div>${hm ? `<b>${esc(t("hms"))}</b><div class="dl">${secret(hm, "pk:" + r.id + ":moves", t("tabMoves"))}</div>` : ""}${tut ? `<b>${esc(t("tut"))}</b><div class="dl">${secret(tut, "pk:" + r.id + ":moves", t("tabMoves"))}</div>` : ""}${egg ? `<b>${esc(t("egg"))}</b><div class="dl">${secret(egg, "pk:" + r.id + ":moves", t("tabMoves"))}</div>` : ""}</div></div>`;
 }
 
 function renderMoves() {
@@ -819,39 +852,182 @@ function renderTrades() {
   return `<div class="view">${spoiler(html + "</table></div>")}</div>`;
 }
 
-/* ---------- trainers and shops, in game order ---------- */
+function checkpointName(checkpoint) {
+  if (checkpoint.kind === "trial") return t("checkpointTrial", {n: checkpoint.key.replace("trial", "")});
+  if (checkpoint.key === "necrozmaFusion") return t("checkpointAltar");
+  if (checkpoint.key === "ultraNecrozma") return t("checkpointUltra");
+  const names = [...new Set((checkpoint.trainers || []).map(id => (R.trainers || []).find(tr => tr.id === id))
+    .filter(Boolean).map(tr => trainerName(tr)))];
+  return (names.join(" / ") || t("checkpointBoss")) + (checkpoint.key.startsWith("eliteRound2-") ? " (" + t("checkpointRound2") + ")" : "");
+}
+function checkpointLevels(checkpoint) {
+  const high = Math.max(1, checkpoint.level);
+  const low = Math.max(1, checkpoint.minLevel ?? high);
+  return low === high ? String(high) : low + "-" + high;
+}
+function renderTracker() {
+  const checkpoints = R.checkpoints || [];
+  const valid = new Set(checkpoints.map(cp => cp.key));
+  const done = new Set(S.tracker.done.filter(key => valid.has(key)));
+  const championWon = done.has("champion");
+  const remaining = checkpoints.filter(cp => !done.has(cp.key));
+  const nextStage = remaining.length ? Math.min(...remaining.map(cp => cp.stage)) : null;
+  const next = remaining.filter(cp => cp.stage === nextStage);
+  let body = "";
+  if (S.tracker.enabled) {
+    body = `<p class="muted">${esc(t("trackerNote"))}</p>`;
+    if (!checkpoints.length) body += `<p class="muted">${esc(t("checkpointUnavailable"))}</p>`;
+    else body += `<p>${esc(t("checkpointProgress", {n:done.size,total:checkpoints.length}))}</p>
+      <progress max="${checkpoints.length}" value="${done.size}"></progress>
+      <p>${championWon ? esc(t("checkpointUnlocked")) : `${esc(t("checkpointNext"))}: ${next.map(cp => `${esc(checkpointName(cp))} (${esc(t("level"))}${checkpointLevels(cp)})`).join(" / ")}`}</p>
+      <details class="card" data-dk="checkpoint-list" open><summary>${esc(t("checkpointCompleted"))}</summary>
+      <div class="stack">${checkpoints.map(cp => `<label><input type="checkbox" data-checkpoint="${esc(cp.key)}" ${done.has(cp.key)?"checked":""}> ${esc(checkpointName(cp))} (${esc(t("level"))}${checkpointLevels(cp)})</label>`).join("")}</div></details>
+      <button type="button" class="chip" id="trackerReset">${esc(t("checkpointReset"))}</button>`;
+  }
+  return `<div class="card"><label><input type="checkbox" id="trackerEnabled" ${S.tracker.enabled ? "checked" : ""}> ${esc(t("trackerTitle"))}</label>${body}</div>`;
+}
+
+/* ---------- trainers and shops, in approximate game order ---------- */
+function trainerPlaces(tr) { return [...new Set((tr.locations || []).map(location => nm(location)))].join(" / "); }
+function trainerPlaceKey(tr) { return tr.locations?.[0]?.ne || ""; }
+
 function renderTrainers() {
   if (!R.trainers) return `<div class="view"><p class="muted">${esc(t("noData"))}</p></div>`;
   const q = norm(S.filter.tn);
-  const sortMode = S.filter.tnSort || "game";
+  const sortMode = S.filter.tnSort || "location";
   let items = R.trainers.map((tr, i) => ({ tr, i }));
+  const unnamed = items.filter(({ tr }) => !cleanName(nm(tr))).length;
   items = items.filter(({ tr, i }) => {
+    if (!S.filter.tnUnnamed && !cleanName(nm(tr))) return false;
     const o = (O.trainers || [])[i] || tr;
     if (S.changedOnly && same(tr.party, o.party)) return false;
     if (S.filter.tnBoss && !tr.tier) return false;
+    if (S.filter.tnPlace && !(tr.locations || []).some(location => location.ne === S.filter.tnPlace)) return false;
     if (!q) return true;
-    return norm(cleanName(tr.name) + " " + tagName(tr.tag) + " " + (tr.tag || "") + " " + tr.party.map(p => spName(p.species)).join(" ")).includes(q);
+    return norm(trainerPlaces(tr) + " " + trainerName(tr) + " " + tagName(tr.tag) + " " + (tr.tag || "") + " " + (visibleField("tn:" + tr.id + ":team") ? tr.party.map(p => spName(p.species)).join(" ") : "")).includes(q);
   });
-  if (sortMode === "name") items.sort((a, b) => cleanName(a.tr.name).localeCompare(cleanName(b.tr.name), S.lang));
-  else items.sort((a, b) => a.tr.n - b.tr.n);
+  if (sortMode === "name") items.sort((a, b) => trainerName(a.tr).localeCompare(trainerName(b.tr), S.lang));
+  else if (sortMode === "location") {
+    const first = new Map();
+    for (const {tr} of items) { const key = trainerPlaceKey(tr); first.set(key, Math.min(first.get(key) ?? Infinity, tr.n)); }
+    items.sort((a, b) => {
+      const ak = trainerPlaceKey(a.tr), bk = trainerPlaceKey(b.tr);
+      return (ak ? first.get(ak) : Infinity) - (bk ? first.get(bk) : Infinity) || a.tr.n - b.tr.n;
+    });
+  } else items.sort((a, b) => a.tr.n - b.tr.n);
+  const places = new Map();
+  for (const tr of R.trainers) for (const location of tr.locations || []) places.set(location.ne, nm(location));
+  const placeOptions = [...places].sort((a,b) => a[1].localeCompare(b[1], S.lang));
   const limit = q ? 300 : (S.lim.tn || 120);
-  let html = `<div class="bar">${searchBox("tn", t("searchTrainers"))}<select data-filter="tnSort" aria-label="${esc(t("sortBy"))}"><option value="game" ${sortMode === "game" ? "selected" : ""}>${esc(t("sortGame"))}</option><option value="name" ${sortMode === "name" ? "selected" : ""}>${esc(t("sortName"))}</option></select>
+  let html = `${renderTracker()}<div class="bar">${searchBox("tn", t("searchTrainers"))}<select data-filter="tnSort" aria-label="${esc(t("sortBy"))}"><option value="location" ${sortMode === "location" ? "selected" : ""}>${esc(t("sortLocation"))}</option><option value="game" ${sortMode === "game" ? "selected" : ""}>${esc(t("sortGame"))}</option><option value="name" ${sortMode === "name" ? "selected" : ""}>${esc(t("sortName"))}</option></select>
+    <select data-filter="tnPlace" aria-label="${esc(t("location"))}"><option value="">${esc(t("allLocations"))}</option>${placeOptions.map(([key,label]) => `<option value="${esc(key)}" ${S.filter.tnPlace === key ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>
     <button class="chip" type="button" id="btnBosses" aria-pressed="${!!S.filter.tnBoss}">&#9733; ${esc(t("bossesOnly"))}</button>${changedChip()}<span class="count">${num(items.length)} ${esc(t("count"))}</span></div>
-    <p class="muted legend">${esc(t("trainerNote"))}</p>`;
+    <p class="muted legend">${esc(t("trainerNote"))}</p>${unnamed ? `<p class="muted">${esc(t("unnamedTrainerCount", { n: unnamed }))} <button class="chip" type="button" id="btnUnnamed" aria-pressed="${!!S.filter.tnUnnamed}">${esc(t(S.filter.tnUnnamed ? "hideUnnamed" : "showUnnamed"))}</button></p>` : ""}`;
+  let lastPlace = null;
   items.slice(0, limit).forEach(({ tr, i }) => {
+    const place = trainerPlaces(tr) || t("trainerLocationUnknown");
+    if (sortMode === "location" && trainerPlaceKey(tr) !== lastPlace) { html += `<h2 class="place-heading">${esc(place)}</h2>`; lastPlace = trainerPlaceKey(tr); }
     const o = (O.trainers || [])[i] || tr;
     const changed = !same(tr.party, o.party);
     const rows = tr.party.map((p, j) => {
       const op = o.party[j] || p;
-      return `<tr class="row">${cell(esc(spName(p.species)), esc(spName(op.species, true)), "", spName(op.species, true))}${cell(p.level, op.level, "num")}
-        <td>${(p.moves || []).filter(Boolean).map(m => `<span class="mv">${esc(mvName(m))}</span>`).join(" ")}</td><td>${esc(itName(p.item))}</td></tr>`;
+      return `<tr class="row">${secretCell(esc(spName(p.species)), esc(spName(op.species, true)), "", "", "tn:" + tr.id + ":team", t("party"))}${cell(p.level, op.level, "num")}
+        <td>${secret((p.moves || []).filter(Boolean).map(m => `<span class="mv">${esc(mvName(m))}</span>`).join(" "), "tn:" + tr.id + ":moves", t("tabMoves"))}</td><td>${secret(esc(itName(p.item)), "tn:" + tr.id + ":items", t("heldItem"))}</td></tr>`;
     }).join("");
-    html += `<details class="card place" data-dk="tn:${tr.n}" ${q ? "open" : ""}><summary><span class="ord" title="${esc(t("gameOrder"))}">#${tr.n}</span>${tr.boss ? "&#9733; " : ""}<b>${esc(cleanName(tr.name))}</b>${tr.tag ? `<span class="pill">${esc(tagName(tr.tag))}</span>` : ""}<span class="pill">${esc(t("level"))}${o.lv}</span>${changed ? `<span class="pill cyan">${esc(t("changedTag"))}</span>` : ""}</summary>
-      <div class="tablewrap flat"><table><tr class="hd"><th scope="col">${esc(t("party"))}</th><th scope="col" class="num">${esc(t("level"))}</th><th scope="col">${esc(t("tabMoves"))}</th><th scope="col">${esc(t("heldItem"))}</th></tr>${rows}</table></div></details>`;
+    html += `<details class="card place" data-dk="tn:${tr.n}" ${q ? "open" : ""}><summary><span class="ord" title="${esc(t("gameOrder"))}">#${tr.n}</span>${tr.boss ? "&#9733; " : ""}<b>${esc(trainerName(tr))}</b><span class="pill">${esc(trainerPlaces(tr) || t("trainerLocationUnknown"))}</span>${tr.tag ? `<span class="pill">${esc(trainerRole(tr))}</span>` : ""}<span class="pill">${esc(t("level"))}${tr.lv}</span>${changed ? `<span class="pill cyan">${esc(t("changedTag"))}</span>` : ""}</summary>
+      ${secret(`<div class="tablewrap flat"><table><tr class="hd"><th scope="col">${esc(t("party"))}</th><th scope="col" class="num">${esc(t("level"))}</th><th scope="col">${esc(t("tabMoves"))}</th><th scope="col">${esc(t("heldItem"))}</th></tr>${rows}</table></div>`, "tn:" + tr.id + ":team", t("party"))}</details>`;
   });
   if (!items.length) html += `<p class="muted">${esc(t("noResults"))}</p>`;
   if (items.length > limit) html += `<p><button class="chip" type="button" data-more="tn">${esc(t("showMore"))} (${num(items.length - limit)})</button></p>`;
   return `<div class="view">${spoiler(html)}</div>`;
+}
+
+/* Added for YAO (14/10/2026): the level cap, the real maximum level of every gym trainer, Elite Four member and
+   Champion (the highest level on their team), in game order, with their teams and moves behind the spoiler veil. */
+// Added 24/10/2026: shared CHAMPION tags include story partners and rematches in several games.
+// Only the verified checkpoint identity identifies the first Champion fight.
+function trainerCheckpoint(tr) {
+  return (R.checkpoints || []).find(cp => (cp.trainers || []).includes(tr.id));
+}
+function trainerRole(tr) {
+  const cp = trainerCheckpoint(tr);
+  if (cp?.kind === "champion") return t("firstChampionFight");
+  if (tr.tag === "CHAMPION") return t("otherChampionAppearance");
+  return tagName(tr.tag);
+}
+function totemCheckpointData(cp) {
+  const current = new Map((R.totems || []).map(totem => [totem.index, totem]));
+  const original = new Map((O.totems || []).map(totem => [totem.index, totem]));
+  const rows = [];
+  const originalLevels = [];
+  const selectedCurrent = [];
+  const selectedOriginal = [];
+  for (const index of cp.totems || []) {
+    const totem = current.get(index);
+    if (!totem) continue;
+    const old = original.get(index) || totem;
+    selectedCurrent.push(totem); selectedOriginal.push(old); originalLevels.push(old.level);
+    rows.push({ kind: t("totemBoss"), value: totem, old });
+    (totem.allies || []).forEach((ally, position) => {
+      const oldAlly = (old.allies || [])[position] || ally;
+      rows.push({ kind: t("totemAlly") + " " + (position + 1), value: ally, old: oldAlly });
+      originalLevels.push(oldAlly.level);
+    });
+  }
+  return { rows, changed: !same(selectedCurrent, selectedOriginal),
+    originalLevel: originalLevels.length ? Math.max(...originalLevels) : cp.level };
+}
+function totemAuraName(code) {
+  if (!code) return t("auraNone");
+  const names = ["auraNone", "auraAttack", "auraDefense", "auraSpecialAttack", "auraSpecialDefense", "auraSpeed", "auraAll"];
+  const stat = Math.floor((code - 1) / 3) + 1;
+  const stages = (code - 1) % 3 + 1;
+  return t(names[stat] || "auraNone") + " +" + stages;
+}
+function renderLevelCap() {
+  if (!R.trainers) return `<div class="view"><p class="muted">${esc(t("noData"))}</p></div>`;
+  const originalById = new Map((O.trainers || []).filter(tr => tr.id != null).map(tr => [tr.id, tr]));
+  const trainerItems = R.trainers.map((tr, i) => ({ tr, i, cp: trainerCheckpoint(tr), totem: false }))
+    .filter(({ tr, cp }) => cp || ["gym", "league", "evil", "boss"].includes(tr.tier))
+  const totemItems = (R.checkpoints || []).filter(cp => (cp.totems || []).length).map(cp => ({ cp, totem: true }));
+  const items = [...trainerItems, ...totemItems]
+    .sort((a, b) => (a.cp ? 0 : 1) - (b.cp ? 0 : 1) || (a.cp && b.cp ? a.cp.stage - b.cp.stage : 0)
+      || (a.totem ? 0 : a.tr.n) - (b.totem ? 0 : b.tr.n));
+  let html = `${renderTracker()}<p class="muted legend">${esc(t("levelCapNote"))}</p><span class="count">${num(items.length)} ${esc(t("count"))}</span>`;
+  let group = "";
+  items.forEach(({ tr, i, cp, totem }) => {
+    const nextGroup = cp ? "firstRunBosses" : "additionalBosses";
+    if (nextGroup !== group) { group = nextGroup; html += `<h2>${esc(t(group))}</h2>`; }
+    if (totem) {
+      const data = totemCheckpointData(cp);
+      const revealKey = "totem:" + cp.key + ":team";
+      const rows = data.rows.map(row => `<tr class="row"><th scope="row">${esc(row.kind)}</th>
+        ${secretCell(esc(spName(row.value.species)), esc(spName(row.old.species, true)), "", "", revealKey, t("party"))}
+        ${cell(row.value.level, row.old.level, "num")}<td>${secret(esc(itName(row.value.item)), revealKey, t("heldItem"))}</td>
+        <td>${row.kind === t("totemBoss") ? esc(totemAuraName(row.value.aura)) : ""}</td></tr>`).join("");
+      html += `<details class="card place" data-dk="lc:${esc(cp.key)}" data-first-run="true"><summary>&#9733; <b>${esc(checkpointName(cp))}</b>
+        <span class="pill ok">${esc(t("levelCapLabel"))} ${cp.level}</span>
+        <span class="pill">${esc(t("originalTeamMaximum", { level: data.originalLevel }))}</span>
+        <span class="pill">${esc(t("checkpointBoss"))}</span>${data.changed ? `<span class="pill cyan">${esc(t("changedTag"))}</span>` : ""}</summary>
+        ${secret(`<div class="tablewrap flat"><table><tr class="hd"><th scope="col"></th><th scope="col">${esc(t("party"))}</th><th scope="col" class="num">${esc(t("level"))}</th><th scope="col">${esc(t("heldItem"))}</th><th scope="col">${esc(t("totemAura"))}</th></tr>${rows}</table></div>`, revealKey, t("party"))}</details>`;
+      return;
+    }
+    const o = originalById.get(tr.id) || (O.trainers || [])[i] || tr;
+    const role = cp?.kind === "champion" ? t("firstChampionFight") : cp
+      ? t(cp.kind === "gym" ? "levelCapGym" : cp.kind === "league" ? "levelCapLeague" : "checkpointBoss")
+      : t(tr.tag === "CHAMPION" ? "otherChampionAppearance" : "additionalBossFight");
+    const cap = Math.max(0, ...tr.party.map(p => p.level));
+    const changed = !same(tr.party, o.party);
+    const rows = tr.party.map((p, j) => {
+      const op = o.party[j] || p;
+      return `<tr class="row">${secretCell(esc(spName(p.species)), esc(spName(op.species, true)), "", "", "tn:" + tr.id + ":team", t("party"))}${cell(p.level, op.level, "num")}
+        <td>${secret((p.moves || []).filter(Boolean).map(m => `<span class="mv">${esc(mvName(m))}</span>`).join(" "), "tn:" + tr.id + ":moves", t("tabMoves"))}</td><td>${secret(esc(itName(p.item)), "tn:" + tr.id + ":items", t("heldItem"))}</td></tr>`;
+    }).join("");
+    html += `<details class="card place" data-dk="lc:${tr.id ?? tr.n}" data-trainer-id="${tr.id ?? ""}" data-first-run="${!!cp}"><summary><span class="ord" title="${esc(t("gameOrder"))}">#${tr.n}</span>&#9733; <b>${esc(trainerName(tr))}</b><span class="pill">${esc(trainerPlaces(tr) || t("trainerLocationUnknown"))}</span>${cp && tr.tag ? `<span class="pill">${esc(trainerRole(tr))}</span>` : ""}<span class="pill ok">${esc(t("levelCapLabel"))} ${cap}</span><span class="pill">${esc(t("originalTeamMaximum", { level: Math.max(0, ...o.party.map(p => p.level)) }))}</span><span class="pill">${esc(role)}</span>${changed ? `<span class="pill cyan">${esc(t("changedTag"))}</span>` : ""}</summary>
+      ${secret(`<div class="tablewrap flat"><table><tr class="hd"><th scope="col">${esc(t("party"))}</th><th scope="col" class="num">${esc(t("level"))}</th><th scope="col">${esc(t("tabMoves"))}</th><th scope="col">${esc(t("heldItem"))}</th></tr>${rows}</table></div>`, "tn:" + tr.id + ":team", t("party"))}</details>`;
+  });
+  if (!items.length) html += `<p class="muted">${esc(t("noResults"))}</p>`;
+  return `<div class="view">${html}</div>`;
 }
 
 function renderShops() {
@@ -897,10 +1073,28 @@ function renderLog() {
     ${more ? `<p><button class="chip" type="button" id="btnLogMore">${esc(t("logMore"))}</button></p>` : ""}</div>`;
 }
 
-const RENDER = { ov: renderOverview, pk: renderPokemon, mv: renderMoves, wd: renderWild, fd: renderFind, st: renderStatics, tr: renderTrades, tn: renderTrainers, sh: renderShops, lg: renderLog };
+const RENDER = { tc: renderTypeChart, ov: renderOverview, pk: renderPokemon, mv: renderMoves, wd: renderWild, fd: renderFind, st: renderStatics, tr: renderTrades, tn: renderTrainers, lc: renderLevelCap, sh: renderShops, lg: renderLog };
+
+/* Type effectiveness comes from this ROM, including edits and historical generation rules. */
+function renderTypeChart() {
+  const chart = R.typeChart;
+  if (!chart) return `<div class="view"><p>${esc(t("noData"))}</p></div>`;
+  const types = chart.types, matrix = chart.matrix;
+  const first = types.includes(S.filter.tcFirst) ? S.filter.tcFirst : types[0];
+  const second = types.includes(S.filter.tcSecond) && S.filter.tcSecond !== first ? S.filter.tcSecond : "";
+  const mode = S.filter.tcMode || "defense";
+  const options = (selected, empty) => (empty ? `<option value="">${esc(t("none"))}</option>` : "") + types.map(ty => `<option value="${ty}" ${ty === selected ? "selected" : ""}>${esc(typeName(ty))}</option>`).join("");
+  const a = types.indexOf(first), b = types.indexOf(second);
+  const rows = types.map((ty, i) => {
+    const factor = mode === "defense" ? matrix[i][a] * (b < 0 ? 1 : matrix[i][b]) : Math.max(matrix[a][i], b < 0 ? 0 : matrix[b][i]);
+    return `<tr><th scope="row">${typeTag(ty)}</th><td class="num">${factor}×</td></tr>`;
+  }).join("");
+  return `<div class="view"><p class="muted">${esc(t("typeChartNote"))}</p><div class="bar"><select data-filter="tcMode" aria-label="${esc(t("typeChartMode"))}"><option value="defense" ${mode === "defense" ? "selected" : ""}>${esc(t("typeDefense"))}</option><option value="offense" ${mode === "offense" ? "selected" : ""}>${esc(t("typeOffense"))}</option></select><select data-filter="tcFirst" aria-label="${esc(t("typeFirst"))}">${options(first, false)}</select><select data-filter="tcSecond" aria-label="${esc(t("typeSecond"))}">${options(second, true)}</select></div><table><tr><th scope="col">${esc(t("type"))}</th><th scope="col">${esc(t("effectiveness"))}</th></tr>${rows}</table><details class="card"><summary>${esc(t("typeMatrix"))}</summary><div class="tablewrap"><table><tr><th scope="col">${esc(t("attackDefense"))}</th>${types.map(ty => `<th scope="col">${esc(typeName(ty))}</th>`).join("")}</tr>${types.map((ty, i) => `<tr><th scope="row">${typeTag(ty)}</th>${matrix[i].map(f => `<td class="num">${f}×</td>`).join("")}</tr>`).join("")}</table></div></details></div>`;
+}
 
 /* ---------- shell: everything visible is (re)written here, so switching the language never needs a reload ---------- */
 function paint() {
+  fieldHideKeys.clear();
   document.documentElement.lang = S.lang;
   document.title = t("title") + " - " + (META.rom || "");
   document.getElementById("skip").textContent = t("skipLink");
@@ -941,16 +1135,37 @@ function paint() {
 }
 function goTab(id) { S.tab = id; paint(); window.scrollTo({ top: 0 }); }
 
+document.addEventListener("change", ev => {
+  if (ev.target.id === "trackerEnabled") { S.tracker.enabled = ev.target.checked; saveTracker(); paint(); }
+  if (ev.target.dataset.checkpoint && (R.checkpoints || []).some(cp => cp.key === ev.target.dataset.checkpoint)) {
+    const done = new Set(S.tracker.done);
+    if(ev.target.checked)done.add(ev.target.dataset.checkpoint);else done.delete(ev.target.dataset.checkpoint);
+    S.tracker.done=[...done];saveTracker();paint();
+  }
+});
 document.addEventListener("click", ev => {
   const el = ev.target.closest("button, [data-reveal]"); if (!el) return;
-  if (el.hasAttribute("data-reveal")) { S.revealed[S.tab] = true; el.closest(".spoiler").classList.add("revealed"); return; }
+  if (el.id === "trackerReset") { S.tracker.done=[];saveTracker();paint();return; }
+  if (el.dataset.fieldHide) { delete S.fields[el.dataset.fieldHide]; paint(); return; }
+  if (el.hasAttribute("data-conceal")) {
+    S.revealed[S.tab] = false;
+    const prefix = S.tab === "pk" ? "pk:" : S.tab === "tn" || S.tab === "lc" ? "tn:" : null;
+    if (prefix) Object.keys(S.fields).filter(key => key.startsWith(prefix)).forEach(key => delete S.fields[key]);
+    paint(); return;
+  }
+  if (el.dataset.fieldReveal) { S.fields[el.dataset.fieldReveal] = true; paint(); return; }
+  if (el.hasAttribute("data-reveal")) { S.revealed[S.tab] = true; paint(); return; }
   if (el.dataset.tab) { goTab(el.dataset.tab); return; }
   if (el.dataset.sort) { const [k, c] = el.dataset.sort.split(":"); const s = S.sort[k]; S.sort[k] = { col: c, dir: s && s.col === c ? -s.dir : 1 }; paint(); return; }
   if (el.dataset.more) { S.lim[el.dataset.more] = (S.lim[el.dataset.more] || 120) + 200; paint(); return; }
+  if (el.id === "btnUnnamed") { S.filter.tnUnnamed = !S.filter.tnUnnamed; paint(); return; }
   if (el.id === "btnBosses") { S.filter.tnBoss = !S.filter.tnBoss; paint(); return; }
-  if (el.dataset.gopk) { const id = el.dataset.gopk; S.filter.pk = id; S.filter.pkType = ""; S.changedOnly = false; S.open["pk:" + id] = true; paint(); window.scrollTo({ top: 0 }); return; }
+  if (el.dataset.gopk) { S.tab = "pk"; const id = el.dataset.gopk; S.filter.pk = id; S.filter.pkType = ""; S.changedOnly = false; S.open["pk:" + id] = true; paint(); window.scrollTo({ top: 0 }); return; }
   if (el.dataset.open) { S.open[el.dataset.open] = !S.open[el.dataset.open]; paint(); return; }
-  if (el.id === "btnSpoil") { document.body.classList.toggle("hide"); paint(); return; }
+  if (el.id === "btnSpoil") {
+    if (document.body.classList.toggle("hide")) { S.revealed = {}; S.fields = {}; }
+    paint(); return;
+  }
   if (el.id === "btnOrig") { S.showOrig = !S.showOrig; document.body.classList.toggle("showorig", S.showOrig); el.setAttribute("aria-pressed", String(S.showOrig)); return; }
   if (el.id === "btnChanged") { S.changedOnly = !S.changedOnly; paint(); return; }
   if (el.dataset.lang) { S.lang = el.dataset.lang; try { localStorage.setItem("guideLang", S.lang); } catch (e) {} paint(); return; }

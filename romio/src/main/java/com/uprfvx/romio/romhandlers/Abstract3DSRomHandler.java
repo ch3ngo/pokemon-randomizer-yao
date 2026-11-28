@@ -30,6 +30,7 @@ import com.uprfvx.romio.exceptions.EncryptedROMException;
 import com.uprfvx.romio.exceptions.RomIOException;
 import com.uprfvx.romio.gamedata.*;
 import filefunctions.FileFunctions;
+import text.N3DSTextHandler;
 
 import java.awt.image.BufferedImage;
 import java.io.FileInputStream;
@@ -43,6 +44,47 @@ import java.util.*;
  * An abstract base class for 3DS {@link RomHandler}s, which standardises common 3DS functions.
  */
 public abstract class Abstract3DSRomHandler extends AbstractRomHandler {
+    // Modified from FVX (23/10/2026): bypass only battle queries, leaving story unlock flags and gifts intact.
+    private boolean earlyPlayerMegaApplied;
+
+    protected FeatureAvailability checkEarlyPlayerMega(String battlePath, byte[] currentCode, int expectedCalls) {
+        if (earlyPlayerMegaApplied) return FeatureAvailability.yes();
+        try {
+            byte[] symbols = generationOfPokemon() == 6 ? readFile("static.crs") : null;
+            return CtrEarlyMegaPatch.plan(readFile(battlePath), currentCode, symbols,
+                    generationOfPokemon(), expectedCalls) != null ? FeatureAvailability.yes()
+                    : FeatureAvailability.no("The battle module's Mega-unlock checks do not match a verified layout.");
+        } catch (IOException | RuntimeException failure) {
+            return FeatureAvailability.no("The Mega-unlock checks could not be read: " + failure.getMessage());
+        }
+    }
+
+    protected PatchResult applyEarlyPlayerMega(String battlePath, byte[] currentCode, int expectedCalls) {
+        if (earlyPlayerMegaApplied) return PatchResult.applied("Early player Mega access was already applied.");
+        byte[] before;
+        CtrEarlyMegaPatch.Plan plan;
+        try {
+            before = readFile(battlePath);
+            byte[] symbols = generationOfPokemon() == 6 ? readFile("static.crs") : null;
+            plan = CtrEarlyMegaPatch.plan(before, currentCode, symbols, generationOfPokemon(), expectedCalls);
+        } catch (IOException | RuntimeException failure) {
+            return PatchResult.notApplied("Could not read the Mega-unlock checks: " + failure.getMessage());
+        }
+        if (plan == null) return PatchResult.notApplied("The battle module's Mega-unlock checks do not match a verified layout.");
+        try {
+            writeFile(battlePath, plan.apply(before));
+        } catch (IOException | RuntimeException failure) {
+            try { writeFile(battlePath, before); }
+            catch (IOException | RuntimeException rollback) {
+                failure.addSuppressed(rollback);
+                throw new com.uprfvx.romio.exceptions.RomIOException(failure);
+            }
+            return PatchResult.notApplied("Early Mega patch was rolled back: " + failure.getMessage());
+        }
+        earlyPlayerMegaApplied = true;
+        return PatchResult.applied("Early player Mega access: " + plan.calls().size()
+                + " battle checks changed. A matching Mega Stone is still required. Story flags and gifts are preserved.");
+    }
 
 	private NCCH baseRom;
 	private NCCH gameUpdate;
@@ -92,6 +134,21 @@ public abstract class Abstract3DSRomHandler extends AbstractRomHandler {
 			} else {
 				throw new RomIOException(e);
 			}
+		}
+		// Added for YAO (24/11/2026): an expanded hack's RomFS can be larger than a 32-bit length. Azahar then needs a
+		// same-named external file beside the image. It is written from the finished image itself, never copied from
+		// anything older, and a failure only warns: the image is already complete and valid.
+		try {
+			NCCH.RomfsSidecar sidecar = NCCH.writeRomfsSidecar(filename);
+			if (sidecar != null) {
+				System.out.println("NCCH: this game's RomFS is larger than 2 GiB, so the external file "
+						+ sidecar.path() + " (" + sidecar.bytes() + " bytes, SHA-256 " + sidecar.sha256()
+						+ ") was written beside it. Keep both files together: the emulator loads the .romfs one.");
+			}
+		} catch (IOException | RuntimeException e) {
+			System.err.println("Warning: the game was written, but the external RomFS file it needs could not be written ("
+					+ e.getMessage() + "). Do not use an older .romfs file with it; free some disk space and randomize"
+					+ " again, or the emulator will not load this game.");
 		}
 		return true;
 	}
@@ -207,6 +264,17 @@ public abstract class Abstract3DSRomHandler extends AbstractRomHandler {
 
 	protected byte[] readFile(String location) throws IOException {
         return readFileInput(location).readFully();
+    }
+
+    /**
+     * Modified from FVX (24/11/2026): streamed CRC32 of a file, so a RomFS entry above 2 GiB does not have to be
+     * copied into a single array just to validate the ROM.
+     */
+    protected long readFileCRC32(String location) throws IOException {
+        if (gameUpdate != null && gameUpdate.hasFile(location)) {
+            return gameUpdate.getFileCRC32(location);
+        }
+        return baseRom.getFileCRC32(location);
     }
 
 	protected void writeFile(String location, byte[] data) throws IOException {
@@ -420,5 +488,156 @@ public abstract class Abstract3DSRomHandler extends AbstractRomHandler {
 	public boolean isEnglish() {
 		// 3DS games are multi-language, but they all include English so we default to true
 		return true;
+	}
+
+	// ------------------------------------------------------------------
+	// Extra language text banks (modified from FVX 15/10/2026)
+	//
+	// FVX used to write the English trainer class and trainer name lists over the text bank of every
+	// other language. Now the extra banks are only touched for entries the randomizer actually changed,
+	// and with names that were chosen for that language.
+	// ------------------------------------------------------------------
+
+	private static final String[][] SECONDARY_BANKS = {
+			{"fr", "Fr"}, {"it", "It"}, {"de", "De"}, {"es", "Es"}, {"ko", "Ko"},
+			{"ja-kana", "JaKana"}, {"ja-kanji", "JaKanji"},
+			{"zh-hans", "ZhSimplified"}, {"zh-hant", "ZhTraditional"}};
+
+	private final Map<String, List<String>> pendingSecondaryClassNames = new HashMap<>();
+	private final Map<String, List<String>> pendingSecondaryTrainerNames = new HashMap<>();
+
+	/** Path of the text GARC for the ROM entry file key, or null when the ROM entry lacks it. */
+	protected abstract String secondaryBankPath(String fileKey);
+
+	protected abstract int secondaryBankRomType();
+
+	protected abstract int trainerClassNamesTextIndex();
+
+	protected abstract int trainerNamesTextIndex();
+
+	/** Same as the ROM's trainers, trainer i has its name at text entry i + 1 (entry 0 is blank). */
+	protected abstract int trainerCount();
+
+	private String secondaryBankKey(String language) {
+		for (String[] bank : SECONDARY_BANKS) {
+			if (bank[0].equals(language)) {
+				return "TextStrings" + bank[1];
+			}
+		}
+		return null;
+	}
+
+	@Override
+	public List<String> getSecondaryTextLanguages() {
+		List<String> languages = new ArrayList<>();
+		for (String[] bank : SECONDARY_BANKS) {
+			if (secondaryBankPath("TextStrings" + bank[1]) != null) {
+				languages.add(bank[0]);
+			}
+		}
+		return languages;
+	}
+
+	protected List<String> readSecondaryText(String language, int textIndex) {
+		String key = secondaryBankKey(language);
+		String path = key == null ? null : secondaryBankPath(key);
+		if (path == null) {
+			return null;
+		}
+		try {
+			GARCArchive garc = readGARC(path, true);
+			return new ArrayList<>(N3DSTextHandler.readTexts(garc.getFile(textIndex), true, secondaryBankRomType()));
+		} catch (IOException | RuntimeException e) {
+			System.err.println("Could not read the " + language + " text bank: " + e);
+			return null;
+		}
+	}
+
+	/**
+	 * Writes only the entries of the bank that differ from the wanted ones. Wanted entry j lands at text entry
+	 * j + offset. Never throws: a bank that cannot be written is left as it was, with a warning.
+	 */
+	private void writeSecondaryChanges(String language, int textIndex, List<String> wanted, int offset) {
+		String key = secondaryBankKey(language);
+		String path = key == null ? null : secondaryBankPath(key);
+		if (path == null || wanted == null) {
+			return;
+		}
+		try {
+			GARCArchive garc = readGARC(path, true);
+			List<String> current = new ArrayList<>(
+					N3DSTextHandler.readTexts(garc.getFile(textIndex), true, secondaryBankRomType()));
+			boolean changed = false;
+			for (int j = 0; j < wanted.size(); j++) {
+				int k = j + offset;
+				String w = wanted.get(j);
+				if (w != null && k < current.size() && !w.equals(current.get(k))) {
+					current.set(k, w);
+					changed = true;
+				}
+			}
+			if (changed) {
+				byte[] oldRaw = garc.getFile(textIndex);
+				garc.setFile(textIndex, N3DSTextHandler.saveEntry(oldRaw, current, secondaryBankRomType()));
+				writeGARC(path, garc);
+			}
+		} catch (IOException | RuntimeException e) {
+			System.err.println("Warning: could not update the " + language + " text bank, it keeps its original names: " + e);
+		}
+	}
+
+	@Override
+	public List<String> getSecondaryTrainerClassNames(String language) {
+		List<String> bank = readSecondaryText(language, trainerClassNamesTextIndex());
+		if (bank == null) {
+			return null;
+		}
+		// aligned with getTrainerClasses(): pad or cut to its size
+		int size = getTrainerClasses().size();
+		List<String> aligned = new ArrayList<>(size);
+		for (int i = 0; i < size; i++) {
+			aligned.add(i < bank.size() ? bank.get(i) : null);
+		}
+		return aligned;
+	}
+
+	@Override
+	public void setSecondaryTrainerClassNames(String language, List<String> names) {
+		pendingSecondaryClassNames.put(language, names == null ? null : new ArrayList<>(names));
+	}
+
+	@Override
+	public List<String> getSecondaryTrainerNames(String language) {
+		List<String> bank = readSecondaryText(language, trainerNamesTextIndex());
+		if (bank == null) {
+			return null;
+		}
+		int size = trainerCount();
+		List<String> aligned = new ArrayList<>(size);
+		for (int i = 0; i < size; i++) {
+			aligned.add(i + 1 < bank.size() ? bank.get(i + 1) : null);
+		}
+		return aligned;
+	}
+
+	@Override
+	public void setSecondaryTrainerNames(String language, List<String> names) {
+		pendingSecondaryTrainerNames.put(language, names == null ? null : new ArrayList<>(names));
+	}
+
+	/** To be called by the subclass when it saves its trainer classes. */
+	protected void writePendingSecondaryClassNames() {
+		for (Map.Entry<String, List<String>> e : pendingSecondaryClassNames.entrySet()) {
+			writeSecondaryChanges(e.getKey(), trainerClassNamesTextIndex(), e.getValue(), 0);
+		}
+		pendingSecondaryClassNames.clear();
+	}
+
+	/** To be called by the subclass when it saves its trainers. */
+	protected void writePendingSecondaryTrainerNames() {
+		for (Map.Entry<String, List<String>> e : pendingSecondaryTrainerNames.entrySet()) {
+			writeSecondaryChanges(e.getKey(), trainerNamesTextIndex(), e.getValue(), 1);
+		}
+		pendingSecondaryTrainerNames.clear();
 	}
 }

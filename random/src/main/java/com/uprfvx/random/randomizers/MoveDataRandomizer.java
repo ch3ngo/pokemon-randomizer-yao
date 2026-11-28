@@ -6,13 +6,36 @@ import com.uprfvx.romio.gamedata.Move;
 import com.uprfvx.romio.gamedata.MoveCategory;
 import com.uprfvx.romio.romhandlers.RomHandler;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 public class MoveDataRandomizer extends Randomizer {
 
+    /**
+     * Added for YAO (24/11/2026): which moves the generic move data options changed, and which of power, accuracy,
+     * PP, type and category changed, parallel to {@code MoveEditor.Applied}. The description writer uses it to
+     * refresh a move's in-game text after a generic change instead of leaving the old numbers in place.
+     */
+    private final Map<Integer, Set<String>> genericChanges = new LinkedHashMap<>();
+
     public MoveDataRandomizer(RomHandler romHandler, Settings settings, Random random) {
         super(romHandler, settings, random);
+    }
+
+    /** The generically changed moves: move number to the fields that really changed. Read-only. */
+    public Map<Integer, Set<String>> getGenericChanges() {
+        return Collections.unmodifiableMap(genericChanges);
+    }
+
+    private void noteChange(Move move, String field, boolean changed) {
+        if (changed) {
+            genericChanges.computeIfAbsent(move.number, k -> new LinkedHashSet<>()).add(field);
+        }
     }
 
     // Makes sure to not touch move ID 165 (Struggle)
@@ -22,6 +45,7 @@ public class MoveDataRandomizer extends Randomizer {
         List<Move> moves = romHandler.getMoves();
         for (Move mv : moves) {
             if (mv != null && mv.internalId != MoveIDs.struggle && mv.power >= 10) {
+                int beforePower = mv.power;
                 // "Generic" damaging move to randomize power
                 if (random.nextInt(3) != 2) {
                     // "Regular" move
@@ -45,6 +69,7 @@ public class MoveDataRandomizer extends Randomizer {
                         mv.power = 5;
                     }
                 }
+                noteChange(mv, "power", mv.power != beforePower);
             }
         }
         changesMade = true;
@@ -54,6 +79,7 @@ public class MoveDataRandomizer extends Randomizer {
         List<Move> moves = romHandler.getMoves();
         for (Move mv : moves) {
             if (mv != null && mv.internalId != MoveIDs.struggle) {
+                int beforePp = mv.pp;
                 if (random.nextInt(3) != 2) {
                     // "average" PP: 15-25
                     mv.pp = random.nextInt(3) * 5 + 15;
@@ -61,6 +87,7 @@ public class MoveDataRandomizer extends Randomizer {
                     // "extreme" PP: 5-40
                     mv.pp = random.nextInt(8) * 5 + 5;
                 }
+                noteChange(mv, "pp", mv.pp != beforePp);
             }
         }
         changesMade = true;
@@ -70,6 +97,7 @@ public class MoveDataRandomizer extends Randomizer {
         List<Move> moves = romHandler.getMoves();
         for (Move mv : moves) {
             if (mv != null && mv.internalId != MoveIDs.struggle && mv.hitratio >= 5) {
+                double beforeAccuracy = mv.hitratio;
                 // "Sane" accuracy randomization
                 // Broken into three tiers based on original accuracy
                 // Designed to limit the chances of 100% accurate OHKO moves and
@@ -110,6 +138,7 @@ public class MoveDataRandomizer extends Randomizer {
                         mv.hitratio -= 5;
                     }
                 }
+                noteChange(mv, "accuracy", mv.hitratio != beforeAccuracy);
             }
         }
         changesMade = true;
@@ -119,7 +148,9 @@ public class MoveDataRandomizer extends Randomizer {
         List<Move> moves = romHandler.getMoves();
         for (Move mv : moves) {
             if (mv != null && mv.internalId != MoveIDs.struggle && mv.type != null) {
+                var beforeType = mv.type;
                 mv.type = romHandler.getTypeService().randomType(random);
+                noteChange(mv, "type", mv.type != beforeType);
             }
         }
         changesMade = true;
@@ -132,9 +163,11 @@ public class MoveDataRandomizer extends Randomizer {
         List<Move> moves = romHandler.getMoves();
         for (Move mv : moves) {
             if (mv != null && mv.internalId != MoveIDs.struggle && mv.category != MoveCategory.STATUS) {
+                MoveCategory beforeCategory = mv.category;
                 if (random.nextInt(2) == 0) {
                     mv.category = (mv.category == MoveCategory.PHYSICAL) ? MoveCategory.SPECIAL : MoveCategory.PHYSICAL;
                 }
+                noteChange(mv, "category", mv.category != beforeCategory);
             }
         }
         changesMade = true;

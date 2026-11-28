@@ -18,14 +18,14 @@ public class ByteArrayFileInput implements RomfsFileInput {
         return data.length;
     }
 
-    public void setPosition(int pos) {
+    public void setPosition(long pos) {
         if (pos < 0) {
             throw new IllegalArgumentException("pos must be >= 0");
         }
         if (pos >= data.length) {
             throw new IllegalArgumentException("pos must be < size");
         }
-        this.pos = pos;
+        this.pos = (int) pos;
     }
 
     public byte[] readFully() {

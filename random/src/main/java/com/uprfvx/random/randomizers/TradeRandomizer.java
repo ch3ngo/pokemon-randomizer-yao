@@ -30,7 +30,7 @@ public class TradeRandomizer extends Randomizer {
             int maxOT = romHandler.maxTradeOTNameLength();
             for (String trainername : customNames.trainerNames()) {
                 int len = romHandler.internalStringLength(trainername);
-                if (len <= maxOT && !trainerNames.contains(trainername)) {
+                if (len <= maxOT && !trainerNames.contains(trainername) && encodable(trainername)) {
                     trainerNames.add(trainername);
                 }
             }
@@ -43,7 +43,7 @@ public class TradeRandomizer extends Randomizer {
             int maxNN = romHandler.maxTradeNicknameLength();
             for (String nickname : customNames.pokemonNicknames()) {
                 int len = romHandler.internalStringLength(nickname);
-                if (len <= maxNN && !nicknames.contains(nickname)) {
+                if (len <= maxNN && !nicknames.contains(nickname) && encodable(nickname)) {
                     nicknames.add(nickname);
                 }
             }
@@ -124,6 +124,14 @@ public class TradeRandomizer extends Randomizer {
         // things that the game doesn't support should just be ignored
         romHandler.setInGameTrades(trades);
         changesMade = true;
+    }
+
+    /**
+     * Modified from FVX (15/10/2026): non-English games drop names their text format cannot encode.
+     * English keeps every name, as it always did.
+     */
+    private boolean encodable(String name) {
+        return CustomNamesSet.ENGLISH.equals(romHandler.getTextLanguage()) || romHandler.canEncodeText(name);
     }
 
     /**

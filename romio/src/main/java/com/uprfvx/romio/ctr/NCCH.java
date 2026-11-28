@@ -30,8 +30,10 @@ import filefunctions.IOFunctions;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
@@ -70,6 +72,12 @@ public class NCCH {
     private static final int romfs_magic_2 = 0x00000100;
     private static final int level3_header_size = 0x28;
     private static final int metadata_unused = 0xFFFFFFFF;
+
+    /**
+     * Modified from FVX (24/11/2026): size of the bounded buffer used to stream unchanged files between the input
+     * and output ROMs, and to hash/copy them, so single entries above 2 GiB never have to fit in one array.
+     */
+    public static final int STREAM_COPY_BUFFER_SIZE = 1 << 20;
 
     public NCCH(String filename, String productCode, String titleId) throws IOException {
         this.romFilename = filename;
@@ -236,11 +244,15 @@ public class NCCH {
         FileMetadata metadata = new FileMetadata(fileMetadataBlock, offset);
         String currentPath = rootPath + metadata.name;
         //System.out.println("NCCH: Visiting file " + currentPath);
-        RomfsFile file = new RomfsFile(
-                this, fileDataOffset + metadata.fileDataOffset,
-                (int) metadata.fileDataLength, // no Pokemon game has a file larger than unsigned int max
-                currentPath
-        );
+        // Modified from FVX (24/11/2026): keep the declared length in a long. Casting it to int made any entry
+        // above 2 GiB negative and aborted the whole ROM load.
+        long fileOffset = fileDataOffset + metadata.fileDataOffset;
+        long fileLength = metadata.fileDataLength;
+        if (fileLength < 0 || fileOffset < 0 || fileOffset + fileLength < 0) {
+            throw new RomIOException("RomFS entry " + currentPath + " has an invalid offset/length ("
+                    + fileOffset + ", " + fileLength + ")");
+        }
+        RomfsFile file = new RomfsFile(this, fileOffset, fileLength, currentPath);
         metadata.file = file;
         fileMetadataList.add(metadata);
         romfsFiles.put(currentPath, file);
@@ -282,8 +294,7 @@ public class NCCH {
             long newLogoOffset = header_and_exheader_size;
             fNew.seek(newLogoOffset);
             fNew.write(logo);
-            fNew.seek(0x198);
-            fNew.write((int) newLogoOffset / media_unit_size);
+            writeHeaderUnit(fNew, 0x198, newLogoOffset / media_unit_size);
         }
 
         // The plain region is even smaller (1KB) so repeat the same process
@@ -296,8 +307,7 @@ public class NCCH {
             long newPlainOffset = header_and_exheader_size + logoLength;
             fNew.seek(newPlainOffset);
             fNew.write(plain);
-            fNew.seek(0x190);
-            fNew.write((int) newPlainOffset / media_unit_size);
+            writeHeaderUnit(fNew, 0x190, newPlainOffset / media_unit_size);
         }
 
         // Update the SMDH so that Citra displays the seed in the title
@@ -307,19 +317,18 @@ public class NCCH {
         // Now, reconstruct the exefs based on our new version of .code and our new SMDH
         long newExefsOffset = header_and_exheader_size + logoLength + plainLength;
         long newExefsLength = rebuildExefs(fNew, newExefsOffset);
-        fNew.seek(0x1A0);
-        fNew.write((int) newExefsOffset / media_unit_size);
-        fNew.seek(0x1A4);
-        fNew.write((int) newExefsLength / media_unit_size);
+        writeHeaderUnit(fNew, 0x1A0, newExefsOffset / media_unit_size);
+        writeHeaderUnit(fNew, 0x1A4, newExefsLength / media_unit_size);
 
         // Then, reconstruct the romfs
         // TODO: Fix the yet-unsolved alignment issues in rebuildRomfs when you remove this align
         long newRomfsOffset = alignLong(header_and_exheader_size + logoLength + plainLength + newExefsLength, 4096);
         long newRomfsLength = rebuildRomfs(fNew, newRomfsOffset);
-        fNew.seek(0x1B0);
-        fNew.write((int) newRomfsOffset / media_unit_size);
-        fNew.seek(0x1B4);
-        fNew.write((int) newRomfsLength / media_unit_size);
+        writeHeaderUnit(fNew, 0x1B0, newRomfsOffset / media_unit_size);
+        // Modified from FVX (24/11/2026): write the full little-endian value. RandomAccessFile.write(int) writes one
+        // byte, so the old code only replaced the low byte of this field and kept the high bytes of the input size.
+        // That silently declared the wrong RomFS size whenever a rebuild changed it by more than 255 media units.
+        writeHeaderUnit(fNew, 0x1B4, newRomfsLength / media_unit_size);
 
         // Lastly, reconstruct the superblock hashes
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -330,11 +339,8 @@ public class NCCH {
         byte[] exefsSuperblockHash = digest.digest(exefsDataToHash);
         fNew.seek(0x1C0);
         fNew.write(exefsSuperblockHash);
-        int romfsHashRegionSize = FileFunctions.readIntFromFile(baseRom, ncchStartingOffset + 0x1B8) * media_unit_size;
-        byte[] romfsDataToHash = new byte[romfsHashRegionSize];
-        fNew.seek(newRomfsOffset);
-        fNew.readFully(romfsDataToHash);
-        byte[] romfsSuperblockHash = digest.digest(romfsDataToHash);
+        long romfsHashRegionSize = (long) FileFunctions.readIntFromFile(baseRom, ncchStartingOffset + 0x1B8) * media_unit_size;
+        byte[] romfsSuperblockHash = digestStreamedRegion(fNew, newRomfsOffset, romfsHashRegionSize, digest);
         fNew.seek(0x1E0);
         fNew.write(romfsSuperblockHash);
 
@@ -470,23 +476,26 @@ public class NCCH {
         // Using the new file metadata table, output the file data
         int fileDataOffset = IOFunctions.readFullInt(level3HeaderData, 0x24);
         long endOfFileDataOffset = 0;
+        // Modified from FVX (24/11/2026): unchanged files are streamed with a bounded buffer instead of being
+        // copied into a byte array of their full size. An entry above 2 GiB cannot be a Java array at all.
+        byte[] copyBuffer = new byte[STREAM_COPY_BUFFER_SIZE];
         for (FileMetadata metadata : fileMetadataList) {
             System.out.println("NCCH: Writing file " + metadata.file.getFullPath() + " to romfs");
             // Users have sent us bug reports with really bizarre errors here that seem to indicate
             // broken metadata; do this in a try-catch solely so we can log the metadata if we fail
             try {
-                byte[] fileData;
-                if (metadata.file.isChanged()) {
-                    fileData = metadata.file.getOverrideContents();
-                } else {
-                    fileData = new byte[metadata.file.getSize()];
-                    baseRom.seek(metadata.file.getOffset());
-                    baseRom.readFully(fileData);
-                }
                 long currentDataOffset = newLevel3Offset + fileDataOffset + metadata.fileDataOffset;
                 fNew.seek(currentDataOffset);
-                fNew.write(fileData);
-                endOfFileDataOffset = currentDataOffset + fileData.length;
+                long written;
+                if (metadata.file.isChanged()) {
+                    byte[] fileData = metadata.file.getOverrideContents();
+                    fNew.write(fileData);
+                    written = fileData.length;
+                } else {
+                    written = copyFileRegion(baseRom, metadata.file.getOffset(), metadata.file.getSize(),
+                            fNew, copyBuffer);
+                }
+                endOfFileDataOffset = currentDataOffset + written;
             } catch (Exception e) {
                 String message = String.format("Error when building romfs: File: %s, offset: %s, size: %s",
                         metadata.file.getFullPath(), metadata.offset, metadata.file.getSize());
@@ -508,35 +517,51 @@ public class NCCH {
         long newLevel1Offset = newLevel3Offset + alignLong(newLevel3HashdataSize, level3HashBlockSize);
         long newLevel2Offset = newLevel1Offset + alignLong(newLevel1HashdataSize, level1HashBlockSize);
         long newFileEndingOffset = alignLong(newLevel2Offset + newLevel2HashdataSize, level2HashBlockSize);
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        byte[] dataToHash = new byte[level3HashBlockSize];
-        for (long i = 0; i < numberOfLevel3HashBlocks; i++) {
-            fNew.seek(newLevel3Offset + (i * level3HashBlockSize));
-            fNew.readFully(dataToHash);
-            byte[] hash = digest.digest(dataToHash);
-            fNew.seek(newLevel2Offset + (i * 0x20));
-            fNew.write(hash);
+        if (newLevel2HashdataSize > Integer.MAX_VALUE || newLevel1HashdataSize > Integer.MAX_VALUE) {
+            throw new RomIOException("Rebuilt RomFS is too large to hash in memory (" + newLevel2HashdataSize
+                    + " byte hash table)");
         }
-        while (fNew.getFilePointer() != newFileEndingOffset) {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+
+        // Zero-pad the level 3 region to a whole number of hash blocks before hashing it.
+        fNew.seek(newLevel3EndingOffset);
+        long level3PaddedEnd = newLevel3Offset + alignLong(newLevel3HashdataSize, level3HashBlockSize);
+        while (fNew.getFilePointer() < level3PaddedEnd) {
             fNew.writeByte(0);
         }
 
+        // Build level 2 (hashes of file data) in memory: one 32 byte hash per level 3 block. The array is rounded
+        // up to a whole number of level 2 blocks so the tail is explicit zero padding, not stale file content.
+        int level2TableSize = (int) alignLong(newLevel2HashdataSize, level2HashBlockSize);
+        byte[] level2Hashes = new byte[level2TableSize];
+        byte[] dataToHash = new byte[level3HashBlockSize];
+        fNew.seek(newLevel3Offset);
+        for (long i = 0; i < numberOfLevel3HashBlocks; i++) {
+            fNew.readFully(dataToHash);
+            byte[] hash = digest.digest(dataToHash);
+            System.arraycopy(hash, 0, level2Hashes, (int) (i * 0x20), hash.length);
+        }
+        fNew.seek(newLevel2Offset);
+        fNew.write(level2Hashes);
+
         // Now that level 2 (hashes of file data) is done, construct level 1 (hashes of
         // hashes of file data) and the master hash/level 0 (hashes of level 1)
-        dataToHash = new byte[level2HashBlockSize];
+        int level1TableSize = (int) alignLong(newLevel1HashdataSize, level1HashBlockSize);
+        byte[] level1Hashes = new byte[level1TableSize];
+        byte[] level2Block = new byte[level2HashBlockSize];
         for (long i = 0; i < numberOfLevel2HashBlocks; i++) {
-            fNew.seek(newLevel2Offset + (i * level2HashBlockSize));
-            fNew.readFully(dataToHash);
-            byte[] hash = digest.digest(dataToHash);
-            fNew.seek(newLevel1Offset + (i * 0x20));
-            fNew.write(hash);
+            System.arraycopy(level2Hashes, (int) (i * level2HashBlockSize), level2Block, 0, level2HashBlockSize);
+            byte[] hash = digest.digest(level2Block);
+            System.arraycopy(hash, 0, level1Hashes, (int) (i * 0x20), hash.length);
         }
-        long numberOfLevel1HashBlocks = alignLong(newLevel1HashdataSize, level1HashBlockSize) / level1HashBlockSize;
-        dataToHash = new byte[level1HashBlockSize];
+        fNew.seek(newLevel1Offset);
+        fNew.write(level1Hashes);
+
+        long numberOfLevel1HashBlocks = level1TableSize / level1HashBlockSize;
+        byte[] level1Block = new byte[level1HashBlockSize];
         for (long i = 0; i < numberOfLevel1HashBlocks; i++) {
-            fNew.seek(newLevel1Offset + (i * level1HashBlockSize));
-            fNew.readFully(dataToHash);
-            byte[] hash = digest.digest(dataToHash);
+            System.arraycopy(level1Hashes, (int) (i * level1HashBlockSize), level1Block, 0, level1HashBlockSize);
+            byte[] hash = digest.digest(level1Block);
             fNew.seek(newRomfsOffset + 0x60 + (i * 0x20));
             fNew.write(hash);
         }
@@ -545,7 +570,12 @@ public class NCCH {
         long level1LogicalOffset = 0;
         long level2LogicalOffset = alignLong(newLevel1HashdataSize, level1HashBlockSize);
         long level3LogicalOffset = alignLong(level2LogicalOffset + newLevel2HashdataSize, level2HashBlockSize);
-        IOFunctions.writeFullInt(romfsHeaderData, 0x08, (int) numberOfLevel1HashBlocks * 0x20);
+        long newMasterHashSize = numberOfLevel1HashBlocks * 0x20;
+        if (0x60 + newMasterHashSize > (newLevel3Offset - newRomfsOffset)) {
+            throw new RomIOException("Rebuilt RomFS master hash table would overlap the level 3 data ("
+                    + newMasterHashSize + " bytes)");
+        }
+        IOFunctions.writeFullInt(romfsHeaderData, 0x08, (int) newMasterHashSize);
         IOFunctions.writeFullLong(romfsHeaderData, 0x0C, level1LogicalOffset);
         IOFunctions.writeFullLong(romfsHeaderData, 0x14, newLevel1HashdataSize);
         IOFunctions.writeFullLong(romfsHeaderData, 0x24, level2LogicalOffset);
@@ -565,8 +595,61 @@ public class NCCH {
         return newRomfsLength;
     }
 
+    /**
+     * Modified from FVX (24/11/2026): writes a 4-byte little-endian NCCH header field. The previous calls used
+     * {@link RandomAccessFile#write(int)}, which writes a single byte, leaving the rest of the field as it was in the
+     * input header.
+     */
+    private static void writeHeaderUnit(RandomAccessFile f, long offset, long units) throws IOException {
+        byte[] field = new byte[4];
+        IOFunctions.writeFullInt(field, 0, (int) units);
+        f.seek(offset);
+        f.write(field);
+    }
+
+    /**
+     * Modified from FVX (24/11/2026): copies exactly {@code length} bytes from one file region to another using a
+     * bounded buffer, so entries larger than 2 GiB can be preserved without loading them into an array.
+     * @return the number of bytes copied.
+     */
+    private static long copyFileRegion(RandomAccessFile source, long sourceOffset, long length,
+                                       RandomAccessFile target, byte[] buffer) throws IOException {
+        source.seek(sourceOffset);
+        long remaining = length;
+        while (remaining > 0) {
+            int wanted = (int) Math.min(buffer.length, remaining);
+            int read = source.read(buffer, 0, wanted);
+            if (read <= 0) {
+                throw new IOException("Unexpected end of input while copying " + length + " bytes at " + sourceOffset);
+            }
+            target.write(buffer, 0, read);
+            remaining -= read;
+        }
+        return length;
+    }
+
+    /**
+     * Modified from FVX (24/11/2026): hashes a region in bounded chunks. The NCCH superblock hash region is small
+     * on Pokemon games, but streaming keeps this independent of the region size.
+     */
+    private static byte[] digestStreamedRegion(RandomAccessFile source, long offset, long length,
+                                               MessageDigest digest) throws IOException {
+        source.seek(offset);
+        byte[] buffer = new byte[STREAM_COPY_BUFFER_SIZE];
+        long remaining = length;
+        digest.reset();
+        while (remaining > 0) {
+            int wanted = (int) Math.min(buffer.length, remaining);
+            source.readFully(buffer, 0, wanted);
+            digest.update(buffer, 0, wanted);
+            remaining -= wanted;
+        }
+        return digest.digest();
+    }
+
     private byte[] updateFileMetadataTable(int fileMetadataTableLength) {
-        fileMetadataList.sort((FileMetadata f1, FileMetadata f2) -> (int) (f1.fileDataOffset - f2.fileDataOffset));
+        // Modified from FVX (24/11/2026): compare as long, subtracting two long offsets can overflow an int.
+        fileMetadataList.sort((FileMetadata f1, FileMetadata f2) -> Long.compare(f1.fileDataOffset, f2.fileDataOffset));
         byte[] fileMetadataTable = new byte[fileMetadataTableLength];
         int currentTableOffset = 0;
         long currentFileDataOffset = 0;
@@ -762,6 +845,25 @@ public class NCCH {
         }
     }
 
+    /**
+     * Modified from FVX (24/11/2026): streams the CRC32 of a RomFS entry. Used instead of reading whole entries,
+     * because an expanded hack can ship entries above 2 GiB.
+     * @throws IOException if the file does not exist.
+     */
+    public long getFileCRC32(String filename) throws IOException {
+        RomfsFile file = romfsFiles.get(filename);
+        if (file == null) {
+            throw new IOException("RomFS file not found: " + filename);
+        }
+        return file.getOriginalCRC();
+    }
+
+    /** The declared size of a RomFS entry, or -1 when it does not exist. */
+    public long getFileSize(String filename) {
+        RomfsFile file = romfsFiles.get(filename);
+        return file == null ? -1 : file.getSize();
+    }
+
     public void writeFile(String filename, byte[] data) throws IOException {
         if (romfsFiles.containsKey(filename)) {
             romfsFiles.get(filename).writeOverride(data);
@@ -945,6 +1047,109 @@ public class NCCH {
         } catch (IOException e) {
             throw new RomIOException(e);
         }
+    }
+
+    /**
+     * Added for YAO (24/11/2026): an external RomFS file that an emulator needs next to a game image whose RomFS does
+     * not fit in a signed 32-bit length.
+     *
+     * @param path the file that was written
+     * @param bytes its size, which is the RomFS size minus the RomFS header page
+     * @param sha256 the SHA-256 of the written bytes, so the file can be matched to the image
+     */
+    public record RomfsSidecar(Path path, long bytes, String sha256) { }
+
+    /** Largest RomFS size a 32-bit reader can still address without the external file. */
+    public static final long MAX_ADDRESSABLE_ROMFS_SIZE = 0x7FFFFFFFL;
+
+    /**
+     * Added for YAO (24/11/2026): writes the `<image>.romfs` file that Azahar loads for a game whose RomFS is larger
+     * than 32 bits. Its built-in reader narrows the size, so the same-named external file takes precedence. The
+     * external file holds the RomFS Level 3 data, which starts 0x1000 bytes into the RomFS and runs to its end; this
+     * region and offset were confirmed against a sidecar that boots the unrandomized image.
+     *
+     * @return the written file, or {@code null} when the image's RomFS is small enough to need no external file
+     * @throws IOException if the image cannot be read or the declared RomFS does not match the file
+     */
+    public static RomfsSidecar writeRomfsSidecar(String imageFilename) throws IOException {
+        return writeRomfsSidecar(imageFilename, MAX_ADDRESSABLE_ROMFS_SIZE);
+    }
+
+    /**
+     * The same as {@link #writeRomfsSidecar(String)}, with an explicit size threshold so a small test image can use
+     * the code path without allocating gigabytes.
+     */
+    static RomfsSidecar writeRomfsSidecar(String imageFilename, long minimumRomfsSize) throws IOException {
+        Path image = Paths.get(imageFilename);
+        long imageSize = Files.size(image);
+        long ncchOffset;
+        long romfsOffset;
+        long romfsSize;
+        try (RandomAccessFile file = new RandomAccessFile(image.toFile(), "r")) {
+            byte[] header = new byte[0x200];
+            file.seek(0);
+            file.readFully(header);
+            String magic = new String(header, ncch_and_ncsd_magic_offset, 4, StandardCharsets.US_ASCII);
+            if (magic.equals("NCSD")) {
+                // Same fixed distance the rest of this class uses: the NCSD partition table stores it in 512 byte units.
+                ncchOffset = Integer.toUnsignedLong(IOFunctions.readFullInt(header, 0x120)) * media_unit_size;
+            } else if (magic.equals("NCCH")) {
+                ncchOffset = 0;
+            } else {
+                throw new IOException("the output is not a 3DS NCCH or NCSD image");
+            }
+            file.seek(ncchOffset);
+            byte[] ncchHeader = new byte[0x200];
+            file.readFully(ncchHeader);
+            if (!new String(ncchHeader, ncch_and_ncsd_magic_offset, 4, StandardCharsets.US_ASCII).equals("NCCH")) {
+                throw new IOException("no NCCH header at offset " + ncchOffset);
+            }
+            romfsOffset = ncchOffset
+                    + Integer.toUnsignedLong(IOFunctions.readFullInt(ncchHeader, 0x1B0)) * media_unit_size;
+            romfsSize = Integer.toUnsignedLong(IOFunctions.readFullInt(ncchHeader, 0x1B4)) * media_unit_size;
+        }
+        if (romfsSize <= minimumRomfsSize) {
+            return null;
+        }
+        if (romfsOffset <= 0 || romfsSize <= 0x1000) {
+            throw new IOException("the output declares an empty RomFS (offset " + romfsOffset + ", size " + romfsSize + ")");
+        }
+        long start = romfsOffset + 0x1000;
+        long length = romfsSize - 0x1000;
+        if (start < romfsOffset || start + length < start || start + length > imageSize) {
+            throw new IOException("the output declares a RomFS of " + romfsSize + " bytes at offset " + romfsOffset
+                    + ", which does not fit in the " + imageSize + " byte file");
+        }
+        Path target = image.resolveSibling(image.getFileName().toString() + ".romfs");
+        Path partial = image.resolveSibling(image.getFileName().toString() + ".romfs.part");
+        Files.deleteIfExists(partial);
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+        byte[] buffer = new byte[STREAM_COPY_BUFFER_SIZE];
+        try (RandomAccessFile in = new RandomAccessFile(image.toFile(), "r");
+             OutputStream out = new BufferedOutputStream(Files.newOutputStream(partial), STREAM_COPY_BUFFER_SIZE)) {
+            in.seek(start);
+            long remaining = length;
+            while (remaining > 0) {
+                int wanted = (int) Math.min(buffer.length, remaining);
+                int read = in.read(buffer, 0, wanted);
+                if (read < 0) {
+                    throw new IOException("the image ended before the declared RomFS size");
+                }
+                out.write(buffer, 0, read);
+                digest.update(buffer, 0, read);
+                remaining -= read;
+            }
+        } catch (IOException | RuntimeException e) {
+            Files.deleteIfExists(partial);
+            throw e;
+        }
+        Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING);
+        return new RomfsSidecar(target, length, HexFormat.of().formatHex(digest.digest()));
     }
 
     private static class ExefsFileHeader {

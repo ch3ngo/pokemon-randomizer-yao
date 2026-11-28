@@ -57,6 +57,20 @@ public class FreedSpace {
 
     protected final LinkedList<FreedChunk> freedChunks = new LinkedList<>();
 
+    /** Modified from FVX (23/10/2026): immutable allocator checkpoint for transactional ROM edits. */
+    public record Range(int start, int length) { }
+
+    public java.util.List<Range> snapshot() {
+        return freedChunks.stream().map(c -> new Range(c.start, c.getLength())).toList();
+    }
+
+    public void restore(java.util.List<Range> checkpoint) {
+        freedChunks.clear();
+        for (Range range : checkpoint) {
+            freedChunks.add(new FreedChunk(range.start(), range.start() + range.length() - 1));
+        }
+    }
+
     public void free(int start, int length) {
         // System.out.printf("freeing %d bytes starting from 0x%x.%n", length, start);
         if (length < 1) {
@@ -121,6 +135,27 @@ public class FreedSpace {
 
         } else {
             leftNeighbor.end = toFree.end;
+        }
+    }
+
+    /** Modified from FVX (23/10/2026): reserve verified fixed-address code/data without declaring new free space. */
+    public void claim(int start, int length) {
+        long end = start + (long) length;
+        if (start < 0 || length < 0 || end > Integer.MAX_VALUE) throw new IllegalArgumentException("Invalid claimed range");
+        if (length == 0) return;
+        var iterator = freedChunks.listIterator();
+        while (iterator.hasNext()) {
+            FreedChunk chunk = iterator.next();
+            if (chunk.end < start) continue;
+            if (chunk.start >= end) break;
+            if (start <= chunk.start && end > chunk.end) iterator.remove();
+            else if (start <= chunk.start) chunk.start = (int) end;
+            else if (end > chunk.end) chunk.end = start - 1;
+            else {
+                int right = chunk.end;
+                chunk.end = start - 1;
+                iterator.add(new FreedChunk((int) end, right));
+            }
         }
     }
 
