@@ -59,3 +59,6 @@ roms/*
 random/src/main/resources/data/custom_player_graphics/local/
 dist/
 /data/
+
+# Generated wiki site output
+docs/wiki-site/dist/

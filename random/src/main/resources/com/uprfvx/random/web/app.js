@@ -280,33 +280,32 @@ function showTip(target, text) {
   el.style.top = clamp(y, 8, innerHeight - hgt - 8) + 'px';
 }
 function hideTip() { (tip.el || $('#tip')).classList.remove('show'); }
-// Added (12/10/2026, web UI feedback round 3): settings the upstream project documents on its wiki (which
-// evolutions change, which items count as bad, how "similar strength" is decided...) open that page when the
-// "i" is clicked, and say so in the tooltip. Settings with no wiki page behave exactly as before. The map is
-// keyed by the native setting key; every anchor was checked against the live upstream site.
-const WIKI_BASE = 'https://upr-fvx.github.io/universal-pokemon-randomizer-fvx/wikipages/';
+// Updated (03/12/2026): points every "i" wiki link to our own bilingual YAO Wiki at pokerandom-yao.chengo.dev
+// (automatically opening /es/ when the interface is in Spanish).
+const WIKI_BASE = 'https://pokerandom-yao.chengo.dev/';
 const WIKI = (() => {
   const m = {};
-  const set = (keys, page) => keys.forEach((k) => { m[k] = WIKI_BASE + page; });
-  set(['changeImpossibleEvolutions'], 'evolutions.html#change-impossible-evolutions');
-  set(['makeEvolutionsEasier', 'makeEvolutionsEasierLvl'], 'evolutions.html#make-evolutions-easier');
-  set(['removeTimeBasedEvolutions'], 'evolutions.html#remove-time-based-evolutions');
-  set(['bstFollowEvolutions', 'baseStatsFollowEvolutions', 'abilitiesFollowEvolutions', 'tmsFollowEvolutions', 'tutorFollowEvolutions'], 'evolutions.html#follow-evolutions-settings');
-  set(['estimateLevelForEvolutionImprovements'], 'estimatedLevels.html');
-  set(['updateMoves', 'updateMovesToGeneration'], 'moves.html#updated-moves');
-  set(['updateBaseStats', 'updateBaseStatsToGeneration'], 'pokemon_base_statistics.html#updated-base-stats');
-  set(['movesetsForceGoodDamaging', 'movesetsGoodDamagingPercent', 'tmsForceGoodDamaging', 'tmsGoodDamagingPercent', 'tutorsForceGoodDamaging', 'tutorsGoodDamagingPercent'], 'movesets.html#good-damaging-moves');
-  set(['trainersUsePokemonOfSimilarStrength', 'similarStrengthEncounters', 'evosSimilarStrength'], 'pokemon_base_statistics.html#similar-strength');
-  set(['limitMainGameLegendaries'], 'static_pokemon.html#limit-main-game-legendaries');
-  set(['useMinimumCatchRate', 'minimumCatchRateLevel'], 'wild_pokemon.html#minimum-catch-rate-odds');
-  set(['banBadRandomFieldItems', 'banBadRandomShopItems', 'banBadRandomPickupItems'], 'items.html#bad-items');
-  set(['randomizeMoveNames'], 'new_feature_summary.html#move-name-randomization');
-  set(['battleStyle'], 'new_feature_summary.html#battle-style-randomization');
-  set(['typeEffectivenessMod'], 'new_feature_summary.html#type-effectiveness-randomization');
-  set(['pokemonPalettesMod'], 'new_feature_summary.html#pokemon-palette-randomization');
-  set(['trainersUseLocalPokemon'], 'new_feature_summary.html#use-local-pokemon');
+  const set = (keys, page) => keys.forEach((k) => { m[k] = page + '#' + k; });
+  set(['changeImpossibleEvolutions', 'makeEvolutionsEasier', 'makeEvolutionsEasierLvl', 'removeTimeBasedEvolutions',
+       'bstFollowEvolutions', 'baseStatsFollowEvolutions', 'abilitiesFollowEvolutions',
+       'estimateLevelForEvolutionImprovements', 'updateBaseStats', 'updateBaseStatsToGeneration',
+       'evosSimilarStrength', 'pokemonPalettesMod'], 'options/pokemon.html');
+  set(['tmsFollowEvolutions', 'tutorFollowEvolutions', 'updateMoves', 'updateMovesToGeneration',
+       'movesetsForceGoodDamaging', 'movesetsGoodDamagingPercent', 'tmsForceGoodDamaging',
+       'tmsGoodDamagingPercent', 'tutorsForceGoodDamaging', 'tutorsGoodDamagingPercent',
+       'randomizeMoveNames'], 'options/moves.html');
+  set(['trainersUsePokemonOfSimilarStrength', 'battleStyle', 'trainersUseLocalPokemon'], 'options/trainers.html');
+  set(['similarStrengthEncounters', 'limitMainGameLegendaries', 'useMinimumCatchRate', 'minimumCatchRateLevel'], 'options/wild.html');
+  set(['banBadRandomFieldItems', 'banBadRandomShopItems', 'banBadRandomPickupItems'], 'options/items.html');
+  set(['typeEffectivenessMod'], 'options/misc.html');
   return m;
 })();
+
+function wikiUrl(rel) {
+  if (!rel) return '';
+  if (/^https?:\/\//.test(rel)) return rel;
+  return WIKI_BASE + (I18N.lang === 'es' ? 'es/' : '') + rel;
+}
 
 function infoButton(text, wiki) {
   if (!text && !wiki) return null;
@@ -321,7 +320,7 @@ function infoButton(text, wiki) {
   b.addEventListener('blur', hideTip);
   b.addEventListener('click', (e) => {
     e.preventDefault();
-    if (wiki) window.open(wiki, '_blank', 'noopener');
+    if (wiki) window.open(wikiUrl(wiki), '_blank', 'noopener');
     else showTip(b, shown);
   });
   return b;

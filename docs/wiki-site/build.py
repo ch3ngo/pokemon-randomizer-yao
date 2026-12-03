@@ -1,0 +1,783 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Zero-dependency bilingual (EN + ES) static wiki generator for Pokemon Randomizer YAO.
+
+Reads settings-meta.json, Settings.java (for exact default values), i18n-es.json,
+and guides_data.py to generate a complete static site in docs/wiki-site/dist/
+ready for Cloudflare Pages or GitHub Pages at pokerandom-yao.chengo.dev.
+"""
+
+import html
+import json
+import os
+import re
+import shutil
+from pathlib import Path
+
+from guides_data import GUIDES
+
+ROOT = Path(__file__).resolve().parents[2]
+SITE_DIR = Path(__file__).resolve().parent
+DIST = SITE_DIR / "dist"
+
+SETTINGS_META_PATH = ROOT / "random/src/main/resources/com/uprfvx/random/web/settings-meta.json"
+SETTINGS_JAVA_PATH = ROOT / "random/src/main/java/com/uprfvx/random/Settings.java"
+I18N_ES_PATH = ROOT / "random/src/main/resources/com/uprfvx/random/web/i18n-es.json"
+IMAGES_DIR = ROOT / "docs/images"
+
+VERSION_TAG = "v1.2.0-dev"
+DOMAIN = "pokerandom-yao.chengo.dev"
+
+# YAO-specific options per UI section (exact defaults matching YaoSettings.java & app.js)
+YAO_SECTION_OPTIONS = {
+    "general": [
+        {
+            "key": "levelModifier",
+            "en_label": "Overall level modifier",
+            "es_label": "Modificador de nivel global",
+            "default": "0% (Off)",
+            "type": "int (-90% to +300%)",
+            "en_desc": "Applies one percentage to trainer, wild, static, gift and Totem levels, with a live boss level caps preview. Overrides and blocks the four individual level modifiers so percentages never multiply together. The first rival battle is never raised.",
+            "es_desc": "Aplica un unico porcentaje a los niveles de entrenadores, salvajes, estaticos, regalos y Totems, con vista en vivo de los levelcaps de jefes. Sustituye y bloquea los cuatro modificadores individuales para que nunca se multipliquen entre si. El primer combate contra el rival nunca sube.",
+        },
+        {
+            "key": "independentSectionSeeds",
+            "en_label": "Independent per-section RNG seeding",
+            "es_label": "Semillas RNG independientes por seccion",
+            "default": "true (On)",
+            "type": "boolean",
+            "en_desc": "Derives an independent deterministic sub-seed for every randomization stage from the master seed. Lets you tweak settings mid-run from your base ROM and keep every untouched section identical.",
+            "es_desc": "Deriva una sub-semilla determinista independiente para cada fase desde la semilla principal. Permite ajustar opciones a mitad de partida desde la ROM base manteniendo identicas las secciones sin cambios.",
+        },
+        {
+            "key": "starterReroll",
+            "en_label": "Starter reroll counter",
+            "es_label": "Contador de reroll de iniciales",
+            "default": "0",
+            "type": "int (0 to 10000)",
+            "en_desc": "Incremented automatically when clicking 'Reroll starters only' in Spoiler Peek. Changes only the starter trio RNG stream while keeping every other randomized section identical.",
+            "es_desc": "Se incrementa automaticamente al pulsar 'Rerollear solo iniciales' en el Vistazo de spoilers. Cambia unicamente los 3 iniciales manteniendo el resto del juego identico.",
+        },
+    ],
+    "pokemon": [
+        {
+            "key": "excludedAbilities",
+            "en_label": "Excluded abilities",
+            "es_label": "Habilidades excluidas",
+            "default": "[] (None)",
+            "type": "list of ability IDs",
+            "en_desc": "Bans specific abilities from the randomizer pool (in addition to Wonder Guard, trapping, negative and bad ability filters). Searchable by both localized ROM name and ROM description, with automatic fallback if fewer than 3 abilities remain.",
+            "es_desc": "Excluye habilidades concretas del pool del randomizer (ademas de Superguarda y los filtros nativos). Buscable tanto por nombre como por descripcion leida de la ROM, con fallback seguro si quedan menos de 3.",
+        },
+        {
+            "key": "boostFloor",
+            "en_label": "Stat booster (BST floor & percent)",
+            "es_label": "Potenciador de estadisticas (BST minimo y porcentaje)",
+            "default": "0 (Off)",
+            "type": "int (BST floor / %)",
+            "en_desc": "Automatically boosts weak Pokemon below a chosen Base Stat Total floor or raises their stats by a percentage.",
+            "es_desc": "Mejora automaticamente los Pokemon debiles por debajo de un BST minimo o sube sus estadisticas por porcentaje.",
+        },
+        {
+            "key": "statEdits",
+            "en_label": "Pokemon modifier (stats & types)",
+            "es_label": "Modificador de Pokemon (estadisticas y tipos)",
+            "default": "[] (None)",
+            "type": "list of per-species edits",
+            "en_desc": "Fine-tune individual base stats (quick % or per-stat values) and primary/secondary types for any species, including Mega forms independently.",
+            "es_desc": "Ajusta estadisticas base individuales (porcentaje rapido o valor exacto por stat) y tipos de cualquier especie, incluyendo Megas de forma independiente.",
+        },
+        {
+            "key": "evolutions",
+            "en_label": "Custom evolutions & slot inspector",
+            "es_label": "Evoluciones personalizadas e inspector de huecos",
+            "default": "[] (None)",
+            "type": "list of evolution edits/removals",
+            "en_desc": "Inspect any Pokemon's current evolutions, see occupied/free slots (e.g. Eevee 7/7), edit triggers directly, add new evolutions, or remove existing ones.",
+            "es_desc": "Inspecciona las evoluciones actuales de cualquier Pokemon, revisa huecos libres (como Eevee 7/7), edita requisitos directamente, anade nuevas evoluciones o elimina existentes.",
+        },
+        {
+            "key": "fullyEvolvedByLevel",
+            "en_label": "Every Pokemon is fully evolved by level X",
+            "es_label": "Todos los Pokemon evolucionan completamente al nivel X",
+            "default": "0 (Off)",
+            "type": "int (15 to 100, 0 = Off)",
+            "en_desc": "Condenses late level-up evolution thresholds down to the chosen level (middle stages scaled to 75%). Runs before trainer generation, so rivals, gym leaders and all trainers follow it too when 'Trainers Evolve their Pokemon' is enabled.",
+            "es_desc": "Reduce los niveles altos de evolucion hasta el nivel elegido (etapas intermedias al 75%). Se aplica antes de generar entrenadores, asi que rivales, lideres y demas entrenadores tambien lo siguen si 'Trainers Evolve their Pokemon' esta activo.",
+        },
+        {
+            "key": "stoneEvolutionsAlsoLevel",
+            "en_label": "Stone evolutions also by level",
+            "es_label": "Evoluciones por piedra tambien por nivel",
+            "default": "false (Off)",
+            "type": "boolean",
+            "en_desc": "Adds distinct, non-colliding level-up evolution routes to single- and multi-branch stone evolutions where free slots exist while keeping the original stone method.",
+            "es_desc": "Anade rutas de evolucion por nivel sin colisiones a evoluciones por piedra simples y ramificadas cuando existen huecos libres, manteniendo ademas la piedra original.",
+        },
+        {
+            "key": "stoneEvolutionLearnsets",
+            "en_label": "Stone-evolution learnsets",
+            "es_label": "Movimientos por nivel para evoluciones por piedra",
+            "default": "false (Off)",
+            "type": "boolean",
+            "en_desc": "Grants stone-evolved Pokemon new random moves at their pre-evolution's missing learning levels while preserving their own moves.",
+            "es_desc": "Otorga nuevos movimientos randomizados a evoluciones por piedra en los niveles de aprendizaje que les faltaban respecto a su preevolucion.",
+        },
+    ],
+    "moves": [
+        {
+            "key": "excludedMovesAll",
+            "en_label": "Excluded moves (All / TMs / Tutors / Learnsets)",
+            "es_label": "Movimientos excluidos (Todos / MT / Tutores / Por nivel)",
+            "default": "[] (None)",
+            "type": "4 scoped move ID lists",
+            "en_desc": "Ban specific moves completely (All random pools) or only from TMs, Move Tutors, or random level-up learnsets. Uses localized ROM move names and falls back safely if a pool would become too small.",
+            "es_desc": "Excluye movimientos concretos de todos los pools o unicamente de MT, Tutores o learnsets por nivel. Usa los nombres reales de la ROM con fallback seguro.",
+        },
+        {
+            "key": "moveEdits",
+            "en_label": "Move modifier",
+            "es_label": "Modificador de movimientos",
+            "default": "[] (None)",
+            "type": "list of per-move edits",
+            "en_desc": "Edit individual moves (power, accuracy, PP, type, category, priority, status/stat chances) and automatically rewrite their in-game descriptions in English and Spanish.",
+            "es_desc": "Edita movimientos individuales (potencia, precision, PP, tipo, categoria, prioridad y efectos secundarios) reescribiendo automaticamente su descripcion en ingles y espanol.",
+        },
+        {
+            "key": "healingMovePp",
+            "en_label": "Recovery & boosting move PP caps",
+            "es_label": "Limites de PP para curacion y boosteo",
+            "default": "0 (Off)",
+            "type": "int (0 = Off, 1 to 40)",
+            "en_desc": "Sets a separate base PP cap for recovery moves (Recover, Roost, Synthesis...) and strong stat-boosting moves (Swords Dance, Dragon Dance, Quiver Dance...).",
+            "es_desc": "Establece un limite global de PP base para movimientos de curacion (Recuperacion, Respiro, Sintesis...) y de boosteo fuerte (Danza Espada, Danza Dragon, Danza Aleteo...).",
+        },
+    ],
+    "difficulty": [
+        {
+            "key": "difficultyPresets",
+            "en_label": "Difficulty presets",
+            "es_label": "Perfiles de dificultad",
+            "default": "Custom / Regular",
+            "type": "quick preset bar",
+            "en_desc": "One-click starting points: Easy, Regular, Hard, Challenge, and Completely Random. Sets trainer levels, extra Pokemon, better movesets, held items, gauntlet cap, and strict level caps in one click while allowing full fine-tuning.",
+            "es_desc": "Puntos de partida rapidos: Facil, Normal, Dificil, Desafio y Totalmente random. Configura niveles, Pokemon extra, mejores movesets, objetos, limite de gauntlets y levelcaps en un clic.",
+        },
+        {
+            "key": "incrementalMovesets",
+            "en_label": "Better movesets granular rules",
+            "es_label": "Reglas granulares de mejores movesets",
+            "default": "All true (On)",
+            "type": "4 booleans (incrementalMovesets, movesetsMatchStats, movesetsDropWeakLate, movesetsAllowStatus)",
+            "en_desc": "Fine-tune Better Movesets: scale preferred power smoothly by level/stage (~50 early gyms to ~85 Elite Four), match Physical/Special/Mixed stats, drop weak filler moves in later stages, and allow/disallow status moves (max 2, min 2 attacks).",
+            "es_desc": "Ajusta Mejores movesets al detalle: curva progresiva por nivel/fase (~50 primeros gimnasios a ~85 Alto Mando), ajuste Fisico/Especial/Mixto, eliminar ataques debiles en fases avanzadas y permitir/bloquear movimientos de estado.",
+        },
+        {
+            "key": "gauntletMode",
+            "en_label": "Gauntlet-safe extra Pokemon",
+            "es_label": "Pokemon extra seguros en gauntlets",
+            "default": "cap (max 3 Pokemon)",
+            "type": "enum (cap, skip, last_only, off) + int cap (1 to 6)",
+            "en_desc": "Controls extra trainer Pokemon in back-to-back no-heal chains (such as Kimono Girls or multi-battle pairs): Cap team size (default 3), Skip extras, Last member only, or Off. Never shrinks an original team.",
+            "es_desc": "Controla los Pokemon extra en combates seguidos sin curar: Limitar tamano (por defecto 3), Omitir extras, Solo el ultimo miembro, o Desactivado. Nunca reduce equipos originales.",
+        },
+        {
+            "key": "trainerItems",
+            "en_label": "Trainer battle items",
+            "es_label": "Objetos de combate de entrenadores",
+            "default": "tiered (Limit by tier and stage)",
+            "type": "enum (tiered, unchanged) + regularTrainersKeepItems (false)",
+            "en_desc": "Limits mid-battle Potions and Full Restores by trainer tier and stage of the game (Gen 3 to 7). Revives are removed for everyone.",
+            "es_desc": "Limita Pociones y Restaurar Todo segun la categoria del entrenador y la fase del juego (Gen 3 a 7). Elimina Revivir para todos.",
+        },
+        {
+            "key": "megaFinale",
+            "en_label": "Mega finale",
+            "es_label": "Mega Finale",
+            "default": "Off",
+            "type": "tier checkboxes + fromLevel (0..100) + replace + normalPoint",
+            "en_desc": "Gives the last Pokemon of chosen trainer tiers a matching Mega Stone so fights end with a Mega Evolution. Boss quick-pick buttons are sorted from lowest to highest scaled level.",
+            "es_desc": "Da al ultimo Pokemon de los entrenadores elegidos su Megapiedra para cerrar el combate con una Megaevolucion. Los accesos rapidos de jefes aparecen ordenados de menor a mayor nivel.",
+        },
+        {
+            "key": "earlyPlayerMega",
+            "en_label": "Early player Mega access",
+            "es_label": "Acceso temprano a Megaevolucion del jugador",
+            "default": "false (Off)",
+            "type": "boolean (Gen 6 and 7)",
+            "en_desc": "Standalone card. Patches the Gen 6/7 battle Mega Ring check so you can Mega Evolve before the story unlock (a matching Mega Stone is still required). Independent of enemy Mega Finale.",
+            "es_desc": "Tarjeta independiente. Parchea la comprobacion del Megaaro en combate (Gen 6 y 7) para poder Megaevolucionar antes de la historia (sigue requiriendo Megapiedra).",
+        },
+        {
+            "key": "hardLevelCaps",
+            "en_label": "Strict in-game EXP level caps",
+            "es_label": "Levelcaps estrictos de EXP en el juego",
+            "default": "false (Off)",
+            "type": "boolean (Gen 1 to 4 beta)",
+            "en_desc": "Patches battle EXP, Rare Candy, and Daycare so Pokemon cannot pass the next undefeated boss's final level cap. Unlocks level 100 after the first Champion win.",
+            "es_desc": "Parchea EXP de combate, Carameloraros y Guarderia para no superar el levelcap del siguiente jefe. Desbloquea nivel 100 tras vencer al Campeon.",
+        },
+    ],
+    "wild": [
+        {
+            "key": "staticNoLegendaries",
+            "en_label": "Static & trade legendary / Ultra Beast filters",
+            "es_label": "Filtros de legendarios y Ultraentes en estaticos e intercambios",
+            "default": "false (Off)",
+            "type": "4 booleans (staticNoLegendaries, staticNoUltraBeasts, tradeNoLegendaries, tradeNoUltraBeasts)",
+            "en_desc": "Independently exclude legendaries/mythicals and (in Gen 7) Ultra Beasts from randomized static/gift encounters and in-game trades.",
+            "es_desc": "Excluye de forma independiente legendarios/singulares y (en Gen 7) Ultraentes de estaticos/regalos e intercambios en el juego.",
+        },
+        {
+            "key": "tradeAnyPokemon",
+            "en_label": "Offer any Pokemon in in-game trades",
+            "es_label": "Ofrecer cualquier Pokemon en intercambios",
+            "default": "false (Off)",
+            "type": "boolean",
+            "en_desc": "NPC traders accept any offered species while keeping their original or randomized reward.",
+            "es_desc": "Los NPC aceptan cualquier especie ofrecida manteniendo la recompensa original o randomizada.",
+        },
+        {
+            "key": "eggBox",
+            "en_label": "Egg box",
+            "es_label": "Caja de huevos",
+            "default": "count: 0 (Off)",
+            "type": "object (count 0..90, legendary, stages, basicOnly, duplicates)",
+            "en_desc": "Hands you up to 90 randomized eggs from an in-game character (Emerald).",
+            "es_desc": "Entrega hasta 90 huevos randomizados mediante un personaje dentro del juego (Esmeralda).",
+        },
+        {
+            "key": "shinyPercent",
+            "en_label": "Real shiny chance",
+            "es_label": "Probabilidad shiny real",
+            "default": "0% (Off)",
+            "type": "number (0.1% to 100%)",
+            "en_desc": "Patches the game's actual shiny roll for wild, static, gift, egg, and trainer Pokemon (requires code-patch confirmation).",
+            "es_desc": "Parchea la probabilidad shiny real del juego para salvajes, estaticos, regalos, huevos y entrenadores.",
+        },
+    ],
+    "items": [
+        {
+            "key": "shopItemCount",
+            "en_label": "Secondary shop stock size",
+            "es_label": "Tamano de stock en tiendas secundarias",
+            "default": "0 (Vanilla)",
+            "type": "int",
+            "en_desc": "Configure how many items appear in secondary shops, department store floors, and market stalls.",
+            "es_desc": "Configura cuantos objetos aparecen en tiendas secundarias y puestos especiales.",
+        },
+        {
+            "key": "shopItems",
+            "en_label": "Custom shop items & protected supplies",
+            "es_label": "Articulos propios en tiendas y suministros protegidos",
+            "default": "[] (None)",
+            "type": "list of {id, price} + keepBasicShopItems + protectedItems",
+            "en_desc": "Add custom items with chosen prices to regular Poke Marts while keeping everyday supplies protected.",
+            "es_desc": "Anade articulos propios con precio elegido a las tiendas normales protegiendo suministros basicos.",
+        },
+        {
+            "key": "tmScope",
+            "en_label": "TM items scope",
+            "es_label": "Ambito de objetos MT",
+            "default": "follow (Follow item settings)",
+            "type": "enum (follow, shops, ground, both, neither)",
+            "en_desc": "Independently control whether TM items are randomized in shops, on the ground, both, or neither.",
+            "es_desc": "Controla de forma independiente si las MT se randomizan en tiendas, en el suelo, ambos o ninguno.",
+        },
+        {
+            "key": "spoilerFreeAbilityCapsule",
+            "en_label": "Spoiler-free Ability Capsule prompt",
+            "es_label": "Confirmacion de Capsula Habilidad sin spoilers",
+            "default": "false (Off)",
+            "type": "boolean (Gen 6 and 7)",
+            "en_desc": "Hides the target ability name in the Gen 6/7 Ability Capsule confirmation prompt (English and Spanish).",
+            "es_desc": "Oculta el nombre de la habilidad destino en la confirmacion de la Capsula Habilidad en Gen 6 y 7 (ingles y espanol).",
+        },
+    ],
+    "gamemodes": [
+        {
+            "key": "locke",
+            "en_label": "Locke / Soft-Locke mode (experimental)",
+            "es_label": "Modo Locke / Soft-Locke (experimental)",
+            "default": "none (Off)",
+            "type": "enum (none, soft, full)",
+            "en_desc": "Removes revive items and (on HGSS and B2W2) patches Pokemon Centers and white-outs so fainted Pokemon cannot be revived.",
+            "es_desc": "Elimina objetos de revivir y (en HGSS y B2W2) parchea los Centros Pokemon para que los Pokemon debilitados no puedan revivir.",
+        },
+    ],
+}
+
+SECTION_TITLES_ES = {
+    "general": "General",
+    "pokemon": "Pokemon",
+    "starters": "Iniciales",
+    "moves": "Movimientos",
+    "trainers": "Entrenadores",
+    "difficulty": "Dificultad",
+    "wild": "Salvajes y estaticos",
+    "items": "Objetos",
+    "gamemodes": "Modos de juego",
+    "misc": "Otros",
+}
+
+
+def parse_java_defaults(java_text: str) -> dict:
+    """Extracts field types and default initializers from Settings.java."""
+    defaults = {}
+    pat = re.compile(
+        r"private\s+(boolean|int|[A-Z][A-Za-z0-9_.]+)\s+([a-zA-Z0-9_]+)\s*(?:=\s*([^;]+))?;"
+    )
+    for m in pat.finditer(java_text):
+        ftype, name, init = m.group(1), m.group(2), m.group(3)
+        if init is None:
+            val = "false" if ftype == "boolean" else "0" if ftype == "int" else "null"
+        else:
+            val = init.strip()
+            if "." in val and not val[0].isdigit():
+                val = val.split(".")[-1]
+        defaults[name] = {"type": ftype, "default": val}
+    # Explicit overrides from SettingsSchema.freshSettings()
+    defaults["selectedEXPCurve"] = {"type": "ExpCurve", "default": "MEDIUM_FAST"}
+    defaults["customStarters"] = {"type": "int[3]", "default": "[1, 4, 7]"}
+    defaults["genRestrictions"] = {"type": "GenRestrictions", "default": "All generations (Gen 1 to 7)"}
+    defaults["battleStyle"] = {"type": "BattleStyle", "default": "UNCHANGED"}
+    defaults["miscTweaks"] = {"type": "List<MiscTweak>", "default": "[] (None)"}
+    defaults["startersBSTMinimum"] = {"type": "int", "default": "0"}
+    defaults["startersBSTMaximum"] = {"type": "int", "default": "1000"}
+    defaults["updateBaseStatsToGeneration"] = {"type": "int", "default": "6"}
+    defaults["updateMovesToGeneration"] = {"type": "int", "default": "6"}
+    defaults["guaranteedMoveCount"] = {"type": "int", "default": "2"}
+    return defaults
+
+
+def esc(s) -> str:
+    return html.escape("" if s is None else str(s))
+
+
+def translate(text: str, i18n_es: dict, lang: str) -> str:
+    if lang != "es" or not text:
+        return text or ""
+    return i18n_es.get(text, text)
+
+
+def wrap_tables(body_html: str) -> str:
+    body_html = body_html.replace("<table>", '<div class="table-wrap"><table>')
+    body_html = body_html.replace("</table>", "</table></div>")
+    return body_html
+
+
+def extract_toc_and_ids(body_html: str) -> tuple[str, list[tuple[str, str]]]:
+    """Ensures every <h2> has an id and returns (updated_html, [(id, text), ...])."""
+    toc = []
+    used = set()
+
+    def repl(m):
+        attrs = m.group(1) or ""
+        inner = m.group(2)
+        plain = re.sub(r"<[^>]+>", "", inner).strip()
+        id_m = re.search(r'id="([^"]+)"', attrs)
+        if id_m:
+            hid = id_m.group(1)
+        else:
+            base = re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-") or "section"
+            hid = base
+            i = 2
+            while hid in used:
+                hid = f"{base}-{i}"
+                i += 1
+            attrs = f'{attrs} id="{hid}"'
+        used.add(hid)
+        toc.append((hid, plain))
+        return f"<h2{attrs}>{inner}</h2>"
+
+    updated = re.sub(r"<h2([^>]*)>(.*?)</h2>", repl, body_html, flags=re.DOTALL)
+    return updated, toc
+
+
+def render_home_hero(lang: str) -> str:
+    if lang == "es":
+        return f"""
+<section class="hero-box">
+  <div class="hero-kicker">Pokemon Randomizer YAO &middot; {VERSION_TAG}</div>
+  <h1 class="hero-title">Documentacion oficial de Pokemon Randomizer YAO</h1>
+  <p class="hero-lead">Randomizer moderno de Gen 1 a Gen 7 en ingles y espanol con interfaz web local, parcheador integrado, levelcaps estrictos de EXP, soporte para ROM hacks expandidas y presets JSON/YAML v2.</p>
+  <div class="hero-actions">
+    <a class="btn primary" href="https://github.com/ch3ngo/pokemon-randomizer-yao/releases" target="_blank" rel="noopener">Descargar {VERSION_TAG}</a>
+    <a class="btn" href="getting-started.html">Primeros pasos</a>
+    <a class="btn" href="options/general.html">Referencia de opciones</a>
+  </div>
+  <div class="hero-stats">
+    <div class="stat"><b>Gen 1 a 7</b><span>GB, GBC, GBA, NDS y 3DS</span></div>
+    <div class="stat"><b>200+ Opciones</b><span>Todos los defaults documentados</span></div>
+    <div class="stat"><b>EN &amp; ES</b><span>Nombres reales desde la ROM</span></div>
+    <div class="stat"><b>100% Local</b><span>Sin servidores ni subidas</span></div>
+  </div>
+</section>
+"""
+    return f"""
+<section class="hero-box">
+  <div class="hero-kicker">Pokemon Randomizer YAO &middot; {VERSION_TAG}</div>
+  <h1 class="hero-title">Pokemon Randomizer YAO Wiki</h1>
+  <p class="hero-lead">A modern Gen 1 to Gen 7 Pokemon ROM randomizer (English &amp; Spanish) with a local web interface, built-in ROM patcher, strict in-game EXP level caps, expanded ROM hack support, and nested JSON/YAML v2 presets.</p>
+  <div class="hero-actions">
+    <a class="btn primary" href="https://github.com/ch3ngo/pokemon-randomizer-yao/releases" target="_blank" rel="noopener">Download {VERSION_TAG}</a>
+    <a class="btn" href="getting-started.html">Getting Started</a>
+    <a class="btn" href="options/general.html">Options Reference</a>
+  </div>
+  <div class="hero-stats">
+    <div class="stat"><b>Gen 1 to 7</b><span>GB, GBC, GBA, NDS &amp; 3DS</span></div>
+    <div class="stat"><b>200+ Options</b><span>Every default documented</span></div>
+    <div class="stat"><b>EN &amp; ES</b><span>Localized straight from ROM</span></div>
+    <div class="stat"><b>100% Local</b><span>Zero cloud uploads</span></div>
+  </div>
+</section>
+"""
+
+
+def render_layout(lang: str, title: str, lead: str, body_html: str, active_slug: str,
+                  rel_root: str, sidebar_html: str, switch_url: str,
+                  prev_item=None, next_item=None, is_home=False) -> str:
+    is_es = lang == "es"
+    search_ph = "Buscar paginas u opciones..." if is_es else "Search pages or options..."
+    lang_label = "EN" if is_es else "ES"
+    home_href = rel_root + ("es/index.html" if is_es else "index.html")
+    search_idx = rel_root + ("search-index-es.json" if is_es else "search-index-en.json")
+    base_prefix = rel_root + ("es/" if is_es else "")
+
+    body_html = wrap_tables(body_html)
+    body_html, toc_items = extract_toc_and_ids(body_html)
+    show_toc = (not is_home) and len(toc_items) >= 2
+    toc_html = ""
+    if show_toc:
+        toc_title = "En esta pagina" if is_es else "On this page"
+        links = "".join(f'<a href="#{esc(tid)}">{esc(ttext)}</a>' for tid, ttext in toc_items)
+        toc_html = f'<aside class="toc"><div class="toc-title">{toc_title}</div>{links}</aside>'
+
+    header_block = render_home_hero(lang) if is_home else f'<h1>{esc(title)}</h1><p class="lead">{esc(lead)}</p>'
+
+    pager_html = ""
+    if prev_item or next_item:
+        p_prev = (
+            f'<a class="pager-card prev" href="{prev_item[1]}"><span>&larr; {"Anterior" if is_es else "Previous"}</span><b>{esc(prev_item[0])}</b></a>'
+            if prev_item else '<div></div>'
+        )
+        p_next = (
+            f'<a class="pager-card next" href="{next_item[1]}"><span>{"Siguiente" if is_es else "Next"} &rarr;</span><b>{esc(next_item[0])}</b></a>'
+            if next_item else '<div></div>'
+        )
+        pager_html = f'<nav class="pager">{p_prev}{p_next}</nav>'
+
+    shell_cls = "shell" if show_toc else "shell no-toc"
+    return f"""<!DOCTYPE html>
+<html lang="{lang}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{esc(title)} - Pokemon Randomizer YAO Wiki</title>
+  <link rel="icon" href="{rel_root}assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{rel_root}assets/wiki.css">
+</head>
+<body data-search-index="{search_idx}" data-base="{base_prefix}">
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="menu-btn" class="btn menu-btn" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="{home_href}">
+        <img src="{rel_root}assets/logo.svg" alt="YAO logo">
+        <span>Randomizer YAO</span>
+        <span class="ver-badge">{VERSION_TAG}</span>
+      </a>
+    </div>
+    <button id="search-trigger" class="search-trigger" type="button">
+      <span>&#128269;</span>
+      <span class="stxt">{esc(search_ph)}</span>
+      <span class="kbd">Ctrl K</span>
+    </button>
+    <div class="topbar-right">
+      <a id="lang-btn" class="btn" href="{switch_url}" title="Switch language">{lang_label}</a>
+      <button id="theme-btn" class="btn" type="button">Light</button>
+      <a class="btn primary" href="https://github.com/ch3ngo/pokemon-randomizer-yao/releases" target="_blank" rel="noopener">{"Descargar" if is_es else "Download"}</a>
+    </div>
+  </header>
+  <div class="{shell_cls}">
+    <aside id="sidebar" class="sidebar">{sidebar_html}</aside>
+    <main class="main">
+      {header_block}
+      {body_html}
+      {pager_html}
+      <footer>
+        <span>Pokemon Randomizer YAO {VERSION_TAG} &middot; GPL-3.0-or-later</span>
+        <span><a href="https://github.com/ch3ngo/pokemon-randomizer-yao" target="_blank" rel="noopener">GitHub</a> &middot; <a href="https://github.com/ch3ngo/pokemon-randomizer-yao/releases" target="_blank" rel="noopener">{"Descargas" if is_es else "Releases"}</a></span>
+      </footer>
+    </main>
+    {toc_html}
+  </div>
+  <div id="cmd-backdrop" class="cmd-backdrop" role="dialog" aria-modal="true" aria-label="Search">
+    <div class="cmd-modal">
+      <div class="cmd-head">
+        <span>&#128269;</span>
+        <input id="cmd-input" class="cmd-input" type="search" placeholder="{esc(search_ph)}" autocomplete="off">
+        <span class="pill">ESC</span>
+      </div>
+      <div id="cmd-list" class="cmd-list"></div>
+    </div>
+  </div>
+  <script src="{rel_root}assets/wiki.js"></script>
+</body>
+</html>
+"""
+
+
+def build_sidebar(lang: str, active_slug: str, sections: list, rel_prefix: str) -> str:
+    is_es = lang == "es"
+
+    def link(slug: str, label: str, href: str) -> str:
+        cls = "nav-link active" if slug == active_slug else "nav-link"
+        return f'<a class="{cls}" href="{rel_prefix}{href}">{esc(label)}</a>'
+
+    groups = [
+        ("start", "Primeros pasos" if is_es else "Getting Started"),
+        ("features", "Funciones YAO" if is_es else "YAO Features"),
+    ]
+    out = []
+    for gid, gtitle in groups:
+        links = [
+            link(g["slug"], g["es_title"] if is_es else g["en_title"], f"{g['slug']}.html")
+            for g in GUIDES if g["group"] == gid
+        ]
+        out.append(f'<div class="nav-group"><div class="nav-title">{esc(gtitle)}</div>{"".join(links)}</div>')
+
+    # Options reference (exact tabs of the web UI)
+    opt_title = "Referencia de opciones" if is_es else "Options Reference"
+    opt_links = []
+    for sec in sections:
+        sid = sec["id"]
+        stitle = SECTION_TITLES_ES.get(sid, sec["title"]) if is_es else sec["title"]
+        opt_links.append(link(f"options/{sid}", stitle, f"options/{sid}.html"))
+    out.append(f'<div class="nav-group"><div class="nav-title">{esc(opt_title)}</div>{"".join(opt_links)}</div>')
+
+    proj_title = "Proyecto" if is_es else "Project"
+    proj_links = [
+        link(g["slug"], g["es_title"] if is_es else g["en_title"], f"{g['slug']}.html")
+        for g in GUIDES if g["group"] == "project"
+    ]
+    out.append(f'<div class="nav-group"><div class="nav-title">{esc(proj_title)}</div>{"".join(proj_links)}</div>')
+    return "".join(out)
+
+
+def render_option_card(key: str, label: str, desc: str, default_str: str, type_str: str,
+                       depends_on: str, choices: list, lang: str) -> str:
+    is_es = lang == "es"
+    def_lbl = "Por defecto" if is_es else "Default"
+    type_lbl = "Tipo" if is_es else "Type"
+    dep_lbl = "Depende de" if is_es else "Requires"
+    pills = [
+        f'<span class="pill ok">{def_lbl}: {esc(default_str)}</span>',
+        f'<span class="pill cyan">{type_lbl}: {esc(type_str)}</span>',
+    ]
+    if depends_on:
+        pills.append(f'<span class="pill warn">{dep_lbl}: {esc(depends_on)}</span>')
+    choices_html = ""
+    if choices:
+        items = []
+        for ch in choices:
+            clbl = esc(ch.get("label") or ch.get("value") or "")
+            ctip = esc(ch.get("tooltip") or "")
+            if ctip:
+                items.append(f"<li><b>{clbl}:</b> {ctip}</li>")
+            else:
+                items.append(f"<li><b>{clbl}</b></li>")
+        choices_html = f'<ul class="opt-choices">{"".join(items)}</ul>'
+    desc_html = f'<p class="opt-desc">{esc(desc)}</p>' if desc else ""
+    return (
+        f'<article class="opt-card" id="{esc(key)}">'
+        f'<div class="opt-head"><span class="opt-title">{esc(label)}</span>'
+        f'<a class="opt-key" href="#{esc(key)}">#{esc(key)}</a></div>'
+        f'<div class="opt-meta">{"".join(pills)}</div>'
+        f'{desc_html}{choices_html}</article>'
+    )
+
+
+def build():
+    if DIST.exists():
+        shutil.rmtree(DIST)
+    (DIST / "assets").mkdir(parents=True)
+    (DIST / "options").mkdir(parents=True)
+    (DIST / "es" / "options").mkdir(parents=True)
+
+    # Copy static assets
+    shutil.copy2(SITE_DIR / "wiki.css", DIST / "assets/wiki.css")
+    shutil.copy2(SITE_DIR / "wiki.js", DIST / "assets/wiki.js")
+    if IMAGES_DIR.is_dir():
+        for f in IMAGES_DIR.iterdir():
+            if f.is_file():
+                shutil.copy2(f, DIST / "assets" / f.name)
+
+    meta = json.loads(SETTINGS_META_PATH.read_text(encoding="utf-8"))
+    i18n_es = json.loads(I18N_ES_PATH.read_text(encoding="utf-8"))
+    java_defaults = parse_java_defaults(SETTINGS_JAVA_PATH.read_text(encoding="utf-8"))
+
+    # Add gamemodes virtual section (matches app.js loadRom)
+    sections = list(meta["sections"]) + [{"id": "gamemodes", "title": "Game Modes", "groups": []}]
+    fields_meta = meta.get("fields", {})
+
+    search_index = {"en": [], "es": []}
+
+    # Ordered page list for Prev/Next navigation
+    ordered_pages = []
+    for grp in ("start", "features"):
+        for g in GUIDES:
+            if g["group"] == grp:
+                ordered_pages.append((g["slug"], g["en_title"], g["es_title"], f"{g['slug']}.html"))
+    for sec in sections:
+        sid = sec["id"]
+        ordered_pages.append((f"options/{sid}", f"Options: {sec['title']}", f"Opciones: {SECTION_TITLES_ES.get(sid, sec['title'])}", f"options/{sid}.html"))
+    for g in GUIDES:
+        if g["group"] == "project":
+            ordered_pages.append((g["slug"], g["en_title"], g["es_title"], f"{g['slug']}.html"))
+
+    def neighbors(slug: str, lang: str, rel_prefix: str):
+        idx = next((i for i, p in enumerate(ordered_pages) if p[0] == slug), -1)
+        prev_it = None
+        next_it = None
+        if idx > 0:
+            p = ordered_pages[idx - 1]
+            prev_it = (p[2] if lang == "es" else p[1], rel_prefix + p[3])
+        if 0 <= idx < len(ordered_pages) - 1:
+            n = ordered_pages[idx + 1]
+            next_it = (n[2] if lang == "es" else n[1], rel_prefix + n[3])
+        return prev_it, next_it
+
+    # 1. Build guide pages (EN + ES)
+    for g in GUIDES:
+        slug = g["slug"]
+        for lang in ("en", "es"):
+            is_es = lang == "es"
+            title = g["es_title"] if is_es else g["en_title"]
+            lead = g["es_lead"] if is_es else g["en_lead"]
+            body = g["es_html"] if is_es else g["en_html"]
+            if is_es:
+                body = body.replace('src="assets/', 'src="../assets/')
+            rel_root = "../" if is_es else ""
+            rel_prefix = ""
+            switch_url = f"../{slug}.html" if is_es else f"es/{slug}.html"
+            sidebar = build_sidebar(lang, slug, sections, rel_prefix)
+            prev_it, next_it = neighbors(slug, lang, rel_prefix)
+            page_html = render_layout(lang, title, lead, body, slug, rel_root, sidebar, switch_url,
+                                      prev_it, next_it, is_home=(slug == "index"))
+            out_path = (DIST / "es" / f"{slug}.html") if is_es else (DIST / f"{slug}.html")
+            out_path.write_text(page_html, encoding="utf-8")
+
+            plain = re.sub(r"<[^>]+>", " ", body)
+            plain = re.sub(r"\s+", " ", plain).strip()
+            search_index[lang].append({
+                "title": title,
+                "url": f"{slug}.html",
+                "section": "Guia" if is_es else "Guide",
+                "snippet": lead[:160],
+                "text": (lead + " " + plain)[:600],
+            })
+
+    # 2. Build complete Options & Defaults Reference pages (EN + ES)
+    for sec in sections:
+        sid = sec["id"]
+        for lang in ("en", "es"):
+            is_es = lang == "es"
+            sec_title = SECTION_TITLES_ES.get(sid, sec["title"]) if is_es else sec["title"]
+            page_title = (f"Opciones: {sec_title}" if is_es else f"Options: {sec_title}")
+            lead = (
+                f"Referencia completa de todas las opciones, valores por defecto y modos de la seccion {sec_title}."
+                if is_es
+                else f"Complete reference of every setting, exact default value, and choice in the {sec_title} tab."
+            )
+            filter_ph = "Filtrar opciones en esta pagina..." if is_es else "Filter options on this page..."
+            blocks = [
+                f'<div class="filter-bar"><input id="opt-filter" class="filter-input" type="search" placeholder="{filter_ph}"><span id="opt-filter-count" class="filter-count"></span></div>'
+            ]
+
+            # YAO options for this section
+            yao_opts = YAO_SECTION_OPTIONS.get(sid, [])
+            if yao_opts:
+                h2_yao = "Opciones de Pokemon Randomizer YAO" if is_es else "Pokemon Randomizer YAO Features"
+                blocks.append(f"<h2>{h2_yao}</h2>")
+                for opt in yao_opts:
+                    lbl = opt["es_label"] if is_es else opt["en_label"]
+                    dsc = opt["es_desc"] if is_es else opt["en_desc"]
+                    blocks.append(render_option_card(opt["key"], lbl, dsc, opt["default"], opt["type"], "", [], lang))
+                    search_index[lang].append({
+                        "title": lbl,
+                        "key": opt["key"],
+                        "url": f"options/{sid}.html#{opt['key']}",
+                        "section": sec_title,
+                        "snippet": f"{'Por defecto' if is_es else 'Default'}: {opt['default']} - {dsc[:120]}",
+                        "text": f"{opt['key']} {lbl} {opt['default']} {dsc}",
+                    })
+
+            # Native groups from settings-meta.json
+            for grp in sec.get("groups", []):
+                gtitle = translate(grp.get("title", grp["id"]), i18n_es, lang)
+                blocks.append(f'<h2 id="group-{esc(grp["id"])}">{esc(gtitle)}</h2>')
+                all_keys = ([grp["main"]] if grp.get("main") else []) + list(grp.get("fields", []))
+                for fk in all_keys:
+                    fm = fields_meta.get(fk, {})
+                    raw_label = fm.get("label") or fk
+                    lbl = translate(raw_label, i18n_es, lang)
+                    raw_tip = fm.get("tooltip") or ""
+                    dsc = translate(raw_tip, i18n_es, lang)
+                    jd = java_defaults.get(fk, {"type": "option", "default": "false / unchanged"})
+                    ftype = jd["type"]
+                    if "min" in fm or "max" in fm:
+                        ftype = f"int ({fm.get('min', 0)} to {fm.get('max', 100)})"
+                    dep = fm.get("dependsOn") or ""
+                    choices = []
+                    for opt_choice in fm.get("options", []):
+                        cl = opt_choice.get("label")
+                        if not cl:
+                            continue
+                        choices.append({
+                            "label": translate(cl, i18n_es, lang),
+                            "tooltip": translate(opt_choice.get("tooltip") or "", i18n_es, lang),
+                        })
+                    blocks.append(render_option_card(fk, lbl, dsc, jd["default"], ftype, dep, choices, lang))
+                    search_index[lang].append({
+                        "title": lbl,
+                        "key": fk,
+                        "url": f"options/{sid}.html#{fk}",
+                        "section": sec_title,
+                        "snippet": f"{'Por defecto' if is_es else 'Default'}: {jd['default']} - {(dsc or gtitle)[:115]}",
+                        "text": f"{fk} {lbl} {jd['default']} {dsc}",
+                    })
+
+            rel_root = "../../" if is_es else "../"
+            rel_prefix = "../"
+            switch_url = f"../../options/{sid}.html" if is_es else f"../es/options/{sid}.html"
+            sidebar = build_sidebar(lang, f"options/{sid}", sections, rel_prefix)
+            prev_it, next_it = neighbors(f"options/{sid}", lang, rel_prefix)
+            page_html = render_layout(lang, page_title, lead, "\n".join(blocks), f"options/{sid}",
+                                      rel_root, sidebar, switch_url, prev_it, next_it)
+            out_path = (DIST / "es" / "options" / f"{sid}.html") if is_es else (DIST / "options" / f"{sid}.html")
+            out_path.write_text(page_html, encoding="utf-8")
+
+    # 3. Search indices, CNAME, security headers (Cloudflare Pages), and 404
+    (DIST / "search-index-en.json").write_text(json.dumps(search_index["en"], ensure_ascii=False), encoding="utf-8")
+    (DIST / "search-index-es.json").write_text(json.dumps(search_index["es"], ensure_ascii=False), encoding="utf-8")
+    (DIST / "CNAME").write_text(DOMAIN + "\n", encoding="utf-8")
+    (DIST / "_headers").write_text(
+        "/*\n"
+        "  X-Content-Type-Options: nosniff\n"
+        "  X-Frame-Options: DENY\n"
+        "  Referrer-Policy: strict-origin-when-cross-origin\n"
+        "  Permissions-Policy: camera=(), microphone=(), geolocation=()\n"
+        "  Content-Security-Policy: default-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; "
+        "font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'\n",
+        encoding="utf-8",
+    )
+    shutil.copy2(DIST / "index.html", DIST / "404.html")
+
+    print(f"Built YAO Wiki into {DIST}")
+    print(f"  English search entries: {len(search_index['en'])}")
+    print(f"  Spanish search entries: {len(search_index['es'])}")
+    print(f"  Total HTML files: {len(list(DIST.rglob('*.html')))}")
+
+
+if __name__ == "__main__":
+    build()
