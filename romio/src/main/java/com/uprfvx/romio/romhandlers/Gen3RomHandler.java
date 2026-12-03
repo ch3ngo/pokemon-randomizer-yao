@@ -3634,6 +3634,23 @@ public class Gen3RomHandler extends AbstractGBRomHandler {
     }
 
     @Override
+    public String abilityDescription(int number) {
+        int descTable = romEntry.getIntValue("AbilityDescriptions");
+        if (descTable <= 0 || number < 0 || number > Gen3Constants.highestAbilityIndex) {
+            return "";
+        }
+        try {
+            int ptr = readPointer(descTable + number * 4);
+            if (ptr <= 0 || ptr >= rom.length) {
+                return "";
+            }
+            return readVariableLengthString(ptr);
+        } catch (RuntimeException e) {
+            return "";
+        }
+    }
+
+    @Override
     public Map<Integer, List<Integer>> getAbilityVariations() {
         return Gen3Constants.abilityVariations;
     }
@@ -4990,6 +5007,44 @@ public class Gen3RomHandler extends AbstractGBRomHandler {
         return 12;
     }
 
+    // Modified from FVX (23/10/2026): optional strict cap hooks, transactionally installed after final teams.
+    private boolean hardLevelCapsEnabled;
+
+    @Override
+    public boolean isHardLevelCapsEnabled() { return hardLevelCapsEnabled; }
+
+    @Override
+    public FeatureAvailability checkHardLevelCaps() {
+        if (hardLevelCapsEnabled) return FeatureAvailability.yes();
+        var layout = Gen3HardLevelCapPatch.profile(rom);
+        return layout != null && romEntry.getIntValue("PokemonStats") == layout.stats() && Gen3HardLevelCapPatch.verified(rom)
+                ? FeatureAvailability.yes()
+                : FeatureAvailability.no("Strict level caps require a verified Gen 3 code/progress layout. English base games and Spanish FireRed are supported so far.");
+    }
+
+    @Override
+    public PatchResult applyHardLevelCaps() {
+        if (hardLevelCapsEnabled) return PatchResult.applied("Strict level caps are already installed.");
+        var support = checkHardLevelCaps();
+        if (!support.available()) return PatchResult.notApplied(support.reason());
+        byte[] before = rom.clone();
+        var space = getFreedSpace().snapshot();
+        try {
+            var program = Gen3HardLevelCapPatch.program(getTrainers(), Gen3HardLevelCapPatch.profile(rom));
+            int offset = findAndUnfreeSpace(Gen3HardLevelCapPatch.size(), true);
+            Gen3HardLevelCapPatch.write(rom, offset, program);
+            hardLevelCapsEnabled = true;
+            return PatchResult.applied("EXP and Rare Candy cannot raise Pokemon above the active boss cap. "
+                    + "Gym/League caps use final team levels: " + program.levels() + ". "
+                    + "Badge and Elite Four flags advance the cap; Hall of Fame clears it. "
+                    + "Daycare withdrawal EXP is clamped too."
+                    + (program.descendingCaps() ? " Some boss caps decrease; existing above-cap Pokemon keep their level and cannot earn EXP." : ""));
+        } catch (RuntimeException failure) {
+            rom = before;
+            getFreedSpace().restore(space);
+            return PatchResult.notApplied("Hard-cap installation rolled back: " + failure.getMessage());
+        }
+    }
 
     /** Modified from FVX (10/10/2026): adjustable shiny chance, see {@link Gen3ShinyPatch} (English Emerald). */
     @Override

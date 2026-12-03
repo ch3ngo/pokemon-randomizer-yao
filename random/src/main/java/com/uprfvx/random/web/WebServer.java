@@ -204,6 +204,7 @@ public final class WebServer {
                         body.string("title", ""), body.string("startDir", "")));
             }
             case "/api/upload" -> upload(ex);
+            case "/api/patch" -> sendJson(ex, 200, patchRom(new Json.Obj(Json.parseObject(readBody(ex)))));
             case "/api/rom" -> {
                 if (method.equals("POST")) {
                     Json.Obj body = new Json.Obj(Json.parseObject(readBody(ex)));
@@ -222,6 +223,7 @@ public final class WebServer {
             case "/api/items" -> sendJson(ex, 200, listOf(session.items()));
             case "/api/species" -> sendJson(ex, 200, listOf(session.species()));
             case "/api/moves" -> sendJson(ex, 200, listOf(session.moves()));
+            case "/api/abilities" -> sendJson(ex, 200, listOf(session.abilities()));
             case "/api/trainer-progress" -> sendJson(ex, 200, listOf(session.trainerProgress()));
             case "/api/evolution-types" -> sendJson(ex, 200, listOf(session.evolutionTypes()));
             // Added (11/10/2026, web UI feedback item 12): the frontend used to guess at mutual exclusion with
@@ -245,6 +247,8 @@ public final class WebServer {
             case "/api/settings/export-file" -> sendJson(ex, 200, exportSettingsFile(new Json.Obj(Json.parseObject(readBody(ex)))));
             case "/api/settings/export-readable" -> sendJson(ex, 200, Map.of("ok", true, "text",
                     SettingsDocument.write(buildSettings(new Json.Obj(Json.parseObject(readBody(ex)))))));
+            case "/api/settings/export-yaml" -> sendJson(ex, 200, Map.of("ok", true, "text",
+                    SettingsDocument.writeYaml(buildSettings(new Json.Obj(Json.parseObject(readBody(ex)))))));
             case "/api/settings/import" -> sendJson(ex, 200, importSettings(new Json.Obj(Json.parseObject(readBody(ex)))));
             case "/api/player-sprites/export" -> {
                 Json.Obj body = new Json.Obj(Json.parseObject(readBody(ex)));
@@ -282,6 +286,9 @@ public final class WebServer {
                 m.put("output", job.output);
                 m.put("guide", job.guide != null && new File(job.guide).isFile() ? job.guide : null);
                 m.put("log", job.logFile != null && new File(job.logFile).isFile() ? job.logFile : null);
+                m.put("sidecar", job.sidecarFile != null && new File(job.sidecarFile).isFile() ? job.sidecarFile : null);
+                m.put("spoilers", job.spoilersFile != null && new File(job.spoilersFile).isFile());
+                m.put("seed", job.seed);
                 m.put("seconds", (System.currentTimeMillis() - job.startedAt) / 1000);
                 sendJson(ex, 200, m);
             }
@@ -341,6 +348,15 @@ public final class WebServer {
                     return;
                 }
                 send(ex, 200, "text/html; charset=utf-8", Files.readAllBytes(guide.toPath()));
+            }
+            case "/api/job/spoilers" -> {
+                JobRunner.Job job = jobs.get(query.get("id"));
+                File sp = job == null || job.spoilersFile == null ? null : new File(job.spoilersFile);
+                if (sp == null || !sp.isFile()) {
+                    sendJson(ex, 404, error("No spoiler summary is available for this run."));
+                    return;
+                }
+                send(ex, 200, "application/json; charset=utf-8", Files.readAllBytes(sp.toPath()));
             }
             default -> sendJson(ex, 404, error("Unknown request " + path + "."));
         }
@@ -434,12 +450,15 @@ public final class WebServer {
     /** Reads a settings string or a settings file (base64 of its bytes) into the interface's values. */
     private Map<String, Object> importSettings(Json.Obj body) {
         Settings settings;
+        Long loadedSeed = null;
         try {
             if (body.has("file")) {
                 byte[] bytes = Base64.getDecoder().decode(body.string("file", ""));
                 String text = new String(bytes, StandardCharsets.UTF_8).strip().replaceFirst("^\\uFEFF", "");
-                if (text.startsWith("{")) {
-                    settings = SettingsDocument.read(text);
+                if (SettingsDocument.isReadableDocument(text)) {
+                    SettingsDocument.LoadedDocument doc = SettingsDocument.readWithMeta(text);
+                    settings = doc.settings();
+                    loadedSeed = doc.seed();
                 } else {
                     File temp = File.createTempFile("yao-settings", ".rnqs");
                     try {
@@ -453,7 +472,13 @@ public final class WebServer {
                 }
             } else {
                 String text = body.string("text", "").strip().replaceFirst("^\\uFEFF", "");
-                settings = text.startsWith("{") ? SettingsDocument.read(text) : Settings.fromString(text);
+                if (SettingsDocument.isReadableDocument(text)) {
+                    SettingsDocument.LoadedDocument doc = SettingsDocument.readWithMeta(text);
+                    settings = doc.settings();
+                    loadedSeed = doc.seed();
+                } else {
+                    settings = Settings.fromString(text);
+                }
             }
         } catch (RuntimeException | IOException e) {
             return error("Those settings could not be read: " + e.getMessage());
@@ -463,7 +488,50 @@ public final class WebServer {
         m.put("values", schema.extract(settings));
         m.put("yao", YaoJson.extract(settings.getYaoSettings()));
         m.put("warnings", settings.getYaoSettings().getWarnings());
+        if (loadedSeed != null) {
+            m.put("seed", String.valueOf(loadedSeed));
+        }
         return m;
+    }
+
+    /** Added (03/12/2026): applies an IPS, BPS or xdelta/VCDIFF patch to a base ROM without touching the original. */
+    private Map<String, Object> patchRom(Json.Obj body) {
+        String base = body.string("basePath", "").strip();
+        String patch = body.string("patchPath", "").strip();
+        String output = body.string("outputPath", "").strip();
+        boolean skipChecksum = body.bool("skipChecksum", false);
+        if (base.isEmpty() || patch.isEmpty()) {
+            return error("Choose both a base ROM and a patch file first.");
+        }
+        java.nio.file.Path basePath = java.nio.file.Path.of(base);
+        java.nio.file.Path patchPath = java.nio.file.Path.of(patch);
+        java.nio.file.Path outPath;
+        if (output.isEmpty()) {
+            String baseName = basePath.getFileName().toString();
+            int dot = baseName.lastIndexOf('.');
+            String ext = dot >= 0 ? baseName.substring(dot) : ".nds";
+            String patchName = patchPath.getFileName().toString();
+            int pDot = patchName.lastIndexOf('.');
+            String patchStem = pDot > 0 ? patchName.substring(0, pDot) : patchName;
+            java.nio.file.Path dir = basePath.toAbsolutePath().getParent();
+            outPath = (dir != null ? dir : java.nio.file.Path.of(".")).resolve(patchStem + ext);
+        } else {
+            outPath = java.nio.file.Path.of(output);
+        }
+        try {
+            com.uprfvx.romio.patcher.RomPatcher.Result res =
+                    com.uprfvx.romio.patcher.RomPatcher.apply(basePath, patchPath, outPath, skipChecksum);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("ok", true);
+            m.put("format", res.format().displayName);
+            m.put("outputPath", res.outputPath().toString());
+            m.put("outputBytes", res.outputBytes());
+            m.put("usedExternalTool", res.usedExternalTool());
+            m.put("warnings", res.warnings());
+            return m;
+        } catch (IOException | RuntimeException e) {
+            return error(e.getMessage() != null ? e.getMessage() : "Patching failed: " + e);
+        }
     }
 
     /** Added (12/10/2026): plain words on how to play the result, shown after the run. */
@@ -545,15 +613,47 @@ public final class WebServer {
         String companionBase = OutputPaths.companionBase(target.location, session.romName(), rom);
         String guide = body.bool("guide", false) ? companionBase + "-guide.html" : null;
         boolean log = body.bool("saveLog", true);
-        String seed = body.string("seed", "").strip();
+        String rawSeed = body.string("seed", "").strip();
+        long numericSeed;
+        if (rawSeed.isEmpty()) {
+            numericSeed = java.util.concurrent.ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE);
+        } else {
+            try {
+                numericSeed = Long.parseLong(rawSeed);
+            } catch (NumberFormatException e) {
+                numericSeed = java.util.concurrent.ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE);
+            }
+        }
+        String seed = String.valueOf(numericSeed);
         List<String> command = JobRunner.command(rom.getAbsolutePath(), target.cliOutput, settingsFile.getAbsolutePath(), seed,
                 threeDs, target.directory, yao.isCodePatchesAccepted(), guide, log);
         // The command line writes its log next to what it is given; for a LayeredFS folder that is the luma/titles
         // folder, which would end up on the SD card, so the log is moved next to the result when the run is done.
         File cliLog = new File(target.cliOutput + ".log");
         File finalLog = new File(companionBase + ".log");
-        JobRunner.Job job = jobs.start(command, new File(RootPath.path), expected, guide, log ? finalLog.getPath() : null,
-                log && !cliLog.equals(finalLog) ? () -> JobRunner.moveFile(cliLog, finalLog) : null);
+        File cliSpoilers = new File(target.cliOutput + ".yao.spoilers.json");
+        File finalSpoilers = new File(companionBase + ".yao.spoilers.json");
+        File sidecarFile = new File(companionBase + ".yao.json");
+        final long finalSeed = numericSeed;
+        Runnable afterSuccess = () -> {
+            if (log && !cliLog.equals(finalLog)) {
+                JobRunner.moveFile(cliLog, finalLog);
+            }
+            if (cliSpoilers.isFile() && !cliSpoilers.equals(finalSpoilers)) {
+                JobRunner.moveFile(cliSpoilers, finalSpoilers);
+            }
+            try {
+                String hash = fastRomHash(rom);
+                Files.writeString(sidecarFile.toPath(),
+                        SettingsDocument.writeWithMeta(settings, finalSeed, hash), StandardCharsets.UTF_8);
+            } catch (IOException | RuntimeException ignored) {
+                // Sidecar preset is best-effort and never fails the run.
+            }
+        };
+        JobRunner.Job job = jobs.start(command, new File(RootPath.path), expected, guide, log ? finalLog.getPath() : null, afterSuccess);
+        job.sidecarFile = sidecarFile.getPath();
+        job.spoilersFile = finalSpoilers.getPath();
+        job.seed = seed;
         List<String> warnings = new ArrayList<>(yao.getWarnings());
         warnings.addAll(target.warnings);
         Map<String, Object> m = new LinkedHashMap<>();
@@ -670,6 +770,29 @@ public final class WebServer {
             try (OutputStream out = ex.getResponseBody()) {
                 out.write(bytes);
             }
+        }
+    }
+
+    /** Fast fingerprint of a base ROM (file size + SHA-256 of first 1 MB) for .yao.json run sidecars. */
+    private static String fastRomHash(File rom) {
+        try (InputStream in = new FileInputStream(rom)) {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[65536];
+            int remaining = 1024 * 1024;
+            while (remaining > 0) {
+                int n = in.read(buf, 0, Math.min(buf.length, remaining));
+                if (n <= 0) break;
+                md.update(buf, 0, n);
+                remaining -= n;
+            }
+            byte[] digest = md.digest();
+            StringBuilder hex = new StringBuilder(rom.length() + ":");
+            for (int i = 0; i < 8; i++) {
+                hex.append(String.format("%02x", digest[i] & 0xFF));
+            }
+            return hex.toString();
+        } catch (Exception e) {
+            return "";
         }
     }
 

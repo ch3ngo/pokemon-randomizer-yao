@@ -400,10 +400,11 @@ public class YaoSettingsTest {
     }
 
     @Test
-    public void deferredHardLevelCapsAreDroppedFromDevelopmentPresets() {
+    public void hardLevelCapsRoundTripThroughText() {
         YaoSettings loaded = YaoSettings.fromText("levels.hard=1\nshop.0=50:1\n");
-        assertEquals(1, loaded.getWarnings().size());
-        assertFalse(loaded.toText().contains("levels.hard"));
+        assertTrue(loaded.isHardLevelCaps());
+        assertTrue(loaded.getWarnings().isEmpty());
+        assertTrue(loaded.toText().contains("levels.hard=1"));
         assertEquals(1, loaded.getCustomShopItems().size());
     }
 }

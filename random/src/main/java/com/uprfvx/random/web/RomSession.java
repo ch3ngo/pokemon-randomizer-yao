@@ -43,6 +43,7 @@ final class RomSession {
     private List<Object> items = new ArrayList<>();
     private List<Object> species = new ArrayList<>();
     private List<Object> moves = new ArrayList<>();
+    private List<Object> abilities = new ArrayList<>();
     private List<Object> evolutionTypes = new ArrayList<>();
     private List<Object> trainerProgress = new ArrayList<>();
     private int generation;
@@ -93,6 +94,11 @@ final class RomSession {
 
     synchronized List<Object> moves() {
         return moves;
+    }
+
+    /** Added (03/12/2026): localized ability list from the loaded ROM for pool exclusions. */
+    synchronized List<Object> abilities() {
+        return abilities;
     }
 
     /** Added (12/10/2026): the loaded game's gym leaders, league and bosses with their vanilla top level, in story order. */
@@ -189,12 +195,36 @@ final class RomSession {
         integrity.put("text", report.isClean() ? "" : report.describe());
         game.put("integrity", integrity);
 
+        // Added 28/11/2026: structured ROM health and diagnostics for the pre-randomization inspector.
+        Map<String, Object> health = new LinkedHashMap<>();
+        boolean expanded = rom.isExpandedDataLayout();
+        health.put("expanded", expanded);
+        health.put("profile", expanded ? "Expanded Gen 7 layout (beta)" : "Retail ROM");
+        health.put("fileSizeBytes", new File(romPath).length());
+        health.put("speciesCount", rom.getSpeciesSetInclFormes().size());
+        health.put("movesCount", rom.getMoves() == null ? 0 : Math.max(0, rom.getMoves().size() - 1));
+        int trainersCount = 0;
+        try { if (rom.getTrainers() != null) trainersCount = rom.getTrainers().size(); } catch (RuntimeException ignored) {}
+        int staticsCount = 0;
+        try { if (rom.canChangeStaticPokemon() && rom.getStaticPokemon() != null) staticsCount = rom.getStaticPokemon().size(); } catch (RuntimeException ignored) {}
+        int tradesCount = 0;
+        try { if (rom.getInGameTrades() != null) tradesCount = rom.getInGameTrades().size(); } catch (RuntimeException ignored) {}
+        health.put("trainersCount", trainersCount);
+        health.put("staticsCount", staticsCount);
+        health.put("tradesCount", tradesCount);
+        String catalog = rom.abilityCatalogSummary();
+        health.put("abilityCatalog", catalog == null ? "" : catalog);
+        health.put("needsRomfsSidecar", expanded && new File(romPath).length() > 2_000_000_000L);
+        game.put("health", health);
+
         Map<String, Object> features = new LinkedHashMap<>();
         features.put("shiny", availability(rom.checkShinyChance()));
         features.put("lockeCenters", availability(rom.checkCentersSkipFainted()));
         features.put("eggBox", availability(rom.checkEggBoxes()));
         features.put("tradeAnyPokemon", availability(rom.checkAnySpeciesInGameTrades()));
         features.put("earlyPlayerMega", availability(rom.checkEarlyPlayerMega()));
+        features.put("hardLevelCaps", availability(rom.checkHardLevelCaps()));
+        features.put("spoilerFreeAbilityCapsule", rom.supportsSpoilerFreeAbilityCapsule());
         features.put("normalMegaLevel", com.uprfvx.random.yao.NormalMegaPoint.baseLevel(rom.generationOfPokemon(),rom.getROMType()));
         features.put("playerSprites", availability(rom.checkPlayerSprites()));
         features.put("shopsResizable", rom.canChangeShopSizes());
@@ -212,6 +242,7 @@ final class RomSession {
         }
         features.put("shopsRandomizable", shopsRandomizable);
         features.put("evolutionEditing", true);
+        features.put("maxEvolutions", com.uprfvx.romio.constants.EvolutionSupport.maxEvolutions(generation));
         // Added (13/10/2026): Gen 3 to 7 read and write the battle items of trainers, Gen 1 and 2 do not.
         features.put("trainerItems", rom.canChangeTrainerBattleItems());
         features.put("megas", rom.hasMegaEvolutions());
@@ -331,6 +362,18 @@ final class RomSession {
             m.put("stages", EggBoxSelector.lineLength(sp));
             // Added (12/10/2026): lets the interface count how many Pokemon an automatic stat floor would touch.
             m.put("final", sp.getEvolutionsFrom().isEmpty());
+            // Added (28/11/2026, Phase 19): current evolutions for the species evolution inspector.
+            List<Object> evos = new ArrayList<>();
+            for (com.uprfvx.romio.gamedata.Evolution evo : sp.getEvolutionsFrom()) {
+                if (evo.getType() == com.uprfvx.romio.gamedata.EvolutionType.NONE || evo.getTo() == null) continue;
+                Map<String, Object> em = new LinkedHashMap<>();
+                em.put("to", evo.getTo().getNumber());
+                em.put("toName", evo.getTo().getFullName());
+                em.put("type", evo.getType().name());
+                em.put("extra", evo.getExtraInfo());
+                evos.add(em);
+            }
+            m.put("evolutions", evos);
             BaseStats total = sp.getBaseStats();
             m.put("type1", sp.getPrimaryType(false) == null ? "" : sp.getPrimaryType(false).name());
             m.put("type2", sp.getSecondaryType(false) == null ? "" : sp.getSecondaryType(false).name());
@@ -395,6 +438,37 @@ final class RomSession {
         }
         this.moves = moveList;
 
+        // Added (03/12/2026): localized ability names and descriptions from the loaded ROM for the ability exclusion picker.
+        List<Object> abilityList = new ArrayList<>();
+        if (rom.abilitiesPerSpecies() > 0) {
+            List<Integer> pool = rom.getRandomizableAbilityIds();
+            if (pool != null && !pool.isEmpty()) {
+                for (int id : pool) {
+                    String name = rom.abilityName(id);
+                    if (name != null && !name.isBlank() && !name.equals("-")) {
+                        Map<String, Object> a = new LinkedHashMap<>();
+                        a.put("id", id);
+                        a.put("name", name);
+                        a.put("desc", cleanDescription(rom.abilityDescription(id)));
+                        abilityList.add(a);
+                    }
+                }
+            } else {
+                int maxAb = rom.highestAbilityIndex();
+                for (int id = 1; id <= maxAb; id++) {
+                    String name = rom.abilityName(id);
+                    if (name != null && !name.isBlank() && !name.equals("-")) {
+                        Map<String, Object> a = new LinkedHashMap<>();
+                        a.put("id", id);
+                        a.put("name", name);
+                        a.put("desc", cleanDescription(rom.abilityDescription(id)));
+                        abilityList.add(a);
+                    }
+                }
+            }
+        }
+        this.abilities = abilityList;
+
         List<Object> types = new ArrayList<>();
         for (EvolutionType type : EvolutionType.values()) {
             if (type == EvolutionType.NONE || type == EvolutionType.ITEM || !EvolutionSupport.supports(generation, type)) {
@@ -416,8 +490,63 @@ final class RomSession {
             typeNames.add(t.name());
         }
         game.put("types", typeNames);
+        String iconDataUrl = this.path == null ? null : extractNdsIconDataUrl(new File(this.path));
+        if (iconDataUrl != null) {
+            game.put("iconDataUrl", iconDataUrl);
+        }
         this.trainerProgress = buildTrainerProgress(rom);
         this.described = schema.describe(rom);
+    }
+
+    private static String cleanDescription(String raw) {
+        if (raw == null) return "";
+        return raw.replace("\\xFFFE", " ").replace("\\n", " ").replace('\n', ' ').replace('\r', ' ').replaceAll("\\s+", " ").trim();
+    }
+
+    /** Added (03/12/2026): extracts the embedded 32x32 4bpp NDS banner icon as a data:image/png URL (zero network). */
+    private static String extractNdsIconDataUrl(File file) {
+        if (file == null || !file.isFile() || !file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".nds")) {
+            return null;
+        }
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(file, "r")) {
+            if (raf.length() < 0x200) return null;
+            raf.seek(0x68);
+            int b0 = raf.readUnsignedByte(), b1 = raf.readUnsignedByte(), b2 = raf.readUnsignedByte(), b3 = raf.readUnsignedByte();
+            long bannerOff = (b0) | ((long) b1 << 8) | ((long) b2 << 16) | ((long) b3 << 24);
+            if (bannerOff <= 0 || bannerOff + 0x240 > raf.length()) return null;
+            byte[] tiles = new byte[0x200];
+            byte[] palBytes = new byte[0x20];
+            raf.seek(bannerOff + 0x20);
+            raf.readFully(tiles);
+            raf.readFully(palBytes);
+            int[] palette = new int[16];
+            for (int i = 0; i < 16; i++) {
+                int c = (palBytes[i * 2] & 0xFF) | ((palBytes[i * 2 + 1] & 0xFF) << 8);
+                int r = ((c) & 0x1F) * 255 / 31;
+                int g = ((c >> 5) & 0x1F) * 255 / 31;
+                int b = ((c >> 10) & 0x1F) * 255 / 31;
+                palette[i] = i == 0 ? 0x00000000 : (0xFF000000 | (r << 16) | (g << 8) | b);
+            }
+            java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(32, 32, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (int ty = 0; ty < 4; ty++) {
+                for (int tx = 0; tx < 4; tx++) {
+                    int tileIdx = ty * 4 + tx;
+                    int base = tileIdx * 32;
+                    for (int py = 0; py < 8; py++) {
+                        for (int px = 0; px < 8; px += 2) {
+                            int v = tiles[base + py * 4 + (px / 2)] & 0xFF;
+                            img.setRGB(tx * 8 + px, ty * 8 + py, palette[v & 0x0F]);
+                            img.setRGB(tx * 8 + px + 1, ty * 8 + py, palette[(v >> 4) & 0x0F]);
+                        }
+                    }
+                }
+            }
+            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(img, "PNG", baos);
+            return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(baos.toByteArray());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /**
@@ -464,8 +593,11 @@ final class RomSession {
                 };
                 entries.add(new Entry(order, t.getIndex(), key, name, t.getHighestLevel()));
             }
-            List<String> tierOrder = List.of("gym", "league", "evil", "boss");
-            entries.sort(java.util.Comparator.comparingInt((Entry e) -> tierOrder.indexOf(e.tier()))
+            List<String> tierOrder = List.of("gym", "evil", "boss", "league");
+            // Fixed (03/12/2026): sort by boss level ascending first so Gen 7 Island Kahunas (boss) appear in
+            // true progression order before higher-level Elite Four battles instead of after them.
+            entries.sort(java.util.Comparator.comparingInt(Entry::level)
+                    .thenComparingInt(e -> tierOrder.indexOf(e.tier()))
                     .thenComparingInt(Entry::order).thenComparingInt(Entry::index));
             for (Entry e : entries) {
                 Map<String, Object> m = new LinkedHashMap<>();

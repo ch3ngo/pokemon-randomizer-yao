@@ -85,6 +85,12 @@ public final class TrainerMoveProgression {
      * @return the narrowed pool, never empty if the pool was not
      */
     public static List<Move> narrow(List<Move> pool, int level, TrainerGroups.Group tier, double atkSpatkRatio) {
+        return narrow(pool, level, tier, atkSpatkRatio, true, true, true);
+    }
+
+    /** Added (03/12/2026): granular toggles for stat-category matching, late-game weak-move drop, and status moves. */
+    public static List<Move> narrow(List<Move> pool, int level, TrainerGroups.Group tier, double atkSpatkRatio,
+                                    boolean matchStats, boolean dropWeakLate, boolean allowStatus) {
         List<Move> result = new ArrayList<>(pool);
         if (result.isEmpty()) {
             return result;
@@ -114,29 +120,41 @@ public final class TrainerMoveProgression {
         result.removeAll(tooStrong);
 
         // 2. floor: from 0.5 times the centre early to 0.75 from level 45, only if four stronger attacks remain
-        double floorFactor = 0.5 + 0.25 * Math.max(0, Math.min(1, (level - 25) / 20.0));
-        double floor = floorFactor * centre;
-        List<Move> filler = new ArrayList<>();
-        int attackCount = 0;
-        for (Move mv : result) {
-            if (isAttack(mv)) {
-                attackCount++;
-                if (effectivePower(mv) < floor) {
-                    filler.add(mv);
+        if (dropWeakLate) {
+            double floorFactor = 0.5 + 0.25 * Math.max(0, Math.min(1, (level - 25) / 20.0));
+            double floor = floorFactor * centre;
+            List<Move> filler = new ArrayList<>();
+            int attackCount = 0;
+            for (Move mv : result) {
+                if (isAttack(mv)) {
+                    attackCount++;
+                    if (effectivePower(mv) < floor) {
+                        filler.add(mv);
+                    }
                 }
             }
-        }
-        if (attackCount - filler.size() >= 4) {
-            result.removeAll(filler);
+            if (attackCount - filler.size() >= 4) {
+                result.removeAll(filler);
+            }
         }
 
         // 3. right category
-        MoveCategory wanted = atkSpatkRatio >= 1.25 ? MoveCategory.PHYSICAL
-                : atkSpatkRatio <= 0.8 ? MoveCategory.SPECIAL : null;
-        if (wanted != null) {
-            long matching = result.stream().filter(mv -> isAttack(mv) && mv.category == wanted).count();
-            if (matching >= 2) {
-                result.removeIf(mv -> isAttack(mv) && mv.category != wanted);
+        if (matchStats) {
+            MoveCategory wanted = atkSpatkRatio >= 1.25 ? MoveCategory.PHYSICAL
+                    : atkSpatkRatio <= 0.8 ? MoveCategory.SPECIAL : null;
+            if (wanted != null) {
+                long matching = result.stream().filter(mv -> isAttack(mv) && mv.category == wanted).count();
+                if (matching >= 2) {
+                    result.removeIf(mv -> isAttack(mv) && mv.category != wanted);
+                }
+            }
+        }
+
+        // 4. status moves filter (only when at least 2 attacks remain)
+        if (!allowStatus) {
+            long remainingAttacks = result.stream().filter(mv -> !isStatus(mv)).count();
+            if (remainingAttacks >= 2) {
+                result.removeIf(TrainerMoveProgression::isStatus);
             }
         }
 

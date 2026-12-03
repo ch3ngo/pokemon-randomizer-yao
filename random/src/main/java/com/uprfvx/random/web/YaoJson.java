@@ -30,9 +30,72 @@ final class YaoJson {
     static void apply(YaoSettings yao, Json.Obj in) {
         yao.setHealingMovePp(in.integer("healingMovePp", 0));
         yao.setTradeAnyPokemon(in.bool("tradeAnyPokemon", false));
+        yao.setStaticNoLegendaries(in.bool("staticNoLegendaries", false));
+        yao.setStaticNoUltraBeasts(in.bool("staticNoUltraBeasts", false));
+        yao.setTradeNoLegendaries(in.bool("tradeNoLegendaries", false));
+        yao.setTradeNoUltraBeasts(in.bool("tradeNoUltraBeasts", false));
+        if (in.has("gauntletMode")) {
+            yao.setGauntletMode(in.string("gauntletMode", "cap"));
+        }
+        if (in.has("gauntletCap")) {
+            yao.setGauntletCap(in.integer("gauntletCap", com.uprfvx.random.yao.GauntletRules.DEFAULT_CAP));
+        }
         yao.setStoneEvolutionLearnsets(in.bool("stoneEvolutionLearnsets", false));
         yao.setEarlyPlayerMega(in.bool("earlyPlayerMega", false));
+        yao.setHardLevelCaps(in.bool("hardLevelCaps", false));
+        yao.setSpoilerFreeAbilityCapsule(in.bool("spoilerFreeAbilityCapsule", false));
         yao.setBoostingMovePp(in.integer("boostingMovePp", 0));
+        // Added (03/12/2026): pool exclusions, independent per-section RNG seeds, and starter reroll nonce.
+        for (Object id : in.list("excludedAbilities")) {
+            if (id instanceof Number n) {
+                yao.addExcludedAbility(n.intValue());
+            } else {
+                yao.addWarning("An invalid entry in excludedAbilities was ignored.");
+            }
+        }
+        for (Object id : in.list("excludedMovesAll")) {
+            if (id instanceof Number n) {
+                yao.addExcludedMoveAll(n.intValue());
+            } else {
+                yao.addWarning("An invalid entry in excludedMovesAll was ignored.");
+            }
+        }
+        for (Object id : in.list("excludedMovesTms")) {
+            if (id instanceof Number n) {
+                yao.addExcludedMoveTm(n.intValue());
+            } else {
+                yao.addWarning("An invalid entry in excludedMovesTms was ignored.");
+            }
+        }
+        for (Object id : in.list("excludedMovesTutors")) {
+            if (id instanceof Number n) {
+                yao.addExcludedMoveTutor(n.intValue());
+            } else {
+                yao.addWarning("An invalid entry in excludedMovesTutors was ignored.");
+            }
+        }
+        for (Object id : in.list("excludedMovesLearnsets")) {
+            if (id instanceof Number n) {
+                yao.addExcludedMoveLearnset(n.intValue());
+            } else {
+                yao.addWarning("An invalid entry in excludedMovesLearnsets was ignored.");
+            }
+        }
+        if (in.has("independentSectionSeeds")) {
+            yao.setIndependentSectionSeeds(in.bool("independentSectionSeeds", true));
+        }
+        if (in.has("starterReroll")) {
+            yao.setStarterReroll(in.integer("starterReroll", 0));
+        }
+        if (in.has("movesetsMatchStats")) {
+            yao.setMovesetsMatchStats(in.bool("movesetsMatchStats", true));
+        }
+        if (in.has("movesetsDropWeakLate")) {
+            yao.setMovesetsDropWeakLate(in.bool("movesetsDropWeakLate", true));
+        }
+        if (in.has("movesetsAllowStatus")) {
+            yao.setMovesetsAllowStatus(in.bool("movesetsAllowStatus", true));
+        }
         if (in.has("shinyPercent")) {
             yao.setShinyChancePercent(in.number("shinyPercent", 0));
         }
@@ -180,9 +243,27 @@ final class YaoJson {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("healingMovePp", yao.getHealingMovePp());
         out.put("tradeAnyPokemon", yao.isTradeAnyPokemon());
+        out.put("staticNoLegendaries", yao.isStaticNoLegendaries());
+        out.put("staticNoUltraBeasts", yao.isStaticNoUltraBeasts());
+        out.put("tradeNoLegendaries", yao.isTradeNoLegendaries());
+        out.put("tradeNoUltraBeasts", yao.isTradeNoUltraBeasts());
+        out.put("gauntletMode", yao.getGauntletMode().name().toLowerCase(Locale.ROOT));
+        out.put("gauntletCap", yao.getGauntletCap());
         out.put("stoneEvolutionLearnsets", yao.isStoneEvolutionLearnsets());
         out.put("earlyPlayerMega", yao.isEarlyPlayerMega());
+        out.put("hardLevelCaps", yao.isHardLevelCaps());
+        out.put("spoilerFreeAbilityCapsule", yao.isSpoilerFreeAbilityCapsule());
         out.put("boostingMovePp", yao.getBoostingMovePp());
+        out.put("excludedAbilities", new ArrayList<>(yao.getExcludedAbilities()));
+        out.put("excludedMovesAll", new ArrayList<>(yao.getExcludedMovesAll()));
+        out.put("excludedMovesTms", new ArrayList<>(yao.getExcludedMovesTms()));
+        out.put("excludedMovesTutors", new ArrayList<>(yao.getExcludedMovesTutors()));
+        out.put("excludedMovesLearnsets", new ArrayList<>(yao.getExcludedMovesLearnsets()));
+        out.put("independentSectionSeeds", yao.isIndependentSectionSeeds());
+        out.put("starterReroll", yao.getStarterReroll());
+        out.put("movesetsMatchStats", yao.isMovesetsMatchStats());
+        out.put("movesetsDropWeakLate", yao.isMovesetsDropWeakLate());
+        out.put("movesetsAllowStatus", yao.isMovesetsAllowStatus());
         out.put("shinyPercent", yao.getShinyChancePercent());
         out.put("locke", yao.getLockeMode().name().toLowerCase(Locale.ROOT));
         out.put("keepBasicShopItems", yao.isKeepBasicShopItems());

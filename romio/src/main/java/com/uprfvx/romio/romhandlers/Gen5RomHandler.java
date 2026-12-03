@@ -101,6 +101,21 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     private long actualArm9CRC32;
     private Map<Integer, Long> actualOverlayCRC32s;
     private Map<String, Long> actualFileCRC32s;
+    // Added for YAO (03/12/2026): Pokemon Boundless Black 2 v1.0.8 (IMWE) expanded Gen 5 profile.
+    private boolean boundlessProfile = false;
+    private int baseSpeciesLimit = Gen5Constants.pokemonCount;
+    private int moveCount = Gen5Constants.moveCount;
+    private int[] personalIndexBySlot;
+    private final Map<Integer, List<Gen5BoundlessProfile.RawEvolution>> preservedRawEvolutions = new HashMap<>();
+    private final List<Integer> boundlessUnusedMoves = new ArrayList<>();
+
+    private int personalIndexFor(int pokesIndex) {
+        if (boundlessProfile && personalIndexBySlot != null && pokesIndex >= 0 && pokesIndex < personalIndexBySlot.length) {
+            return personalIndexBySlot[pokesIndex];
+        }
+        int formeOffset = Gen5Constants.getFormeOffset(romEntry.getRomType());
+        return pokesIndex > Gen5Constants.pokemonCount ? pokesIndex + formeOffset : pokesIndex;
+    }
     
     private NARCArchive pokeNarc, moveNarc, stringsNarc, storyTextNarc, scriptNarc, shopNarc;
 
@@ -134,6 +149,11 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     @Override
     protected void loadedROM(String romCode, byte version) {
         this.romEntry = entryFor(romCode, version);
+        this.boundlessProfile = Gen5BoundlessProfile.isBoundlessEntry(romEntry);
+        if (boundlessProfile) {
+            System.out.println("NDS: Boundless Black 2 profile active"
+                    + (Gen5BoundlessProfile.matchesV108Arm9(arm9) ? " (v1.0.8 ARM9 hash confirmed)" : " (IMWE layout)"));
+        }
         try {
             stringsNarc = readNARC(romEntry.getFile("TextStrings"));
             storyTextNarc = readNARC(romEntry.getFile("TextStory"));
@@ -146,7 +166,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         } catch (IOException e) {
             throw new RomIOException(e);
         }
-        if (romEntry.getRomType() == Gen5Constants.Type_BW2) {
+        if (romEntry.getRomType() == Gen5Constants.Type_BW2 && !boundlessProfile) {
             try {
                 shopNarc = readNARC(romEntry.getFile("ShopItems"));
             } catch (IOException e) {
@@ -158,7 +178,9 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         loadMoves();
         loadTrainerClasses();
         loadTrainers();
-        loadPokemonPalettes();
+        if (!boundlessProfile) {
+            loadPokemonPalettes();
+        }
 
         abilityNames = getStrings(false, romEntry.getIntValue("AbilityNamesTextOffset"));
         if (romEntry.getRomType() == Gen5Constants.Type_BW) {
@@ -181,7 +203,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         int patchExtendBy = romEntry.getIntValue("Arm9PatchExtensionSize");
         int repointExtendBy = romEntry.getIntValue("Arm9RepointExtensionSize");
         int extendBy = patchExtendBy + repointExtendBy;
-        if (extendBy != 0) {
+        if (extendBy != 0 && !boundlessProfile) {
             byte[] prefix = RomFunctions.hexToBytes(romEntry.getStringValue("TCMCopyingPrefix"));
             extendARM9(extendBy, repointExtendBy, prefix);
         }
@@ -223,6 +245,62 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     public void loadSpeciesStats() {
         try {
             pokeNarc = this.readNARC(romEntry.getFile("PokemonStats"));
+            formeMappings.clear();
+            if (boundlessProfile) {
+                List<String> nameList = getStrings(false, romEntry.getIntValue("PokemonNamesTextOffset"));
+                baseSpeciesLimit = Math.min(nameList.size() - 1, pokeNarc.files.size() - 1);
+                Species[] baseTmp = new Species[baseSpeciesLimit + 1];
+                for (int i = 1; i <= baseSpeciesLimit; i++) {
+                    if (!Gen5BoundlessProfile.isPlayableBaseSpecies(i, baseSpeciesLimit)) continue;
+                    byte[] stats = pokeNarc.files.get(i);
+                    if (stats.length < 76) continue;
+                    String nm = nameList.get(i);
+                    if (nm == null || nm.isBlank() || nm.equals("?????") || nm.equals("-----")) continue;
+                    Species sp = new Species(i);
+                    loadBasicPokeStats(sp, stats, formeMappings);
+                    sp.setName(nm);
+                    sp.setGeneration(generationOf(sp));
+                    if (GlobalConstants.baseFormesWithFormeSuffixes.containsKey(i)) {
+                        sp.setFormeSuffix(GlobalConstants.baseFormesWithFormeSuffixes.get(i));
+                    }
+                    baseTmp[i] = sp;
+                }
+                List<Integer> validFormeKeys = new ArrayList<>();
+                for (int k : formeMappings.keySet()) {
+                    if (k >= 1 && k < pokeNarc.files.size() && pokeNarc.files.get(k).length == 76) {
+                        FormeInfo fi = formeMappings.get(k);
+                        if (fi != null && fi.baseForme >= 1 && fi.baseForme <= baseSpeciesLimit && baseTmp[fi.baseForme] != null) {
+                            validFormeKeys.add(k);
+                        }
+                    }
+                }
+                pokes = new Species[baseSpeciesLimit + validFormeKeys.size() + 1];
+                personalIndexBySlot = new int[pokes.length];
+                for (int i = 1; i <= baseSpeciesLimit; i++) {
+                    pokes[i] = baseTmp[i];
+                    personalIndexBySlot[i] = i;
+                }
+                int slot = baseSpeciesLimit + 1;
+                for (int k : validFormeKeys) {
+                    FormeInfo fi = formeMappings.get(k);
+                    Species fsp = new Species(slot);
+                    loadBasicPokeStats(fsp, pokeNarc.files.get(k), null);
+                    fsp.setName(baseTmp[fi.baseForme].getName());
+                    String suf = fi.baseForme <= Gen5Constants.pokemonCount
+                            ? Gen5Constants.getFormeSuffixByBaseForme(fi.baseForme, fi.formeNumber)
+                            : "-Form" + fi.formeNumber;
+                    fsp.setFormeSuffix(suf == null || suf.isEmpty() ? "-Form" + fi.formeNumber : suf);
+                    pokes[fi.baseForme].addAltForme(fi.formeNumber, fsp);
+                    fsp.setGeneration(generationOf(fsp));
+                    pokes[slot] = fsp;
+                    personalIndexBySlot[slot] = k;
+                    slot++;
+                }
+                populateEvolutions();
+                return;
+            }
+            baseSpeciesLimit = Gen5Constants.pokemonCount;
+            personalIndexBySlot = null;
             String[] pokeNames = readPokemonNames();
             int formeCount = Gen5Constants.getFormeCount(romEntry.getRomType());
             pokes = new Species[Gen5Constants.pokemonCount + formeCount + 1];
@@ -277,19 +355,27 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     public void loadMoves() {
         try {
             moveNarc = this.readNARC(romEntry.getFile("MoveData"));
-            moves = new Move[Gen5Constants.moveCount + 1];
+            boundlessUnusedMoves.clear();
+            moveCount = boundlessProfile ? moveNarc.files.size() - 1 : Gen5Constants.moveCount;
+            moves = new Move[moveCount + 1];
             List<String> moveNames = getStrings(false, romEntry.getIntValue("MoveNamesTextOffset"));
-            for (int i = 1; i <= Gen5Constants.moveCount; i++) {
+            for (int i = 1; i <= moveCount; i++) {
                 byte[] moveData = moveNarc.files.get(i);
                 moves[i] = new Move();
-                moves[i].name = moveNames.get(i);
+                moves[i].name = i < moveNames.size() ? moveNames.get(i) : "-----";
                 moves[i].number = i;
                 moves[i].internalId = i;
                 moves[i].effectIndex = readWord(moveData, 16);
                 moves[i].hitratio = (moveData[4] & 0xFF);
                 moves[i].power = moveData[3] & 0xFF;
                 moves[i].pp = moveData[5] & 0xFF;
-                moves[i].type = Gen5Constants.typeTable[moveData[0] & 0xFF];
+                moves[i].type = boundlessProfile
+                        ? Gen5BoundlessProfile.typeFromByte(moveData[0])
+                        : Gen5Constants.typeTable[moveData[0] & 0xFF];
+                if (boundlessProfile && (moves[i].name.equals("-----") || moves[i].name.isBlank()
+                        || (moves[i].pp == 0 && moves[i].power == 0 && moves[i].effectIndex == 0))) {
+                    boundlessUnusedMoves.add(i);
+                }
                 moves[i].flinchPercentChance = moveData[15] & 0xFF;
                 moves[i].target = moveData[20] & 0xFF;
                 moves[i].category = Gen5Constants.moveCategoryIndices[moveData[2] & 0xFF];
@@ -414,8 +500,12 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
             ));
         }
         // Type
-        pkmn.setPrimaryType(Gen5Constants.typeTable[stats[Gen5Constants.bsPrimaryTypeOffset] & 0xFF]);
-        pkmn.setSecondaryType(Gen5Constants.typeTable[stats[Gen5Constants.bsSecondaryTypeOffset] & 0xFF]);
+        pkmn.setPrimaryType(boundlessProfile
+                ? Gen5BoundlessProfile.typeFromByte(stats[Gen5Constants.bsPrimaryTypeOffset])
+                : Gen5Constants.typeTable[stats[Gen5Constants.bsPrimaryTypeOffset] & 0xFF]);
+        pkmn.setSecondaryType(boundlessProfile
+                ? Gen5BoundlessProfile.typeFromByte(stats[Gen5Constants.bsSecondaryTypeOffset])
+                : Gen5Constants.typeTable[stats[Gen5Constants.bsSecondaryTypeOffset] & 0xFF]);
         // Only one type?
         if (pkmn.getSecondaryType(false) == pkmn.getPrimaryType(false)) {
             pkmn.setSecondaryType(null);
@@ -424,13 +514,21 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         pkmn.setEVYield(EVYield.fromWord(readWord(stats, Gen5Constants.bsEVYieldOffset)));
         pkmn.setGrowthCurve(ExpCurve.fromByte(stats[Gen5Constants.bsGrowthCurveOffset]));
 
-        pkmn.setAbility1(stats[Gen5Constants.bsAbility1Offset] & 0xFF);
-        pkmn.setAbility2(stats[Gen5Constants.bsAbility2Offset] & 0xFF);
-        pkmn.setAbility3(stats[Gen5Constants.bsAbility3Offset] & 0xFF);
+        if (boundlessProfile) {
+            pkmn.setAbility1(Gen5BoundlessProfile.readAbility(stats, 0));
+            pkmn.setAbility2(Gen5BoundlessProfile.readAbility(stats, 1));
+            pkmn.setAbility3(Gen5BoundlessProfile.readAbility(stats, 2));
+        } else {
+            pkmn.setAbility1(stats[Gen5Constants.bsAbility1Offset] & 0xFF);
+            pkmn.setAbility2(stats[Gen5Constants.bsAbility2Offset] & 0xFF);
+            pkmn.setAbility3(stats[Gen5Constants.bsAbility3Offset] & 0xFF);
+        }
 
         // Held Items?
-        Item item1 = items.get(readWord(stats, Gen5Constants.bsCommonHeldItemOffset));
-        Item item2 = items.get(readWord(stats, Gen5Constants.bsRareHeldItemOffset));
+        int hi1 = readWord(stats, Gen5Constants.bsCommonHeldItemOffset);
+        int hi2 = readWord(stats, Gen5Constants.bsRareHeldItemOffset);
+        Item item1 = hi1 < items.size() ? items.get(hi1) : null;
+        Item item2 = hi2 < items.size() ? items.get(hi2) : null;
 
         if (Objects.equals(item1, item2)) {
             // guaranteed
@@ -438,7 +536,8 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         } else {
             pkmn.setCommonHeldItem(item1);
             pkmn.setRareHeldItem(item2);
-            Item dgItem = items.get(readWord(stats, Gen5Constants.bsDarkGrassHeldItemOffset));
+            int hi3 = readWord(stats, Gen5Constants.bsDarkGrassHeldItemOffset);
+            Item dgItem = hi3 < items.size() ? items.get(hi3) : null;
             pkmn.setDarkGrassHeldItem(dgItem);
         }
 
@@ -452,7 +551,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         pkmn.setBreedingInfo(bi);
 
         int formeCount = stats[Gen5Constants.bsFormeCountOffset] & 0xFF;
-        if (formeCount > 1) {
+        if (formeCount > 1 && altFormes != null) {
             graphicalFormeCounts.put(pkmn, formeCount);
             formeGraphicsIndices.put(pkmn, romEntry.getIntValue("FormeGraphicsOffset") + readWord(stats, Gen5Constants.bsFormeSpriteOffset));
             int firstFormeOffset = readWord(stats, Gen5Constants.bsFormeOffset);
@@ -513,7 +612,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     @Override
     public List<String> checkMoveEdits() {
         List<String> warnings = new ArrayList<>();
-        for (int i = 1; i <= Gen5Constants.moveCount && i < moves.length; i++) {
+        for (int i = 1; i <= moveCount && i < moves.length; i++) {
             byte[] data = moveNarc.files.get(i).clone();
             data[3] = (byte) MoveDataEditEncoder.powerByte(moves[i], loadedMoveSnapshot(i), warnings);
             data[5] = (byte) MoveDataEditEncoder.ppByte(moves[i], loadedMoveSnapshot(i), warnings);
@@ -527,13 +626,17 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     public void saveMoves() {
         List<String> moveEditWarnings = new ArrayList<>(); // modified from FVX 15/10/2026
         List<String> moveNames = getStrings(false, romEntry.getIntValue("MoveNamesTextOffset"));
-        for (int i = 1; i <= Gen5Constants.moveCount; i++) {
+        for (int i = 1; i <= moveCount; i++) {
             byte[] data = moveNarc.files.get(i);
             String newMoveName = moves[i].name;
-			moveNames.set(i, newMoveName);
+            if (i < moveNames.size()) {
+                moveNames.set(i, newMoveName);
+            }
             data[2] = Gen5Constants.moveCategoryToByte(moves[i].category);
             data[3] = (byte) MoveDataEditEncoder.powerByte(moves[i], loadedMoveSnapshot(i), moveEditWarnings);
-            data[0] = Gen5Constants.typeToByte(moves[i].type);
+            data[0] = boundlessProfile
+                    ? Gen5BoundlessProfile.typeToByte(moves[i].type)
+                    : Gen5Constants.typeToByte(moves[i].type);
             int hitratio = (int) Math.round(moves[i].hitratio);
             if (hitratio < 0) {
                 hitratio = 0;
@@ -552,7 +655,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         // Update pre-composed battle messages with new move names
         List<String> battleMsgs = getStrings(false, romEntry.getIntValue("BattleMoveNamesTextOffset"));
         List<String> oldMoveNames = getStrings(false, romEntry.getIntValue("MoveNamesTextOffset"));
-        for (int i = 1; i <= Gen5Constants.moveCount; i++) {
+        for (int i = 1; i <= moveCount && i < oldMoveNames.size(); i++) {
             String oldName = oldMoveNames.get(i);
             String newName = moves[i].name;
             int base = i * 3;
@@ -577,15 +680,13 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     public void saveSpeciesStats() {
         List<String> nameList = getStrings(false, romEntry.getIntValue("PokemonNamesTextOffset"));
 
-        int formeCount = Gen5Constants.getFormeCount(romEntry.getRomType());
-        int formeOffset = Gen5Constants.getFormeOffset(romEntry.getRomType());
-        for (int i = 1; i <= Gen5Constants.pokemonCount + formeCount; i++) {
-            if (i > Gen5Constants.pokemonCount) {
-                saveBasicPokeStats(pokes[i], pokeNarc.files.get(i + formeOffset));
-                continue;
+        for (int i = 1; i < pokes.length; i++) {
+            if (pokes[i] == null) continue;
+            int narcIdx = personalIndexFor(i);
+            saveBasicPokeStats(pokes[i], pokeNarc.files.get(narcIdx));
+            if (i <= baseSpeciesLimit && i < nameList.size()) {
+                nameList.set(i, pokes[i].getName());
             }
-            saveBasicPokeStats(pokes[i], pokeNarc.files.get(i));
-            nameList.set(i, pokes[i].getName());
         }
 
         setStrings(false, romEntry.getIntValue("PokemonNamesTextOffset"), nameList);
@@ -607,19 +708,29 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         stats[Gen5Constants.bsSpeedOffset] = (byte) bs.getSpeed();
         stats[Gen5Constants.bsSpAtkOffset] = (byte) bs.getSpatk();
         stats[Gen5Constants.bsSpDefOffset] = (byte) bs.getSpdef();
-        stats[Gen5Constants.bsPrimaryTypeOffset] = Gen5Constants.typeToByte(pkmn.getPrimaryType(false));
+        stats[Gen5Constants.bsPrimaryTypeOffset] = boundlessProfile
+                ? Gen5BoundlessProfile.typeToByte(pkmn.getPrimaryType(false))
+                : Gen5Constants.typeToByte(pkmn.getPrimaryType(false));
         if (pkmn.getSecondaryType(false) == null) {
             stats[Gen5Constants.bsSecondaryTypeOffset] = stats[Gen5Constants.bsPrimaryTypeOffset];
         } else {
-            stats[Gen5Constants.bsSecondaryTypeOffset] = Gen5Constants.typeToByte(pkmn.getSecondaryType(false));
+            stats[Gen5Constants.bsSecondaryTypeOffset] = boundlessProfile
+                    ? Gen5BoundlessProfile.typeToByte(pkmn.getSecondaryType(false))
+                    : Gen5Constants.typeToByte(pkmn.getSecondaryType(false));
         }
         stats[Gen5Constants.bsCatchRateOffset] = (byte) pkmn.getCatchRate();
         writeWord(stats, Gen5Constants.bsEVYieldOffset, pkmn.getEVYield().toWord());
         stats[Gen5Constants.bsGrowthCurveOffset] = pkmn.getGrowthCurve().toByte();
 
-        stats[Gen5Constants.bsAbility1Offset] = (byte) pkmn.getAbility1();
-        stats[Gen5Constants.bsAbility2Offset] = (byte) pkmn.getAbility2();
-        stats[Gen5Constants.bsAbility3Offset] = (byte) pkmn.getAbility3();
+        if (boundlessProfile) {
+            Gen5BoundlessProfile.writeAbility(stats, 0, pkmn.getAbility1());
+            Gen5BoundlessProfile.writeAbility(stats, 1, pkmn.getAbility2());
+            Gen5BoundlessProfile.writeAbility(stats, 2, pkmn.getAbility3());
+        } else {
+            stats[Gen5Constants.bsAbility1Offset] = (byte) pkmn.getAbility1();
+            stats[Gen5Constants.bsAbility2Offset] = (byte) pkmn.getAbility2();
+            stats[Gen5Constants.bsAbility3Offset] = (byte) pkmn.getAbility3();
+        }
 
         // Held items
         if (pkmn.getGuaranteedHeldItem() != null) {
@@ -645,7 +756,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
     @Override
     public List<Species> getSpecies() {
-        return Arrays.asList(pokes).subList(0, Gen5Constants.pokemonCount + 1);
+        return Arrays.asList(pokes).subList(0, baseSpeciesLimit + 1);
     }
 
     @Override
@@ -655,13 +766,14 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
 	@Override
 	public SpeciesSet getAltFormes() {
-		int formeCount = Gen5Constants.getFormeCount(romEntry.getRomType());
-		return new SpeciesSet(Arrays.asList(pokes).subList(Gen5Constants.pokemonCount + 1,
-				Gen5Constants.pokemonCount + formeCount + 1));
+		return new SpeciesSet(Arrays.asList(pokes).subList(baseSpeciesLimit + 1, pokes.length));
 	}
 
 	@Override
 	public SpeciesSet getIrregularFormes() {
+		if (boundlessProfile) {
+			return new SpeciesSet();
+		}
 		return Gen5Constants.getIrregularFormes(romEntry.getRomType())
 				.stream().map(i -> pokes[i])
 				.collect(Collectors.toCollection(SpeciesSet::new));
@@ -674,6 +786,9 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
     @Override
     public List<Species> getStarters() {
+        if (boundlessProfile) {
+            return List.of();
+        }
         NARCArchive scriptNARC = scriptNarc;
         List<Species> starters = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
@@ -685,7 +800,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
     @Override
     public boolean setStarters(List<Species> newStarters) {
-        if (newStarters.size() != 3) {
+        if (boundlessProfile || newStarters.size() != 3) {
             return false;
         }
 
@@ -867,7 +982,9 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                 }
             }
 
-            new Gen5EncounterAreaTagger().tag(encounterAreas, romEntry.getRomType(), useTimeOfDay);
+            if (!boundlessProfile) {
+                new Gen5EncounterAreaTagger().tag(encounterAreas, romEntry.getRomType(), useTimeOfDay);
+            }
             encounterAreas.forEach(this::banAltFormesIfNeeded);
 
             return encounterAreas;
@@ -1007,6 +1124,9 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     }
 
     private void updatePokedexAreaData(NARCArchive encounterNARC) throws IOException {
+        if (boundlessProfile) {
+            return;
+        }
         NARCArchive areaNARC = this.readNARC(romEntry.getFile("PokedexAreaData"));
         int areaDataEntryLength = Gen5Constants.getAreaDataEntryLength(romEntry.getRomType());
         int encounterAreaCount = Gen5Constants.getEncounterAreaCount(romEntry.getRomType());
@@ -1279,18 +1399,29 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                 byte[] trpoke = trpokes.files.get(i);
                 Trainer tr = new Trainer();
                 tr.setIndex(i);
+                if (boundlessProfile && trainer.length < 16) {
+                    tr.setTrainerclass(trainerClasses.get(0));
+                    tr.setName(i - 1 < tnames.size() ? tnames.get(i - 1) : ("Trainer " + i));
+                    trainers.add(tr);
+                    continue;
+                }
                 // Added for YAO (13/10/2026): the 4 battle item slots.
                 int[] battleItems = new int[4];
                 for (int slot = 0; slot < 4; slot++) {
-                    battleItems[slot] = readWord(trainer, 4 + slot * 2);
+                    battleItems[slot] = trainer.length >= 4 + slot * 2 + 2 ? readWord(trainer, 4 + slot * 2) : 0;
                 }
                 tr.setBattleItems(battleItems);
                 boolean readMovesets = (trainer[0] & 1) != 0;
                 boolean readItems = (trainer[0] & 2) != 0;
-                tr.setTrainerclass(trainerClasses.get(trainer[1] & 0xFF));
+                int clsIdx = trainer[1] & 0xFF;
+                tr.setTrainerclass(clsIdx < trainerClasses.size() ? trainerClasses.get(clsIdx) : trainerClasses.get(0));
                 int numPokes = trainer[3] & 0xFF;
+                int monSize = 8 + (readItems ? 2 : 0) + (readMovesets ? 8 : 0);
+                if (boundlessProfile && trpoke.length < numPokes * monSize) {
+                    numPokes = trpoke.length / monSize;
+                }
                 int pokeOffs = 0;
-                tr.setName(tnames.get(i - 1));
+                tr.setName(i - 1 < tnames.size() ? tnames.get(i - 1) : ("Trainer " + i));
                 int battleType = trainer[2] & 0xFF;
                 switch (battleType) {
                     case 0:
@@ -1327,7 +1458,12 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                     int level = readWord(trpoke, pokeOffs + 2);
                     int species = readWord(trpoke, pokeOffs + 4);
                     int formnum = readWord(trpoke, pokeOffs + 6);
-                    TrainerPokemon tpk = new TrainerPokemon(pokes[species], level);
+                    Species trSpecies = species >= 0 && species < pokes.length ? pokes[species] : null;
+                    if (trSpecies == null) {
+                        pokeOffs += 8 + (readItems ? 2 : 0) + (readMovesets ? 8 : 0);
+                        continue;
+                    }
+                    TrainerPokemon tpk = new TrainerPokemon(trSpecies, level);
                     tpk.setIVs((difficulty) * 31 / 255);
                     int abilityAndFlag = trpoke[pokeOffs + 1];
                     tpk.setAbilitySlot((abilityAndFlag >>> 4) & 0xF);
@@ -1337,7 +1473,8 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                     sh.setFormeNumber(formnum);
                     pokeOffs += 8;
                     if (readItems) {
-                        tpk.setHeldItem(items.get(readWord(trpoke, pokeOffs)));
+                        int itemId = readWord(trpoke, pokeOffs);
+                        tpk.setHeldItem(itemId < items.size() ? items.get(itemId) : null);
                         pokeOffs += 2;
                     }
                     if (readMovesets) {
@@ -1355,7 +1492,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                 Gen5Constants.setMultiBattleStatusBW(trainers);
                 Gen5Constants.setForcedRivalStarterPositionsBW(trainers);
             } else {
-                if (!romEntry.getFile("DriftveilPokemon").isEmpty()) {
+                if (!boundlessProfile && !romEntry.getFile("DriftveilPokemon").isEmpty()) {
                     NARCArchive driftveil = this.readNARC(romEntry.getFile("DriftveilPokemon"));
                     int currentFile = 1;
                     for (int trno = 0; trno < 17; trno++) {
@@ -1455,16 +1592,23 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         Iterator<Trainer> allTrainers = trainers.iterator();
         try {
             NARCArchive trs = this.readNARC(romEntry.getFile("TrainerData"));
-            NARCArchive trpokes = new NARCArchive();
+            NARCArchive trpokes = boundlessProfile
+                    ? this.readNARC(romEntry.getFile("TrainerPokemon"))
+                    : new NARCArchive();
             // Get current movesets in case we need to reset them for certain
             // trainer mons.
             Map<Integer, List<MoveLearnt>> movesets = this.getMovesLearnt();
-            // empty entry
-            trpokes.files.add(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0 });
+            if (!boundlessProfile) {
+                // empty entry
+                trpokes.files.add(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0 });
+            }
             int trainernum = trs.files.size();
             for (int i = 1; i < trainernum; i++) {
                 byte[] trainer = trs.files.get(i);
                 Trainer tr = allTrainers.next();
+                if (boundlessProfile && trainer.length < 16) {
+                    continue;
+                }
                 // preserve original poketype for held item & moves
                 trainer[0] = (byte) tr.getPoketype();
                 // Added for YAO (13/10/2026): write the 4 battle item slots back.
@@ -1546,13 +1690,17 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                         pokeOffs += 8;
                     }
                 }
-                trpokes.files.add(trpoke);
+                if (boundlessProfile) {
+                    trpokes.files.set(i, trpoke);
+                } else {
+                    trpokes.files.add(trpoke);
+                }
             }
             this.writeNARC(romEntry.getFile("TrainerData"), trs);
             this.writeNARC(romEntry.getFile("TrainerPokemon"), trpokes);
 
             // Deal with PWT
-            if (romEntry.getRomType() == Gen5Constants.Type_BW2 && !romEntry.getFile("DriftveilPokemon").isEmpty()) {
+            if (!boundlessProfile && romEntry.getRomType() == Gen5Constants.Type_BW2 && !romEntry.getFile("DriftveilPokemon").isEmpty()) {
                 NARCArchive driftveil = this.readNARC(romEntry.getFile("DriftveilPokemon"));
                 int currentFile = 1;
                 for (int trno = 0; trno < 17; trno++) {
@@ -1718,19 +1866,16 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         Map<Integer, List<MoveLearnt>> movesets = new TreeMap<>();
         try {
             NARCArchive movesLearnt = this.readNARC(romEntry.getFile("PokemonMovesets"));
-            int formeCount = Gen5Constants.getFormeCount(romEntry.getRomType());
-            int formeOffset = Gen5Constants.getFormeOffset(romEntry.getRomType());
-            for (int i = 1; i <= Gen5Constants.pokemonCount + formeCount; i++) {
+            for (int i = 1; i < pokes.length; i++) {
                 Species pkmn = pokes[i];
-                byte[] movedata;
-                if (i > Gen5Constants.pokemonCount) {
-                    movedata = movesLearnt.files.get(i + formeOffset);
-                } else {
-                    movedata = movesLearnt.files.get(i);
-                }
+                if (pkmn == null) continue;
+                int narcIdx = personalIndexFor(i);
+                if (narcIdx < 0 || narcIdx >= movesLearnt.files.size()) continue;
+                byte[] movedata = movesLearnt.files.get(narcIdx);
                 int moveDataLoc = 0;
                 List<MoveLearnt> learnt = new ArrayList<>();
-                while (readWord(movedata, moveDataLoc) != 0xFFFF || readWord(movedata, moveDataLoc + 2) != 0xFFFF) {
+                while (moveDataLoc + 4 <= movedata.length
+                        && (readWord(movedata, moveDataLoc) != 0xFFFF || readWord(movedata, moveDataLoc + 2) != 0xFFFF)) {
                     int move = readWord(movedata, moveDataLoc);
                     int level = readWord(movedata, moveDataLoc + 2);
                     learnt.add(new MoveLearnt(move, level));
@@ -1748,11 +1893,11 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     public void setMovesLearnt(Map<Integer, List<MoveLearnt>> movesets) {
         try {
             NARCArchive movesLearnt = readNARC(romEntry.getFile("PokemonMovesets"));
-            int formeCount = Gen5Constants.getFormeCount(romEntry.getRomType());
-            int formeOffset = Gen5Constants.getFormeOffset(romEntry.getRomType());
-            for (int i = 1; i <= Gen5Constants.pokemonCount + formeCount; i++) {
+            for (int i = 1; i < pokes.length; i++) {
                 Species pkmn = pokes[i];
+                if (pkmn == null) continue;
                 List<MoveLearnt> learnt = movesets.get(pkmn.getNumber());
+                if (learnt == null) continue;
                 int sizeNeeded = learnt.size() * 4 + 4;
                 byte[] moveset = new byte[sizeNeeded];
                 int j = 0;
@@ -1763,10 +1908,9 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                 }
                 writeWord(moveset, j * 4, 0xFFFF);
                 writeWord(moveset, j * 4 + 2, 0xFFFF);
-                if (i > Gen5Constants.pokemonCount) {
-                    movesLearnt.files.set(i + formeOffset, moveset);
-                } else {
-                    movesLearnt.files.set(i, moveset);
+                int narcIdx = personalIndexFor(i);
+                if (narcIdx >= 0 && narcIdx < movesLearnt.files.size()) {
+                    movesLearnt.files.set(narcIdx, moveset);
                 }
             }
             // Save
@@ -1782,12 +1926,15 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         Map<Integer, List<Integer>> eggMoves = new TreeMap<>();
         try {
             NARCArchive eggMovesNarc = this.readNARC(romEntry.getFile("EggMoves"));
-            for (int i = 1; i <= Gen5Constants.pokemonCount; i++) {
+            int limit = Math.min(baseSpeciesLimit, eggMovesNarc.files.size() - 1);
+            for (int i = 1; i <= limit; i++) {
                 Species pkmn = pokes[i];
+                if (pkmn == null) continue;
                 byte[] movedata = eggMovesNarc.files.get(i);
+                if (movedata.length < 2) continue;
                 int numberOfEggMoves = readWord(movedata, 0);
                 List<Integer> moves = new ArrayList<>();
-                for (int j = 0; j < numberOfEggMoves; j++) {
+                for (int j = 0; j < numberOfEggMoves && 2 + (j * 2) + 2 <= movedata.length; j++) {
                     int move = readWord(movedata, 2 + (j * 2));
                     moves.add(move);
                 }
@@ -1803,11 +1950,14 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     public void setEggMoves(Map<Integer, List<Integer>> eggMoves) {
         try {
             NARCArchive eggMovesNarc = this.readNARC(romEntry.getFile("EggMoves"));
-            for (int i = 1; i <= Gen5Constants.pokemonCount; i++) {
+            int limit = Math.min(baseSpeciesLimit, eggMovesNarc.files.size() - 1);
+            for (int i = 1; i <= limit; i++) {
                 Species pkmn = pokes[i];
+                if (pkmn == null) continue;
                 byte[] movedata = eggMovesNarc.files.get(i);
                 List<Integer> moves = eggMoves.get(pkmn.getNumber());
-                for (int j = 0; j < moves.size(); j++) {
+                if (moves == null) continue;
+                for (int j = 0; j < moves.size() && 2 + (j * 2) + 2 <= movedata.length; j++) {
                     writeWord(movedata, 2 + (j * 2), moves.get(j));
                 }
             }
@@ -2477,9 +2627,19 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     @Override
     public TypeTable getTypeTable() {
         if (typeTable == null) {
-            typeTable = readTypeTable();
+            typeTable = boundlessProfile ? Gen5BoundlessProfile.standardGen6PlusTypeTable() : readTypeTable();
         }
         return typeTable;
+    }
+
+    @Override
+    public boolean hasTypeEffectivenessSupport() {
+        return !boundlessProfile && super.hasTypeEffectivenessSupport();
+    }
+
+    @Override
+    public boolean hasPokemonPaletteSupport() {
+        return !boundlessProfile && super.hasPokemonPaletteSupport();
     }
 
     private TypeTable readTypeTable() {
@@ -2877,16 +3037,10 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     @Override
     public Map<Species, boolean[]> getTMHMCompatibility() {
         Map<Species, boolean[]> compat = new TreeMap<>();
-        int formeCount = Gen5Constants.getFormeCount(romEntry.getRomType());
-        int formeOffset = Gen5Constants.getFormeOffset(romEntry.getRomType());
-        for (int i = 1; i <= Gen5Constants.pokemonCount + formeCount; i++) {
-            byte[] data;
-            if (i > Gen5Constants.pokemonCount) {
-                data = pokeNarc.files.get(i + formeOffset);
-            } else {
-                data = pokeNarc.files.get(i);
-            }
+        for (int i = 1; i < pokes.length; i++) {
             Species pkmn = pokes[i];
+            if (pkmn == null) continue;
+            byte[] data = pokeNarc.files.get(personalIndexFor(i));
             boolean[] flags = new boolean[Gen5Constants.tmCount + Gen5Constants.hmCount + 1];
             for (int j = 0; j < 13; j++) {
                 readByteIntoFlags(data, flags, j * 8 + 1, Gen5Constants.bsTMHMCompatOffset + j);
@@ -2898,15 +3052,11 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
     @Override
     public void setTMHMCompatibility(Map<Species, boolean[]> compatData) {
-        int formeOffset = Gen5Constants.getFormeOffset(romEntry.getRomType());
         for (Map.Entry<Species, boolean[]> compatEntry : compatData.entrySet()) {
             Species pkmn = compatEntry.getKey();
             boolean[] flags = compatEntry.getValue();
-            int number = pkmn.getNumber();
-            if (number > Gen5Constants.pokemonCount) {
-                number += formeOffset;
-            }
-            byte[] data = pokeNarc.files.get(number);
+            int narcIdx = personalIndexFor(pkmn.getNumber());
+            byte[] data = pokeNarc.files.get(narcIdx);
             for (int j = 0; j < 13; j++) {
                 data[Gen5Constants.bsTMHMCompatOffset + j] = getByteFromFlags(flags, j * 8 + 1);
             }
@@ -2915,7 +3065,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
     @Override
     public boolean hasMoveTutors() {
-        return romEntry.getRomType() == Gen5Constants.Type_BW2;
+        return !boundlessProfile && romEntry.getRomType() == Gen5Constants.Type_BW2;
     }
 
     @Override
@@ -3075,25 +3225,33 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                 pkmn.getEvolutionsTo().clear();
             }
         }
+        preservedRawEvolutions.clear();
 
         // Read NARC
         try {
             NARCArchive evoNARC = readNARC(romEntry.getFile("PokemonEvolutions"));
-            for (int i = 1; i <= Gen5Constants.pokemonCount; i++) {
+            int limit = Math.min(baseSpeciesLimit, evoNARC.files.size() - 1);
+            for (int i = 1; i <= limit; i++) {
                 Species pk = pokes[i];
+                if (pk == null) continue;
                 byte[] evoEntry = evoNARC.files.get(i);
-                for (int evo = 0; evo < 7; evo++) {
+                for (int evo = 0; evo < 7 && evo * 6 + 6 <= evoEntry.length; evo++) {
                     int method = readWord(evoEntry, evo * 6);
+                    int extraInfo = readWord(evoEntry, evo * 6 + 2);
                     int species = readWord(evoEntry, evo * 6 + 4);
-                    if (method >= 1 && method <= Gen5Constants.evolutionMethodCount && species >= 1) {
+                    if (method >= 1 && method <= Gen5Constants.evolutionMethodCount
+                            && species >= 1 && species < pokes.length && pokes[species] != null) {
                         EvolutionType et = Gen5Constants.evolutionTypeFromIndex(method);
                         if (et.equals(EvolutionType.HIGH_BEAUTY)) continue; // Remove Feebas "split" evolution
-                        int extraInfo = readWord(evoEntry, evo * 6 + 2);
                         Evolution evol = new Evolution(pk, pokes[species], et, extraInfo);
                         if (!pk.getEvolutionsFrom().contains(evol)) {
                             pk.getEvolutionsFrom().add(evol);
                             pokes[species].getEvolutionsTo().add(evol);
                         }
+                    } else if (boundlessProfile && method > Gen5Constants.evolutionMethodCount && species >= 1) {
+                        preservedRawEvolutions
+                                .computeIfAbsent(i, k -> new ArrayList<>())
+                                .add(new Gen5BoundlessProfile.RawEvolution(method, extraInfo, species));
                     }
                 }
             }
@@ -3107,10 +3265,12 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         splitLevelItemEvolutions();
         try {
             NARCArchive evoNARC = readNARC(romEntry.getFile("PokemonEvolutions"));
-            for (int i = 1; i <= Gen5Constants.pokemonCount; i++) {
-                byte[] evoEntry = evoNARC.files.get(i);
+            int limit = Math.min(baseSpeciesLimit, evoNARC.files.size() - 1);
+            for (int i = 1; i <= limit; i++) {
                 Species pk = pokes[i];
-                if (pk.getNumber() == SpeciesIDs.nincada && romEntry.hasTweakFile("ShedinjaEvolutionTweak")) {
+                if (pk == null) continue;
+                byte[] evoEntry = evoNARC.files.get(i);
+                if (!boundlessProfile && pk.getNumber() == SpeciesIDs.nincada && romEntry.hasTweakFile("ShedinjaEvolutionTweak")) {
                     writeShedinjaEvolution();
                 }
                 int evosWritten = 0;
@@ -3123,6 +3283,18 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                     evosWritten++;
                     if (evosWritten == 7) {
                         break;
+                    }
+                }
+                if (boundlessProfile) {
+                    List<Gen5BoundlessProfile.RawEvolution> preserved = preservedRawEvolutions.get(i);
+                    if (preserved != null) {
+                        for (Gen5BoundlessProfile.RawEvolution raw : preserved) {
+                            if (evosWritten >= 7) break;
+                            writeWord(evoEntry, evosWritten * 6, raw.method());
+                            writeWord(evoEntry, evosWritten * 6 + 2, raw.extraInfo());
+                            writeWord(evoEntry, evosWritten * 6 + 4, raw.target());
+                            evosWritten++;
+                        }
                     }
                 }
                 while (evosWritten < 7) {
@@ -3265,17 +3437,32 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
     @Override
     public boolean hasShopSupport() {
-        return true;
+        return !boundlessProfile;
     }
 
     @Override
     public boolean canChangeShopSizes() {
-        return true;
+        return !boundlessProfile;
     }
 
     @Override
     public boolean canChangeTrainerText() {
-        return true;
+        return !boundlessProfile;
+    }
+
+    @Override
+    public boolean canChangeStaticPokemon() {
+        return !boundlessProfile && super.canChangeStaticPokemon();
+    }
+
+    @Override
+    public List<Integer> getMovesBannedFromLevelup() {
+        if (!boundlessProfile || boundlessUnusedMoves.isEmpty()) {
+            return super.getMovesBannedFromLevelup();
+        }
+        List<Integer> banned = new ArrayList<>(super.getMovesBannedFromLevelup());
+        banned.addAll(boundlessUnusedMoves);
+        return banned;
     }
 
     @Override
@@ -3326,7 +3513,9 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
     @Override
     public int highestAbilityIndex() {
-        return Gen5Constants.highestAbilityIndex;
+        return boundlessProfile
+                ? Gen5BoundlessProfile.highestAbilityIndex(abilityNames)
+                : Gen5Constants.highestAbilityIndex;
     }
 
     @Override
@@ -3405,9 +3594,25 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         return itemIdsToSet(Gen5Constants.opShopItems);
     }
 
+    private List<String> abilityDescriptions;
+
     @Override
     public String abilityName(int number) {
         return abilityNames.get(number);
+    }
+
+    @Override
+    public String abilityDescription(int number) {
+        if (abilityDescriptions == null) {
+            try {
+                int offset = romEntry.getIntValue("AbilityNamesTextOffset");
+                List<String> cand = offset > 0 ? getStrings(false, offset + 1) : List.of();
+                abilityDescriptions = (abilityNames != null && cand.size() == abilityNames.size()) ? cand : List.of();
+            } catch (RuntimeException e) {
+                abilityDescriptions = List.of();
+            }
+        }
+        return number >= 0 && number < abilityDescriptions.size() ? abilityDescriptions.get(number) : "";
     }
 
     @Override
@@ -4319,6 +4524,9 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
     @Override
     public void savePokemonPalettes() {
+        if (boundlessProfile) {
+            return;
+        }
         try {
             String NARCpath = getRomEntry().getFile("PokemonGraphics");
             NARCArchive pokeGraphicsNARC = readNARC(NARCpath);

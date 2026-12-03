@@ -72,6 +72,37 @@ public class Gen2RomHandler extends AbstractGBCRomHandler {
         }
     }
 
+    // Modified from FVX (23/10/2026): strict cap code and fixed-range allocator protection.
+    private boolean hardLevelCapsEnabled;
+    @Override
+    public boolean isHardLevelCapsEnabled() { return hardLevelCapsEnabled; }
+    @Override
+    public FeatureAvailability checkHardLevelCaps() {
+        return hardLevelCapsEnabled || Gen2HardLevelCapPatch.verified(rom) ? FeatureAvailability.yes()
+                : FeatureAvailability.no("Gen 2 strict caps currently require verified English Crystal code and free space.");
+    }
+    @Override
+    public PatchResult applyHardLevelCaps() {
+        if (hardLevelCapsEnabled) return PatchResult.applied("Strict level caps are already installed.");
+        var support = checkHardLevelCaps();
+        if (!support.available()) return PatchResult.notApplied(support.reason());
+        byte[] before = rom.clone();
+        var space = getFreedSpace().snapshot();
+        try {
+            var program = Gen2HardLevelCapPatch.program(getTrainers());
+            for (var edit : program.edits()) getFreedSpace().claim(edit.offset(), edit.bytes().length);
+            Gen2HardLevelCapPatch.write(rom, program);
+            hardLevelCapsEnabled = true;
+            return PatchResult.applied("EXP and Rare Candy cannot raise Pokemon above the active cap. Native stat EXP is preserved. "
+                    + "Final Gym/League caps: " + program.levels() + ". Hall of Fame unlocks level 100. "
+                    + "Daycare growth uses the active cap and preserves an existing above-cap level."
+                    + (program.repairedLevelOne() ? " Level-1 boss caps were repaired to 2 to avoid native growth-formula underflow." : ""));
+        } catch (RuntimeException failure) {
+            rom = before; getFreedSpace().restore(space);
+            return PatchResult.notApplied("Gen 2 hard-cap installation rolled back: " + failure.getMessage());
+        }
+    }
+
     private static List<Gen2RomEntry> roms;
 
     static {

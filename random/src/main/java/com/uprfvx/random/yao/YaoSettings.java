@@ -135,15 +135,122 @@ public class YaoSettings {
     private boolean stoneEvolutionsAlsoLevel = false;
     // Added 23/10/2026: independent of adding level-based evolution routes.
     private boolean stoneEvolutionLearnsets = false;
+    private boolean hardLevelCaps = false;
+    public boolean isHardLevelCaps() { return hardLevelCaps; }
+    public void setHardLevelCaps(boolean value) { hardLevelCaps = value; }
     private boolean earlyPlayerMega = false;
     public boolean isEarlyPlayerMega() { return earlyPlayerMega; }
     public void setEarlyPlayerMega(boolean value) { earlyPlayerMega = value; }
+    // Added 28/11/2026 (Phase 23): optional Gen 6/7 text patch hiding target ability name in Ability Capsule prompt.
+    private boolean spoilerFreeAbilityCapsule = false;
+    public boolean isSpoilerFreeAbilityCapsule() { return spoilerFreeAbilityCapsule; }
+    public void setSpoilerFreeAbilityCapsule(boolean value) { spoilerFreeAbilityCapsule = value; }
+
+    // Added (03/12/2026): user-configured pool exclusions, per-section RNG seeding, and starter reroll nonce.
+    private final java.util.TreeSet<Integer> excludedAbilities = new java.util.TreeSet<>();
+    private final java.util.TreeSet<Integer> excludedMovesAll = new java.util.TreeSet<>();
+    private final java.util.TreeSet<Integer> excludedMovesTms = new java.util.TreeSet<>();
+    private final java.util.TreeSet<Integer> excludedMovesTutors = new java.util.TreeSet<>();
+    private final java.util.TreeSet<Integer> excludedMovesLearnsets = new java.util.TreeSet<>();
+    private boolean independentSectionSeeds = true;
+    private int starterReroll = 0;
+    private boolean movesetsMatchStats = true;
+    private boolean movesetsDropWeakLate = true;
+    private boolean movesetsAllowStatus = true;
+
+    public boolean isMovesetsMatchStats() { return movesetsMatchStats; }
+    public void setMovesetsMatchStats(boolean value) { movesetsMatchStats = value; }
+    public boolean isMovesetsDropWeakLate() { return movesetsDropWeakLate; }
+    public void setMovesetsDropWeakLate(boolean value) { movesetsDropWeakLate = value; }
+    public boolean isMovesetsAllowStatus() { return movesetsAllowStatus; }
+    public void setMovesetsAllowStatus(boolean value) { movesetsAllowStatus = value; }
+
+    public java.util.Set<Integer> getExcludedAbilities() { return java.util.Collections.unmodifiableSet(excludedAbilities); }
+    public void addExcludedAbility(int id) { if (id > 0) excludedAbilities.add(id); else warnings.add("Invalid excluded ability id " + id + " was ignored."); }
+    public void setExcludedAbilities(java.util.Collection<Integer> ids) { excludedAbilities.clear(); if (ids != null) for (Integer id : ids) if (id != null) addExcludedAbility(id); }
+
+    public java.util.Set<Integer> getExcludedMovesAll() { return java.util.Collections.unmodifiableSet(excludedMovesAll); }
+    public void addExcludedMoveAll(int id) { if (id > 0) excludedMovesAll.add(id); else warnings.add("Invalid excluded move id " + id + " was ignored."); }
+    public void setExcludedMovesAll(java.util.Collection<Integer> ids) { excludedMovesAll.clear(); if (ids != null) for (Integer id : ids) if (id != null) addExcludedMoveAll(id); }
+
+    public java.util.Set<Integer> getExcludedMovesTms() { return java.util.Collections.unmodifiableSet(excludedMovesTms); }
+    public void addExcludedMoveTm(int id) { if (id > 0) excludedMovesTms.add(id); else warnings.add("Invalid excluded TM move id " + id + " was ignored."); }
+    public void setExcludedMovesTms(java.util.Collection<Integer> ids) { excludedMovesTms.clear(); if (ids != null) for (Integer id : ids) if (id != null) addExcludedMoveTm(id); }
+
+    public java.util.Set<Integer> getExcludedMovesTutors() { return java.util.Collections.unmodifiableSet(excludedMovesTutors); }
+    public void addExcludedMoveTutor(int id) { if (id > 0) excludedMovesTutors.add(id); else warnings.add("Invalid excluded tutor move id " + id + " was ignored."); }
+    public void setExcludedMovesTutors(java.util.Collection<Integer> ids) { excludedMovesTutors.clear(); if (ids != null) for (Integer id : ids) if (id != null) addExcludedMoveTutor(id); }
+
+    public java.util.Set<Integer> getExcludedMovesLearnsets() { return java.util.Collections.unmodifiableSet(excludedMovesLearnsets); }
+    public void addExcludedMoveLearnset(int id) { if (id > 0) excludedMovesLearnsets.add(id); else warnings.add("Invalid excluded learnset move id " + id + " was ignored."); }
+    public void setExcludedMovesLearnsets(java.util.Collection<Integer> ids) { excludedMovesLearnsets.clear(); if (ids != null) for (Integer id : ids) if (id != null) addExcludedMoveLearnset(id); }
+
+    public boolean isIndependentSectionSeeds() { return independentSectionSeeds; }
+    public void setIndependentSectionSeeds(boolean value) { independentSectionSeeds = value; }
+
+    public int getStarterReroll() { return starterReroll; }
+    public void setStarterReroll(int value) {
+        if (value < 0) {
+            warnings.add("Starter reroll count " + value + " is not valid; using 0 instead.");
+            starterReroll = 0;
+        } else {
+            starterReroll = Math.min(value, 10000);
+        }
+    }
     public boolean isStoneEvolutionLearnsets() { return stoneEvolutionLearnsets; }
     public void setStoneEvolutionLearnsets(boolean value) { stoneEvolutionLearnsets = value; }
     private int healingMovePp = 0;
     private boolean tradeAnyPokemon = false;
     public boolean isTradeAnyPokemon() { return tradeAnyPokemon; }
     public void setTradeAnyPokemon(boolean value) { tradeAnyPokemon = value; }
+    // Added 28/11/2026 (Phase 18): exclude legendaries/mythicals (and optionally Ultra Beasts) from static/gift and trade pools.
+    private boolean staticNoLegendaries = false;
+    private boolean staticNoUltraBeasts = false;
+    private boolean tradeNoLegendaries = false;
+    private boolean tradeNoUltraBeasts = false;
+    public boolean isStaticNoLegendaries() { return staticNoLegendaries; }
+    public void setStaticNoLegendaries(boolean value) { staticNoLegendaries = value; }
+    public boolean isStaticNoUltraBeasts() { return staticNoUltraBeasts; }
+    public void setStaticNoUltraBeasts(boolean value) { staticNoUltraBeasts = value; }
+    public boolean isTradeNoLegendaries() { return tradeNoLegendaries; }
+    public void setTradeNoLegendaries(boolean value) { tradeNoLegendaries = value; }
+    public boolean isTradeNoUltraBeasts() { return tradeNoUltraBeasts; }
+    public void setTradeNoUltraBeasts(boolean value) { tradeNoUltraBeasts = value; }
+
+    // Added 28/11/2026 (Phase 17): gauntlet-safe extra Pokemon, enabled (CAP at 3) by default, user-configurable.
+    public enum GauntletMode { CAP, SKIP, LAST_ONLY, OFF }
+    private GauntletMode gauntletMode = GauntletMode.CAP;
+    private int gauntletCap = GauntletRules.DEFAULT_CAP;
+
+    public GauntletMode getGauntletMode() { return gauntletMode; }
+    public void setGauntletMode(GauntletMode mode) { this.gauntletMode = mode == null ? GauntletMode.CAP : mode; }
+    public void setGauntletMode(String text) {
+        GauntletMode parsed = parseGauntletMode(text);
+        if (parsed == null) {
+            warnings.add("Unknown gauntlet extras mode \"" + abbreviate(text == null ? "" : text) + "\" skipped (cap, skip, last_only or off).");
+        } else {
+            this.gauntletMode = parsed;
+        }
+    }
+    public int getGauntletCap() { return gauntletCap; }
+    public void setGauntletCap(int cap) {
+        int fixed = Math.max(GauntletRules.MIN_CAP, Math.min(GauntletRules.MAX_CAP, cap));
+        if (fixed != cap) {
+            warnings.add("Gauntlet team cap " + cap + " was adjusted to " + fixed + " (valid range 1 to 6).");
+        }
+        this.gauntletCap = fixed;
+    }
+
+    public static GauntletMode parseGauntletMode(String text) {
+        if (text == null) return null;
+        return switch (text.strip().toLowerCase(java.util.Locale.ROOT)) {
+            case "cap" -> GauntletMode.CAP;
+            case "skip", "none" -> GauntletMode.SKIP;
+            case "last", "last_only", "last-only", "lastonly" -> GauntletMode.LAST_ONLY;
+            case "off", "disabled", "false" -> GauntletMode.OFF;
+            default -> null;
+        };
+    }
     private int boostingMovePp = 0;
 
     public int getHealingMovePp() { return healingMovePp; }
@@ -1025,7 +1132,13 @@ public class YaoSettings {
                 && !regularTrainersKeepItems
                 && typeEdits.isEmpty() && moveEdits.isEmpty() && shopItemCount == 0 && levelModifierPercent == 0
                 && tmScope == TmScope.FOLLOW_ITEMS && healingMovePp == 0 && boostingMovePp == 0 && !tradeAnyPokemon
-                && !stoneEvolutionLearnsets && !earlyPlayerMega && !megaNormalPoint;
+                && !staticNoLegendaries && !staticNoUltraBeasts && !tradeNoLegendaries && !tradeNoUltraBeasts
+                && gauntletMode == GauntletMode.CAP && gauntletCap == GauntletRules.DEFAULT_CAP
+                && !stoneEvolutionLearnsets && !earlyPlayerMega && !hardLevelCaps && !megaNormalPoint && !spoilerFreeAbilityCapsule
+                && excludedAbilities.isEmpty() && excludedMovesAll.isEmpty() && excludedMovesTms.isEmpty()
+                && excludedMovesTutors.isEmpty() && excludedMovesLearnsets.isEmpty()
+                && independentSectionSeeds && starterReroll == 0
+                && movesetsMatchStats && movesetsDropWeakLate && movesetsAllowStatus;
     }
 
     public YaoSettings copy() {
@@ -1059,8 +1172,26 @@ public class YaoSettings {
         copy.stoneEvolutionsAlsoLevel = stoneEvolutionsAlsoLevel;
         copy.stoneEvolutionLearnsets = stoneEvolutionLearnsets;
         copy.earlyPlayerMega = earlyPlayerMega;
+        copy.spoilerFreeAbilityCapsule = spoilerFreeAbilityCapsule;
+        copy.excludedAbilities.addAll(excludedAbilities);
+        copy.excludedMovesAll.addAll(excludedMovesAll);
+        copy.excludedMovesTms.addAll(excludedMovesTms);
+        copy.excludedMovesTutors.addAll(excludedMovesTutors);
+        copy.excludedMovesLearnsets.addAll(excludedMovesLearnsets);
+        copy.independentSectionSeeds = independentSectionSeeds;
+        copy.starterReroll = starterReroll;
+        copy.movesetsMatchStats = movesetsMatchStats;
+        copy.movesetsDropWeakLate = movesetsDropWeakLate;
+        copy.movesetsAllowStatus = movesetsAllowStatus;
+        copy.hardLevelCaps = hardLevelCaps;
         copy.healingMovePp = healingMovePp;
         copy.tradeAnyPokemon = tradeAnyPokemon;
+        copy.staticNoLegendaries = staticNoLegendaries;
+        copy.staticNoUltraBeasts = staticNoUltraBeasts;
+        copy.tradeNoLegendaries = tradeNoLegendaries;
+        copy.tradeNoUltraBeasts = tradeNoUltraBeasts;
+        copy.gauntletMode = gauntletMode;
+        copy.gauntletCap = gauntletCap;
         copy.boostingMovePp = boostingMovePp;
         copy.playerSpriteMale = playerSpriteMale;
         copy.playerSpriteFemale = playerSpriteFemale;
@@ -1127,8 +1258,26 @@ public class YaoSettings {
         }
         if (stoneEvolutionLearnsets) sb.append("stonelearnsets=1\n");
         if (earlyPlayerMega) sb.append("megaplayer.early=1\n");
+        if (hardLevelCaps) sb.append("levels.hard=1\n");
+        if (spoilerFreeAbilityCapsule) sb.append("capsule.spoilerfree=1\n");
+        if (!excludedAbilities.isEmpty()) sb.append("exclude.abilities=").append(joinInts(excludedAbilities)).append('\n');
+        if (!excludedMovesAll.isEmpty()) sb.append("exclude.moves.all=").append(joinInts(excludedMovesAll)).append('\n');
+        if (!excludedMovesTms.isEmpty()) sb.append("exclude.moves.tms=").append(joinInts(excludedMovesTms)).append('\n');
+        if (!excludedMovesTutors.isEmpty()) sb.append("exclude.moves.tutors=").append(joinInts(excludedMovesTutors)).append('\n');
+        if (!excludedMovesLearnsets.isEmpty()) sb.append("exclude.moves.learnsets=").append(joinInts(excludedMovesLearnsets)).append('\n');
+        if (!independentSectionSeeds) sb.append("seed.independent=0\n");
+        if (starterReroll > 0) sb.append("starter.reroll=").append(starterReroll).append('\n');
+        if (!movesetsMatchStats) sb.append("moves.matchstats=0\n");
+        if (!movesetsDropWeakLate) sb.append("moves.dropweak=0\n");
+        if (!movesetsAllowStatus) sb.append("moves.allowstatus=0\n");
         if (healingMovePp > 0) sb.append("moves.healing.pp=").append(healingMovePp).append('\n');
         if (tradeAnyPokemon) sb.append("trades.any=1\n");
+        if (staticNoLegendaries) sb.append("static.nolegendaries=1\n");
+        if (staticNoUltraBeasts) sb.append("static.noultrabeasts=1\n");
+        if (tradeNoLegendaries) sb.append("trades.nolegendaries=1\n");
+        if (tradeNoUltraBeasts) sb.append("trades.noultrabeasts=1\n");
+        if (gauntletMode != GauntletMode.CAP) sb.append("gauntlet.mode=").append(gauntletMode.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
+        if (gauntletCap != GauntletRules.DEFAULT_CAP) sb.append("gauntlet.cap=").append(gauntletCap).append('\n');
         if (boostingMovePp > 0) sb.append("moves.boosting.pp=").append(boostingMovePp).append('\n');
         if (fullyEvolvedByLevel != 0) {
             sb.append("fullyevolved=").append(fullyEvolvedByLevel).append('\n');
@@ -1290,17 +1439,55 @@ public class YaoSettings {
                 }
             } else if (key.equals("trades.any")) {
                 settings.tradeAnyPokemon = value.equals("1") || value.equalsIgnoreCase("true");
+            } else if (key.equals("static.nolegendaries")) {
+                settings.staticNoLegendaries = value.equals("1") || value.equalsIgnoreCase("true");
+            } else if (key.equals("static.noultrabeasts")) {
+                settings.staticNoUltraBeasts = value.equals("1") || value.equalsIgnoreCase("true");
+            } else if (key.equals("trades.nolegendaries")) {
+                settings.tradeNoLegendaries = value.equals("1") || value.equalsIgnoreCase("true");
+            } else if (key.equals("trades.noultrabeasts")) {
+                settings.tradeNoUltraBeasts = value.equals("1") || value.equalsIgnoreCase("true");
+            } else if (key.equals("gauntlet.mode")) {
+                settings.setGauntletMode(value);
+            } else if (key.equals("gauntlet.cap")) {
+                Integer cap = parseInt(value);
+                if (cap == null) {
+                    settings.warnings.add("Unreadable gauntlet cap skipped: \"" + abbreviate(line) + "\".");
+                } else {
+                    settings.setGauntletCap(cap);
+                }
             } else if (key.equals("moves.healing.pp") || key.equals("moves.boosting.pp")) {
                 Integer pp = parseInt(value);
                 if (pp == null) settings.addWarning("Unreadable move group PP skipped: " + abbreviate(line));
                 else if (key.equals("moves.healing.pp")) settings.setHealingMovePp(pp);
                 else settings.setBoostingMovePp(pp);
             } else if (key.equals("levels.hard")) {
-                if (value.equals("1") || value.equalsIgnoreCase("true")) {
-                    settings.addWarning("Hard level caps were deferred to a later version and were disabled.");
-                }
+                settings.hardLevelCaps = value.equals("1") || value.equalsIgnoreCase("true");
+            } else if (key.equals("exclude.abilities")) {
+                for (int id : parseIntList(value)) settings.addExcludedAbility(id);
+            } else if (key.equals("exclude.moves.all")) {
+                for (int id : parseIntList(value)) settings.addExcludedMoveAll(id);
+            } else if (key.equals("exclude.moves.tms")) {
+                for (int id : parseIntList(value)) settings.addExcludedMoveTm(id);
+            } else if (key.equals("exclude.moves.tutors")) {
+                for (int id : parseIntList(value)) settings.addExcludedMoveTutor(id);
+            } else if (key.equals("exclude.moves.learnsets")) {
+                for (int id : parseIntList(value)) settings.addExcludedMoveLearnset(id);
+            } else if (key.equals("seed.independent")) {
+                settings.independentSectionSeeds = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
+            } else if (key.equals("starter.reroll")) {
+                Integer rr = parseInt(value);
+                if (rr != null) settings.setStarterReroll(rr);
+            } else if (key.equals("moves.matchstats")) {
+                settings.movesetsMatchStats = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
+            } else if (key.equals("moves.dropweak")) {
+                settings.movesetsDropWeakLate = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
+            } else if (key.equals("moves.allowstatus")) {
+                settings.movesetsAllowStatus = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
             } else if (key.equals("megaplayer.early")) {
                 settings.earlyPlayerMega = value.equals("1") || value.equalsIgnoreCase("true");
+            } else if (key.equals("capsule.spoilerfree")) {
+                settings.spoilerFreeAbilityCapsule = value.equals("1") || value.equalsIgnoreCase("true");
             } else if (key.equals("stonelearnsets")) {
                 settings.stoneEvolutionLearnsets = value.equals("1") || value.equalsIgnoreCase("true");
             } else if (key.equals("stonelevel")) {
@@ -1541,6 +1728,27 @@ public class YaoSettings {
                 return null;
             }
         }
+    }
+
+    private static String joinInts(java.util.Collection<Integer> ids) {
+        StringBuilder b = new StringBuilder();
+        boolean first = true;
+        for (int id : ids) {
+            if (!first) b.append(',');
+            first = false;
+            b.append(id);
+        }
+        return b.toString();
+    }
+
+    private static java.util.List<Integer> parseIntList(String text) {
+        java.util.List<Integer> out = new ArrayList<>();
+        if (text == null || text.isBlank()) return out;
+        for (String part : text.split(",")) {
+            Integer v = parseInt(part.strip());
+            if (v != null && v > 0) out.add(v);
+        }
+        return out;
     }
 
     private static Integer parseInt(String value) {

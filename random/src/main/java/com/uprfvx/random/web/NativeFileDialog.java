@@ -37,10 +37,19 @@ final class NativeFileDialog {
     private static final java.util.Set<String> ROM_EXTENSIONS =
             java.util.Set.of("gb", "gbc", "gba", "nds", "3ds", "cxi", "cci", "sgb");
 
+    private static final java.util.Set<String> PATCH_EXTENSIONS =
+            java.util.Set.of("xdelta", "vcdiff", "ips", "bps");
+
     private static boolean isRomFile(String name) {
         String lower = name.toLowerCase(Locale.ROOT);
         int dot = lower.lastIndexOf('.');
         return dot >= 0 && ROM_EXTENSIONS.contains(lower.substring(dot + 1));
+    }
+
+    private static boolean isPatchFile(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        int dot = lower.lastIndexOf('.');
+        return dot >= 0 && PATCH_EXTENSIONS.contains(lower.substring(dot + 1));
     }
 
     /**
@@ -102,6 +111,8 @@ final class NativeFileDialog {
                     }
                     if (!save && "rom".equalsIgnoreCase(filter)) {
                         dialog.setFilenameFilter((dir, name) -> isRomFile(name));
+                    } else if (!save && "patch".equalsIgnoreCase(filter)) {
+                        dialog.setFilenameFilter((dir, name) -> isPatchFile(name));
                     } else if (!save && "png".equalsIgnoreCase(filter)) {
                         dialog.setFilenameFilter((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".png"));
                     }
@@ -149,6 +160,7 @@ final class NativeFileDialog {
                 "else{if($kind -eq 'save'){$d=New-Object System.Windows.Forms.SaveFileDialog}else{$d=New-Object System.Windows.Forms.OpenFileDialog};"
                         + "if($title){$d.Title=$title};if($start -and (Test-Path -LiteralPath $start -PathType Container)){$d.InitialDirectory=$start};"
                         + "if($filter -eq 'rom'){$d.Filter='Games|*.gb;*.gbc;*.gba;*.nds;*.3ds;*.cxi;*.cci;*.sgb|All files|*.*'}"
+                        + "elseif($filter -eq 'patch'){$d.Filter='ROM patches|*.xdelta;*.vcdiff;*.ips;*.bps|All files|*.*'}"
                         + "elseif($filter -eq 'png'){$d.Filter='PNG images|*.png|All files|*.*'}}",
                 "$r=$d.ShowDialog($owner)",
                 "$owner.Close()",
@@ -242,6 +254,8 @@ final class NativeFileDialog {
                 c.add("--directory");
             } else if ("rom".equalsIgnoreCase(filter)) {
                 c.add("--file-filter=Games | *.gb *.gbc *.gba *.nds *.3ds *.cxi *.cci *.sgb");
+            } else if ("patch".equalsIgnoreCase(filter)) {
+                c.add("--file-filter=ROM patches | *.xdelta *.vcdiff *.ips *.bps");
             } else if ("png".equalsIgnoreCase(filter)) {
                 c.add("--file-filter=PNG images | *.png");
             }
@@ -250,6 +264,7 @@ final class NativeFileDialog {
         if (onPath("kdialog")) {
             String kind = folder ? "--getexistingdirectory" : "--getopenfilename";
             String pattern = "rom".equalsIgnoreCase(filter) ? "*.gb *.gbc *.gba *.nds *.3ds *.cxi *.cci *.sgb"
+                    : "patch".equalsIgnoreCase(filter) ? "*.xdelta *.vcdiff *.ips *.bps"
                     : "png".equalsIgnoreCase(filter) ? "*.png" : "";
             java.util.List<String> c = new java.util.ArrayList<>(java.util.List.of("kdialog", "--title", heading, kind, start));
             if (!folder && !pattern.isEmpty()) {

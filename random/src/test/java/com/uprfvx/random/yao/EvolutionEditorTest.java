@@ -365,15 +365,35 @@ public class EvolutionEditorTest {
         assertEquals(EvolutionType.LEVEL, added.getType());
         assertEquals(38, added.getTo().getNumber());
         assertEquals(25, added.getExtraInfo()); // 400 / 16 with no stats in the fake game
-        assertTrue(all(notes).contains("1 Pokemon"));
+        assertTrue(all(notes).contains("non-colliding level route"));
     }
 
     @Test
-    public void pokemonWithSeveralEvolutionsAreNeverTouched() {
+    public void multiBranchStoneEvolutionsGainDistinctNonCollidingTriggersAndRespectSlotLimits() {
         FakeWorld w = stoneWorld(4);
         new EvolutionEditor(w, new YaoSettings()).addLevelRoutesToStoneEvolutions(0);
-        assertEquals(5, w.species.get(133).getEvolutionsFrom().size());
-        assertEquals(2, w.species.get(44).getEvolutionsFrom().size());
+        // Gloom (2 stones -> 4 evolutions: 2 original stones + 2 distinct level triggers)
+        List<Evolution> gloomEvos = w.species.get(44).getEvolutionsFrom();
+        assertEquals(4, gloomEvos.size());
+        for (int i = 0; i < gloomEvos.size(); i++) {
+            for (int j = i + 1; j < gloomEvos.size(); j++) {
+                assertFalse(EvolutionEditor.overlaps(
+                        gloomEvos.get(i).getType(), gloomEvos.get(i).getExtraInfo(),
+                        gloomEvos.get(j).getType(), gloomEvos.get(j).getExtraInfo()),
+                        "Gloom evolutions collided: " + gloomEvos.get(i) + " vs " + gloomEvos.get(j));
+            }
+        }
+        // Eevee in Gen 4 (max 7 slots, starts with 5 in eeveeWorld -> gains at most 2, never exceeds 7, zero collisions)
+        List<Evolution> eeveeEvos = w.species.get(133).getEvolutionsFrom();
+        assertTrue(eeveeEvos.size() <= 7);
+        for (int i = 0; i < eeveeEvos.size(); i++) {
+            for (int j = i + 1; j < eeveeEvos.size(); j++) {
+                assertFalse(EvolutionEditor.overlaps(
+                        eeveeEvos.get(i).getType(), eeveeEvos.get(i).getExtraInfo(),
+                        eeveeEvos.get(j).getType(), eeveeEvos.get(j).getExtraInfo()),
+                        "Eevee evolutions collided: " + eeveeEvos.get(i) + " vs " + eeveeEvos.get(j));
+            }
+        }
     }
 
     @Test

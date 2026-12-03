@@ -67,26 +67,35 @@ Everything FVX does is included (randomization of all of the above, HM usability
 | Pokemon modifier | Automatic stat boosts and per-Pokemon base stat/type edits. Mega forms can be edited independently of their base forms where the game has them. |
 | Move modifier | Edit individual moves, or set separate base PP values for recovery and strong boosting moves. Individual PP edits take priority. |
 | Stone-evolution learnsets | Optional new random moves at the pre-evolution's missing learning levels, preserving the evolved Pokemon's own moves and excluding pre-evolution moves from the draw. Applies to player and separate trainer learnsets, with a capacity fallback for limited ROM banks. |
-| Stone evolutions by level | One switch: Pokemon with a single stone evolution can also evolve by leveling. Pokemon with several evolutions (Eevee and similar) are left alone. Gen 3 to 7. |
+| Stone evolutions by level | One switch: single-branch and multi-branch stone evolutions (where free slots exist) also gain distinct, non-colliding level-up routes while keeping the stone. Full-slot species like Eevee can be inspected and edited or trimmed directly in the Evolutions editor. Gen 3 to 7. |
 | Real locations in the guide | Static, gift and trade Pokemon show where they are in the HTML guide and log (partial coverage for Black 2, Gen 6 and Gen 7). |
 | Flexible in-game trades | An independent option lets you offer any species to NPC traders while keeping their original or randomized reward. Available for validated Gen 1 to 7 layouts. Gen 7 preserves egg rejection and cancellation while removing species, gender, nature, origin and move requirements. Old dialogue may still mention the former request. Gen 1 lacks cartridge verification. |
+| Static, gift and trade pool filters | Optional per-group toggles to exclude legendaries, mythicals and (in Gen 7) Ultra Beasts from randomized static encounters, gifts and in-game trades, with automatic fallback if a pool becomes empty. |
 | Custom evolutions | Change, add or remove evolutions and lower evolution levels; invalid edits are refused. Gen 1 and 2: level only. |
 | Earlier level evolutions | Lower late evolution thresholds. Make Evolutions Easier also replaces weather, location, time and other special requirements with a level or distinct stones where the game supports them. The separate trainer evolution option controls whether trainer teams evolve to match their levels. |
 | Secondary-shop stock sizes | Choose the item count in secondary sellers, department stores and market stalls. Verified 3DS layouts repack existing storage: up to 5 items per secondary shop in XY/ORAS, 6 in SM and 7 in USUM. Regular marts keep their stock sizes; unsupported layouts retain their original sizes with a warning. |
 | Global level modifier | One percentage for trainer, wild, static, gift and Totem levels. A nonzero global modifier overrides individual group percentages, including in old presets; they never multiply together. The web control disables the individual options and shows a live example. BW2 fixed-level tournament teams keep their native level because their records have no level field; the run log reports this exception. |
 | TM scope | Independently randomize TM items in shops, on the ground, both or neither. |
+| Spoiler-free Ability Capsule prompt | Optional Gen 6 and 7 text change that hides the target ability name in the Ability Capsule confirmation prompt (English and Spanish), with automatic fallback if the prompt layout does not match. |
 | Early player Mega access | Independent optional Gen 6/7 battle patch. Matching held Mega Stones are still required. Normal story flags and gifts remain unchanged. |
 | Mega finale | The last Pokemon of chosen trainers holds a mega stone. Choose the start, a custom level, or Normal point (Lv X), updated by level settings. Independent of early player access. Games with Mega Evolutions only. |
 | Battle style chances | A chosen share of a trainer group fights as double, triple or rotation battles, where the game allows it. |
+| Gauntlet-safe extra Pokemon | User-configurable limit for extra trainer Pokemon in back-to-back no-heal chains (such as the Kimono Girls or the League) and multi-battle pairs (Cap at 3 by default, or Skip, Last member only, or Off). Also keeps random battle style rules from forcing gauntlets into double/triple battles unless turned off. |
 | Trainer battle items | The Potions and Full Restores trainers use are limited by tier and stage of the game (ordinary trainers none, gym leaders only the potion that fits, Full Restore only for the Elite Four and bosses at high levels). Gen 3 to 7. |
 | Incremental movesets | "Better movesets" follows a power curve by level and trainer tier: moves come from what the Pokemon can learn and favour a power that fits the stage: around 50 to 60 at the first gyms, Elite Four trainers mostly 65 to 95 power moves with a rare 120 or 150. Physical and special attackers get fitting moves, status moves are allowed everywhere but rare, and a set always has at least two attacking moves. Trainers only, never wild, static, gift or trade Pokemon. If the Pokemon movesets are randomized too, trainers get their own, separately randomized learnsets, different from the ones your Pokemon get. |
 | Locke and Soft-locke (**experimental**) | Revive items removed and Pokemon Centers that stop reviving. Pokemon Center part on HeartGold, SoulSilver, Black 2 and White 2 only. |
+| Strict in-game EXP level caps (**beta**) | Optional code patch blocking battle EXP, Rare Candy and Daycare from passing the next Gym Leader / League boss level cap (unlocks level 100 after first Champion win). Supported on Gen 1 (Red/Blue EN), Gen 2 (Crystal EN), Gen 3 (Emerald, FireRed EN/ES, LeafGreen, Ruby, Sapphire), and Gen 4 (SoulSilver EN/ES, Platinum EN/ES); Gen 5+ in progress. |
 | Forgettable HMs in X, Y, Omega Ruby and Alpha Sapphire | FVX's "Forgettable HMs" tweak (forget an HM move through the normal "which move should be forgotten?" prompt, no Move Deleter needed) now also works in Gen 6, when learning a move outside and inside battle. The game code is located by exact bytes and left untouched if it does not match. Gen 7 has no HMs, so there is nothing to change there. |
 | Softlock check | Warns if no Pokemon you can get can learn a field move the game needs early on. |
 | Modified ROM warning | Tells you if a ROM is not an unmodified retail dump (Gen 1 to 5). |
-| HTML guide and log | Reversible section/field spoiler controls, final trainer levels, verified first-run checkpoints separated from other boss appearances and rematches, original team maxima, verified trainer locations where available, separate spoiler reveals, evolution links in both directions, a type calculator using the game's own chart, and optional manual progress tracking. Works offline in English and Spanish. |
-| Readable presets | Export a versioned `.yao.json` preset or a legacy `.rnqs` file. Both formats can be imported; binary `.rnqs` files are not intended for text editors. |
-| Web interface | Runs in your browser, only on your own computer. |
+| HTML guide and log | Reversible section/field spoiler controls, final trainer levels, verified first-run checkpoints separated from other boss appearances and rematches, original team maxima, verified trainer locations where available, separate spoiler reveals, evolution links in both directions, a type calculator using the game's own chart, and an optional Nuzlocke checkpoint/route tracker with one-click CSV and JSON export. Works offline in English and Spanish. |
+| Complete JSON and YAML presets | Export and import complete nested `.yao.json` or `.yao.yaml` preset files (`formatVersion: 2`) organized by section and subsection, capturing every native and YAO option with per-field fallback and warnings on tampered files (legacy `formatVersion: 1` and `.rnqs` still import cleanly). |
+| Built-in ROM patcher | Apply `.xdelta` / `.vcdiff`, `.bps` and `.ips` patches directly inside Game Selection (pure Java, with optional system `xdelta3` fallback for secondary-compressed patches) and load the patched ROM right away without touching your original file. |
+| Difficulty tab & presets | Dedicated Difficulty category with one-click presets (`Easy`, `Regular`, `Hard`, `Challenge`, `Completely Random`), granular trainer moveset toggles (stage curve, physical/special/mixed matching, late-game weak move drop, status move toggle), sorted Mega Finale boss levels, and a standalone Early Player Mega card. |
+| Ability & move pool exclusions | Ban specific abilities (searchable by localized ROM name and description) and ban specific moves globally or per scope (TMs, Move Tutors, or random level-up learnsets), with safe pool-size fallbacks. |
+| Per-section RNG seeding & run sidecars | Independent per-section RNG seeds enabled by default, plus an automatic `<game>.yao.json` sidecar written beside every randomized ROM (storing seed, base ROM fingerprint and full settings) so you can tweak settings mid-run from your base ROM while keeping untouched sections identical. |
+| Post-run Spoiler Peek & Starter Reroll | Optional collapsed-by-default Spoiler Peek after randomization: reveal starters (types, abilities, BST) with one-click **Reroll starters only** (keeping everything else identical), and reveal which species rolled standout abilities. |
+| Web interface | Runs in your browser, only on your own computer, with a game cover art card (extracting embedded NDS banner icons), live boss level caps preview in Overall Level Modifier, and a pre-randomization ROM health and compatibility inspector. |
 
 Limits worth knowing: a ROM editor cannot write to your save, so eggs come from an in-game character; Gen 2 trainer Pokemon use fixed values per trainer class, so a shiny chance is not exact for them. Details of each feature are in the [wiki folder](wiki/Home.md).
 
@@ -100,6 +109,12 @@ The guide's levelcap display and tracker do not enforce in-game EXP caps. The ge
 - **Not tested, no ROM available yet:** Red, Blue, Yellow, Gold, Silver, Ruby, Sapphire, LeafGreen, Pearl, HeartGold, White, White 2, Y, Alpha Sapphire, Moon, Ultra Moon. They are implemented at the code level. If you try one, please report what you find.
 - The Black and Black 2 ROMs used are "Fix" dumps, so the integrity check will warn.
 - Japanese, French, German and Italian ROMs are not a current focus.
+
+## Expanded Gen 5 ROM hacks (Pokemon Boundless Black 2, beta)
+
+> **Beta / not fully tested.** Support for Pokemon Boundless Black 2 v1.0.8 (`IMWE`) is experimental. Outputs have been checked structurally and by reading back the randomized ROM data, not by playing through the game in an emulator or on a console.
+
+Boundless Black 2 keeps standard Gen 5 Black 2 NARC formats while expanding them to all 1,025 base species (Gen 1 to 9, skipping retail Pokestar/Egg slots `650..709`), 347 alternate forms/Megas, 18 types (including Fairy at index `17`), 919 moves (excluding unused `-----` placeholders), and 414 abilities (16-bit split codec across `personal[0x18..0x1A]` and `personal[0x35..0x37]`). Randomizing stats, types, abilities, evolutions (preserving Gen 6 to 9 methods), level-up movesets, TMs, wild encounters (all 628 areas including Johto), and trainers (all 1,138 trainers) is supported. Hack-specific scripts, starters, static Pokemon, shops, move tutors, palettes, type-chart edits, and retail ARM9 code patches are automatically disabled to avoid corrupting the hack.
 
 ## Expanded Gen 7 ROM hacks (UltraSol Nexus, beta)
 
@@ -123,7 +138,7 @@ Known limits (beta):
 
 ## Still in development
 
-Egg boxes for other generations, player sprite replacement for every generation with a sprite library, finishing Locke mode, enforced level caps, an option to avoid legendaries in static, gift and trade Pokemon, safe extra trainer Pokemon in back-to-back fights, and native installers.
+Egg boxes for other generations, player sprite replacement for every generation with a sprite library, finishing Locke mode, enforced level caps, and native installers.
 
 ## Documentation
 

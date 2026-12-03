@@ -502,6 +502,16 @@ public abstract class AbstractDSRomHandler extends AbstractRomHandler {
         return IOFunctions.readFullInt(arm9, tcmCopyingPointersOffset + 8) - getARM9Offset();
     }
 
+    /** Modified from FVX (28/11/2026): ITCM execution address for an offset inside the copied ITCM section. */
+    protected int arm9OffsetToItcmRam(int offset) {
+        if (!isInCopyToITCMSection(offset)) {
+            throw new IllegalArgumentException("Offset 0x" + Integer.toHexString(offset) + " is not in ITCM section");
+        }
+        int destPointersOffset = IOFunctions.readFullInt(arm9, tcmCopyingPointersOffset) - getARM9Offset();
+        int itcmDest = IOFunctions.readFullInt(arm9, destPointersOffset);
+        return itcmDest + (offset - getITCMSrcOffset());
+    }
+
     /**
      * Writes a pointer to {@code offset} in {@code data}, pointing at {@code pointer}.<br>
      * {@code pointer} is an offset in the ARM9.bin file, corresponding to a location of either ARM9 or ITCM in RAM.

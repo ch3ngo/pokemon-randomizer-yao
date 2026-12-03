@@ -336,10 +336,27 @@ public class SpeciesMovesetRandomizer extends Randomizer {
         List<Move> allMoves = romHandler.getMoves();
         List<Integer> hms = romHandler.getHMMoves();
         Set<Integer> allBanned = new HashSet<>(noBroken ? romHandler.getGameBreakingMoves() : Collections.emptySet());
-        allBanned.addAll(hms);
+        if (hms != null) {
+            allBanned.addAll(hms);
+        }
         allBanned.addAll(romHandler.getMovesBannedFromLevelup());
         allBanned.addAll(GlobalConstants.zMoves);
         allBanned.addAll(romHandler.getIllegalMoves());
+        // Added for YAO (03/12/2026): user-excluded moves (all + random learnsets), with safe pool-size fallback.
+        Set<Integer> userExcluded = new HashSet<>(settings.getYaoSettings().getExcludedMovesAll());
+        userExcluded.addAll(settings.getYaoSettings().getExcludedMovesLearnsets());
+        if (!userExcluded.isEmpty()) {
+            long remaining = allMoves.stream()
+                    .filter(mv -> mv != null && !GlobalConstants.isBannedRandomMove(mv.number)
+                            && !allBanned.contains(mv.number) && !userExcluded.contains(mv.number))
+                    .count();
+            if (remaining >= 16) {
+                allBanned.addAll(userExcluded);
+            } else {
+                settings.getYaoSettings().addWarning(
+                        "Your excluded learnset moves left fewer than 16 usable moves; user learnset move exclusions were skipped.");
+            }
+        }
 
         for (Move mv : allMoves) {
             if (mv != null && !GlobalConstants.isBannedRandomMove(mv.number) && !allBanned.contains(mv.number)) {

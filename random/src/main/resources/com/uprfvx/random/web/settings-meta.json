@@ -238,6 +238,22 @@
      ]
     },
     {
+     "id": "trainernames",
+     "title": "Names and style",
+     "main": null,
+     "fields": [
+      "randomizeTrainerNames",
+      "randomizeTrainerClassNames",
+      "battleStyle"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "difficulty",
+   "title": "Difficulty",
+   "groups": [
+    {
      "id": "trainerlevels",
      "title": "Levels and extra Pokemon",
      "main": null,
@@ -269,16 +285,6 @@
       "diverseTypesForBossTrainers",
       "diverseTypesForImportantTrainers",
       "diverseTypesForRegularTrainers"
-     ]
-    },
-    {
-     "id": "trainernames",
-     "title": "Names and style",
-     "main": null,
-     "fields": [
-      "randomizeTrainerNames",
-      "randomizeTrainerClassNames",
-      "battleStyle"
      ]
     }
    ]

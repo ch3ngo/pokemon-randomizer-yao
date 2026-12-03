@@ -1164,6 +1164,54 @@
       "en": "Mark completed first-run checkpoints manually. Route trainers and optional rematches do not advance this tracker. Members of a freely ordered Elite Four are shown together. Level ranges cover alternative teams or difficulty modes; use the variant you face. Saved only in this browser for this guide. It does not read your save or enforce caps.",
       "es": "Marca manualmente los hitos de la primera vuelta. Los entrenadores de ruta y las revanchas opcionales no hacen avanzar este registro. Los miembros del Alto Mando de libre elección se muestran juntos. Los intervalos de nivel incluyen equipos alternativos o modos de dificultad: usa la variante a la que te enfrentes. Solo se guarda en este navegador para esta guía. No lee tu partida ni impone límites."
     },
+    "routeTrackerTitle": {
+      "en": "Nuzlocke route encounter checklist",
+      "es": "Lista de capturas por ruta (Nuzlocke)"
+    },
+    "routeTrackerNote": {
+      "en": "Spoiler-free list of areas in game order. Track your first encounter per area and export anytime.",
+      "es": "Lista sin spoilers de las zonas en orden del juego. Anota tu primer encuentro por zona y expórtalo cuando quieras."
+    },
+    "routeColumn": {
+      "en": "Area / Route",
+      "es": "Zona / Ruta"
+    },
+    "statusColumn": {
+      "en": "Status",
+      "es": "Estado"
+    },
+    "pokemonNoteColumn": {
+      "en": "Pokemon / Note",
+      "es": "Pokémon / Nota"
+    },
+    "routePending": {
+      "en": "Pending",
+      "es": "Pendiente"
+    },
+    "routeCaught": {
+      "en": "Caught",
+      "es": "Capturado"
+    },
+    "routeMissed": {
+      "en": "Missed / Fainted",
+      "es": "Perdido / Debilitado"
+    },
+    "routeSkipped": {
+      "en": "Skipped",
+      "es": "Omitido"
+    },
+    "routePokemonPlaceholder": {
+      "en": "Pokemon or nickname...",
+      "es": "Pokémon o mote..."
+    },
+    "trackerExportCsv": {
+      "en": "Export tracker (.csv)",
+      "es": "Exportar registro (.csv)"
+    },
+    "trackerExportJson": {
+      "en": "Export tracker (.json)",
+      "es": "Exportar registro (.json)"
+    },
     "unnamedTrainerCount": {
       "en": "{n} trainer data records have no name in this language.",
       "es": "Hay {n} registros de entrenadores sin nombre en este idioma."

@@ -151,8 +151,10 @@ function defaultYao() {
   return {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
     boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
-    incrementalMovesets: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
-    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, stoneEvolutionLearnsets: false, earlyPlayerMega: false, shopItemCount: 0, levelModifier: 0, tmScope: 'follow',
+    incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
+    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, levelModifier: 0, tmScope: 'follow',
+    excludedAbilities: [], excludedMovesAll: [], excludedMovesTms: [], excludedMovesTutors: [], excludedMovesLearnsets: [],
+    independentSectionSeeds: true, starterReroll: 0,
     eggBox: { count: 0, legendary: 'any', stages: [], basicOnly: false, duplicates: false },
   };
 }
@@ -239,13 +241,23 @@ function yaoCount() {
   if (y.moveEdits.length) n++;
   if (y.healingMovePp > 0) n++;
   if (y.tradeAnyPokemon) n++;
+  if (y.staticNoLegendaries) n++;
+  if (y.staticNoUltraBeasts) n++;
+  if (y.tradeNoLegendaries) n++;
+  if (y.tradeNoUltraBeasts) n++;
+  if (y.gauntletMode && y.gauntletMode !== 'cap') n++;
+  else if (y.gauntletCap && y.gauntletCap !== 3) n++;
   if (y.stoneEvolutionLearnsets) n++;
   if (y.earlyPlayerMega) n++;
+  if (y.hardLevelCaps) n++;
+  if (y.spoilerFreeAbilityCapsule) n++;
   if (y.boostingMovePp > 0) n++;
   if (y.shopItemCount > 0 || y.tmScope !== 'follow' || y.levelModifier !== 0) n++;
   if (y.evolutions.length || y.removals.length || y.evolutionScale.percent > 0 || y.fullyEvolvedByLevel > 0 || y.stoneEvolutionsAlsoLevel) n++;
+  if (y.excludedAbilities && y.excludedAbilities.length) n++;
+  if ((y.excludedMovesAll && y.excludedMovesAll.length) || (y.excludedMovesTms && y.excludedMovesTms.length) || (y.excludedMovesTutors && y.excludedMovesTutors.length) || (y.excludedMovesLearnsets && y.excludedMovesLearnsets.length)) n++;
   if (y.eggBox.count > 0) n++;
-  if (y.incrementalMovesets === false || y.trainerItems === 'unchanged' || y.regularTrainersKeepItems) n++;
+  if (y.incrementalMovesets === false || y.movesetsMatchStats === false || y.movesetsDropWeakLate === false || y.movesetsAllowStatus === false || y.trainerItems === 'unchanged' || y.regularTrainersKeepItems) n++;
   if (megaAny(y.megaFinale) && S.rom.features.megas) n++;
   if (y.battleStyleRules.length && S.rom.features.battleStyles && S.rom.features.battleStyles.length) n++;
   if ((y.playerSprites.male || y.playerSprites.female) && S.rom.features.playerSprites.available) n++;
@@ -512,7 +524,9 @@ function renderGame() {
         h('div', { class: 'game-name', text: 'Choose your game' }),
         h('div', { class: 'muted', text: 'Game Boy, Game Boy Color, Game Boy Advance, DS and 3DS (decrypted .3ds or .cxi) games' }),
         h('div', { class: 'muted', style: { fontSize: '13px' }, text: 'Drag a game file here, or:' }),
-        h('button', { class: 'btn primary big', type: 'button', onclick: () => nativeBrowse({ mode: 'open', filter: 'rom', startDir: recent[0] ? recent[0].replace(/[\\/][^\\/]*$/, '') : '', title: 'Choose a game', onPick: (p) => loadRom(p) }) }, icon('folder'), 'Browse for a game'),
+        h('div', { class: 'row wrap', style: { justifyContent: 'center', gap: '10px' } },
+          h('button', { class: 'btn primary big', type: 'button', onclick: () => nativeBrowse({ mode: 'open', filter: 'rom', startDir: recent[0] ? recent[0].replace(/[\\/][^\\/]*$/, '') : '', title: 'Choose a game', onPick: (p) => loadRom(p) }) }, icon('folder'), 'Browse for a game'),
+          h('button', { class: 'btn big', type: 'button', onclick: () => openPatchDialog(recent[0] ? recent[0].replace(/[\\/][^\\/]*$/, '') : '') }, 'Patch a ROM (.xdelta / .ips / .bps)')),
         h('div', { class: 'row', style: { width: '100%', marginTop: '6px' } }, pathInput, h('button', { class: 'btn', onclick: loadFromInput, text: 'Load' })),
         recent.length ? h('div', { class: 'row wrap', style: { justifyContent: 'center' } }, h('span', { class: 'faint', text: 'Recent:' }), ...recent.slice(0, 4).map((p) => h('button', { class: 'chip', type: 'button', title: p, onclick: () => loadRom(p), text: p.split(/[\\/]/).pop() }))) : null,
       ));
@@ -549,34 +563,159 @@ function renderGame() {
 
   const g = S.rom;
   const f = g.features;
+  const health = g.health || {};
+  const fmtSize = (bytes) => {
+    if (!bytes || bytes <= 0) return '';
+    if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(2) + ' GB';
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
+    return Math.round(bytes / 1024) + ' KB';
+  };
   const feature = (name, a, onText, offText) => h('div', { class: 'feature' }, h('span', { class: 'dot ' + (a.available ? 'on' : 'off') }),
     h('div', null, h('b', { text: name }), h('div', { class: 'muted', style: { fontSize: '13.5px' }, text: a.available ? onText : (a.reason || offText) })));
+  const statPill = (label, value) => value ? h('span', { class: 'pill', text: label + ': ' + value }) : null;
+  const coverPalette = (() => {
+    const n = (g.name || '').toLowerCase();
+    if (n.includes('ultra sun') || n.includes('ultrasol') || n.includes('nexus')) return ['#ff7a18', '#af002d'];
+    if (n.includes('ultra moon') || n.includes('ultraluna')) return ['#4e54c8', '#141e30'];
+    if (n.includes('sun') || n.includes('sol')) return ['#f7971e', '#d6412b'];
+    if (n.includes('moon') || n.includes('luna')) return ['#3a7bd5', '#1a237e'];
+    if (n.includes('boundless') || n.includes('black') || n.includes('negro')) return ['#232526', '#0f2027'];
+    if (n.includes('white') || n.includes('blanco')) return ['#536976', '#292e49'];
+    if (n.includes('emerald') || n.includes('esmeralda') || n.includes('leaf')) return ['#11998e', '#0f4c3a'];
+    if (n.includes('ruby') || n.includes('rub') || n.includes('fire') || n.includes('red') || n.includes('rojo') || n.includes('heart')) return ['#c31432', '#520816'];
+    if (n.includes('sapphire') || n.includes('zafir') || n.includes('blue') || n.includes('azul') || n.includes('alpha') || n.includes('diamond')) return ['#1e3c72', '#2a5298'];
+    if (n.includes('platinum') || n.includes('platino') || n.includes('silver') || n.includes('plata')) return ['#4b6cb7', '#182848'];
+    if (n.includes('gold') || n.includes('oro') || n.includes('yellow') || n.includes('amarillo')) return ['#c79016', '#5e4008'];
+    if (n.includes('pearl') || n.includes('perla')) return ['#b24592', '#4a1942'];
+    if (n.includes('crystal') || n.includes('cristal')) return ['#2193b0', '#1c4966'];
+    return ['#2b5876', '#4e4376'];
+  })();
+  const boxArt = h('div', {
+    style: {
+      width: '124px', minWidth: '124px', height: '148px', borderRadius: '14px',
+      background: 'linear-gradient(145deg,' + coverPalette[0] + ',' + coverPalette[1] + ')',
+      border: '1px solid rgba(255,255,255,.18)', boxShadow: '0 10px 26px rgba(0,0,0,.35)',
+      padding: '10px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
+      position: 'relative', overflow: 'hidden', flexShrink: '0',
+    },
+  },
+    h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px', fontWeight: '700', letterSpacing: '.06em', color: 'rgba(255,255,255,.85)' } },
+      h('span', { text: 'GEN ' + g.generation }),
+      /^[A-Z0-9]{4}$/.test(g.code || '') ? h('span', { text: g.code }) : null),
+    h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'center', flex: '1' } },
+      g.iconDataUrl
+        ? h('img', { src: g.iconDataUrl, alt: g.name || 'ROM icon', style: { width: '56px', height: '56px', imageRendering: 'pixelated', borderRadius: '8px', background: 'rgba(0,0,0,.22)', padding: '4px' } })
+        : h('div', { style: { width: '48px', height: '48px', borderRadius: '50%', border: '3px solid rgba(255,255,255,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,.08)' } },
+            h('div', { style: { width: '14px', height: '14px', borderRadius: '50%', border: '3px solid rgba(255,255,255,.75)', background: 'rgba(255,255,255,.2)' } }))),
+    h('div', { style: { fontSize: '11px', fontWeight: '700', lineHeight: '1.2', color: '#fff', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' }, 'data-no-i18n': true, text: g.name || 'Pokemon' }),
+    !g.integrity.clean ? h('div', { style: { fontSize: '9px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '.05em', textAlign: 'center', color: '#ffd166', marginTop: '2px' }, text: 'ROM Hack / Mod' }) : null);
   root.append(
-    h('h1', { class: 'hero' }, h('span', { 'data-no-i18n': !!g.name, text: g.name || 'Your game' }), ' ', h('em', { text: 'is ready' }), '.'),
-    h('div', { class: 'row wrap', style: { margin: '6px 0 22px' } },
-      h('span', { class: 'pill cyan', text: 'Generation ' + g.generation }),
-      /^[A-Z0-9]{4}$/.test(g.code || '') ? h('span', { class: 'pill', text: g.code }) : null,
-      h('span', { class: 'pill', text: g.textLanguage === 'es' ? 'Spanish text' : g.english ? 'English text' : 'Other language' }),
-      h('span', { class: 'pill', text: '.' + g.extension })),
+    h('div', { class: 'row', style: { gap: '18px', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap' } },
+      boxArt,
+      h('div', { class: 'stack', style: { flex: '1', minWidth: '240px', gap: '8px' } },
+        h('h1', { class: 'hero', style: { margin: '0' } }, h('span', { 'data-no-i18n': !!g.name, text: g.name || 'Your game' }), ' ', h('em', { text: 'is ready' }), '.'),
+        h('div', { class: 'row wrap' },
+          h('span', { class: 'pill cyan', text: 'Generation ' + g.generation }),
+          /^[A-Z0-9]{4}$/.test(g.code || '') ? h('span', { class: 'pill', text: g.code }) : null,
+          h('span', { class: 'pill', text: g.textLanguage === 'es' ? 'Spanish text' : g.english ? 'English text' : 'Other language' }),
+          h('span', { class: 'pill', text: '.' + g.extension }),
+          g.integrity.clean ? h('span', { class: 'pill ok', text: 'Clean retail dump' }) : h('span', { class: 'pill bad', text: 'Modified / patched ROM' }),
+          health.expanded ? h('span', { class: 'pill cyan', text: 'Expanded Gen 7 layout (beta)' }) : null))),
     !g.integrity.clean ? h('div', { class: 'notice', style: { marginBottom: '16px', whiteSpace: 'pre-wrap' } }, h('b', { text: 'This game file is not an unmodified retail dump. ' }), g.integrity.text) : h('span'),
     h('div', { class: 'grid two' },
       h('div', { class: 'card tilt stack' },
-        h('h2', { text: 'What this game can do' }),
+        h('h2', { text: 'Compatibility inspector' }),
         feature('Real shiny chance', f.shiny, 'Any percentage from 0.1 to 100 for wild, static, gift, egg and trainer Pokemon.', 'Not available for this game.'),
         feature('Locke (experimental): Pokemon Centers skip fainted Pokemon', f.lockeCenters, 'Pokemon Centers and whiting out no longer revive fainted Pokemon.', 'Not available for this game. The item part of Locke still works.'),
+        feature('Strict in-game EXP level caps', f.hardLevelCaps || { available: false, reason: 'Not implemented for this game yet.' }, 'Blocks battle EXP, Rare Candy and Daycare from passing the next boss level cap.', 'Not implemented for this game yet.'),
         feature('Egg box', f.eggBox, 'The game hands you a box of randomized eggs.', 'Not available for this game yet.'),
+        feature('Offer any Pokemon in in-game trades', f.tradeAnyPokemon || { available: false, reason: 'Not available for this game.' }, 'NPC traders accept any offered species while keeping the configured reward.', 'Not available for this game.'),
+        feature('Early player Mega access', f.earlyPlayerMega || { available: false, reason: 'Only for Gen 6 and 7 games.' }, 'Mega Evolution works in battle before the story unlock (Mega Stone still required).', 'Only for Gen 6 and 7 games.'),
+        feature('Spoiler-free Ability Capsule prompt', { available: !!f.spoilerFreeAbilityCapsule, reason: 'Only for Gen 6 and 7 games.' }, 'Hides the target ability name until you confirm in English and Spanish.', 'Only for Gen 6 and 7 games.'),
         feature('Extra shop items', { available: true, reason: '' }, f.shopsResizable ? 'Your extra items are added to the shops, with the price you choose.' : 'Your extra items are put in the shops with the price you choose. This game\'s shops have a fixed number of slots, so each extra item takes the place of a less important one (extra items never replace everyday supplies).', ''),
         feature('Custom evolutions', { available: f.evolutionEditing, reason: 'Not available for this game.' }, g.generation <= 2 ? 'In this generation only the level of an existing level evolution can change.' : 'Change how a Pokemon evolves, remove evolutions or lower evolution levels.', ''),
       ),
       h('div', { class: 'card tilt stack' },
-        h('h2', { text: 'The file' }),
+        h('h2', { text: 'ROM health & file summary' }),
         h('div', { class: 'mono', style: { overflowWrap: 'anywhere', color: 'var(--muted)', fontSize: '13px' }, text: g.path }),
+        h('div', { class: 'row wrap', style: { gap: '8px' } },
+          statPill('Size', fmtSize(health.fileSizeBytes)),
+          statPill('Species', health.speciesCount),
+          statPill('Moves', health.movesCount),
+          statPill('Trainers', health.trainersCount),
+          statPill('Statics & gifts', health.staticsCount),
+          statPill('Trades', health.tradesCount)),
+        health.abilityCatalog ? h('div', { class: 'muted', style: { fontSize: '13px' }, text: health.abilityCatalog }) : null,
+        health.needsRomfsSidecar ? h('div', { class: 'notice', text: 'Oversized 3DS RomFS (>2 GB): saving a .cxi will also write a matching .romfs sidecar required by emulators.' }) : null,
         S.info && g.threeDs && !S.info.threeDsReady ? h('div', { class: 'notice bad', text: 'This is a 3DS game and this run of the program has less than 4 GB of memory. Use the launcher, or start it with -Xmx6g, before randomizing.' }) : null,
         h('div', { class: 'row wrap', style: { marginTop: 'auto' } },
           h('button', { class: 'btn', onclick: () => nativeBrowse({ mode: 'open', filter: 'rom', startDir: g.path.replace(/[\\/][^\\/]*$/, ''), title: 'Choose a game', onPick: (p) => loadRom(p) }) }, icon('folder'), 'Choose another game'),
+          h('button', { class: 'btn', type: 'button', onclick: () => openPatchDialog(g.path.replace(/[\\/][^\\/]*$/, '')) }, 'Patch a ROM'),
           h('button', { class: 'btn primary', onclick: () => go('rand'), text: 'Continue to the randomizer →' })),
       )),
   );
+}
+
+// Added (03/12/2026): built-in ROM patcher dialog (.xdelta, .vcdiff, .ips, .bps).
+function openPatchDialog(startDir) {
+  const baseIn = h('input', { type: 'text', placeholder: 'Base ROM file (your original clean game)', 'aria-label': 'Base ROM file' });
+  const patchIn = h('input', { type: 'text', placeholder: 'Patch file (.xdelta, .vcdiff, .ips or .bps)', 'aria-label': 'Patch file' });
+  const outIn = h('input', { type: 'text', placeholder: 'Leave blank to save next to the base ROM', 'aria-label': 'Patched ROM output path' });
+  const skipCheck = h('input', { type: 'checkbox', 'aria-label': 'Skip source checksum check' });
+  const autoLoad = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Load the patched ROM automatically' });
+  const status = h('div', { class: 'muted', style: { fontSize: '13.5px' } });
+  const suggestOut = () => {
+    const b = baseIn.value.trim();
+    const p = patchIn.value.trim();
+    if (!b || !p || outIn.dataset.manual) return;
+    const dot = b.lastIndexOf('.');
+    const ext = dot >= 0 ? b.slice(dot) : '.nds';
+    const dir = b.replace(/[\\/][^\\/]*$/, '');
+    const sep = b.includes('\\') ? '\\' : '/';
+    const pName = p.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+    outIn.value = (dir && dir !== b ? dir + sep : '') + pName + ext;
+  };
+  outIn.addEventListener('input', () => { outIn.dataset.manual = outIn.value.trim() ? '1' : ''; });
+  baseIn.addEventListener('input', suggestOut);
+  patchIn.addEventListener('input', suggestOut);
+
+  const runBtn = h('button', { class: 'btn primary', type: 'button', text: 'Apply patch' });
+  const body = h('div', { class: 'stack', style: { gap: '12px' } },
+    h('div', { class: 'muted', style: { fontSize: '14px' }, text: 'Apply a ROM hack patch (.xdelta, .vcdiff, .ips or .bps) onto your clean base ROM. Your original ROM is never modified.' }),
+    h('div', { class: 'stack', style: { gap: '4px' } },
+      h('label', { class: 'muted', style: { fontSize: '13px' }, text: 'Base ROM' }),
+      h('div', { class: 'row' }, baseIn, h('button', { class: 'btn', type: 'button', onclick: () => nativeBrowse({ mode: 'open', filter: 'rom', startDir: startDir || '', title: 'Choose the base ROM', onPick: (p) => { baseIn.value = p; suggestOut(); } }), text: 'Browse' }))),
+    h('div', { class: 'stack', style: { gap: '4px' } },
+      h('label', { class: 'muted', style: { fontSize: '13px' }, text: 'Patch file' }),
+      h('div', { class: 'row' }, patchIn, h('button', { class: 'btn', type: 'button', onclick: () => nativeBrowse({ mode: 'open', filter: 'patch', startDir: (baseIn.value ? baseIn.value.replace(/[\\/][^\\/]*$/, '') : startDir) || '', title: 'Choose the patch file', onPick: (p) => { patchIn.value = p; suggestOut(); } }), text: 'Browse' }))),
+    h('div', { class: 'stack', style: { gap: '4px' } },
+      h('label', { class: 'muted', style: { fontSize: '13px' }, text: 'Output ROM' }),
+      h('div', { class: 'row' }, outIn, h('button', { class: 'btn', type: 'button', onclick: () => nativeBrowse({ mode: 'save', filter: 'rom', startDir: (baseIn.value ? baseIn.value.replace(/[\\/][^\\/]*$/, '') : startDir) || '', title: 'Save patched ROM as', onPick: (p) => { outIn.value = p; outIn.dataset.manual = '1'; } }), text: 'Browse' }))),
+    h('label', { class: 'row', style: { gap: '8px', cursor: 'pointer', fontSize: '13.5px' } }, autoLoad, h('span', { text: 'Load the patched game into the randomizer right away' })),
+    h('label', { class: 'row', style: { gap: '8px', cursor: 'pointer', fontSize: '13.5px' } }, skipCheck, h('span', { class: 'muted', text: 'Skip checksum verification (only if a decrypted NDS dump fails checksum)' })),
+    status,
+    h('div', { class: 'row', style: { justifyContent: 'flex-end', gap: '8px' } }, runBtn));
+
+  const handle = openModal({ title: 'Patch a ROM', body });
+  runBtn.onclick = async () => {
+    const basePath = baseIn.value.trim();
+    const patchPath = patchIn.value.trim();
+    if (!basePath || !patchPath) { toast('Choose both a base ROM and a patch file first.', 'bad'); return; }
+    runBtn.disabled = true;
+    status.textContent = 'Applying patch…';
+    try {
+      const r = await api('/api/patch', { basePath, patchPath, outputPath: outIn.value.trim(), skipChecksum: skipCheck.checked });
+      if (r.warnings && r.warnings.length) toast(r.warnings.join(' '), 'warn', 8000);
+      toast('Patched ROM written (' + r.format + '): ' + r.outputPath.split(/[\\/]/).pop(), 'ok', 6000);
+      handle.close();
+      if (autoLoad.checked) await loadRom(r.outputPath);
+    } catch (e) {
+      status.textContent = e.message;
+      toast(e.message, 'bad', 9000);
+    } finally {
+      runBtn.disabled = false;
+    }
+  };
 }
 
 async function loadRom(path) {
@@ -586,8 +725,8 @@ async function loadRom(path) {
   try {
     const r = await api('/api/rom', { path });
     S.rom = r.game;
-    const [schema, items, species, moves, evo] = await Promise.all([api('/api/schema'), api('/api/items'), api('/api/species'), api('/api/moves'), api('/api/evolution-types')]);
-    S.schema = schema; S.items = items.items; S.species = species.items; S.moves = moves.items; S.evoTypes = evo.items;
+    const [schema, items, species, moves, abilities, evo, prog] = await Promise.all([api('/api/schema'), api('/api/items'), api('/api/species'), api('/api/moves'), api('/api/abilities'), api('/api/evolution-types'), api('/api/trainer-progress').catch(() => ({ items: [] }))]);
+    S.schema = schema; S.items = items.items; S.species = species.items; S.moves = moves.items; S.abilities = abilities.items || []; S.evoTypes = evo.items; S.progress = prog.items || [];
     // Added (11/10/2026, web UI feedback item 17): Locke and Soft-locke do not belong to any upstream settings
     // panel (they touch both items and Pokemon Center behaviour), so unlike every other YAO feature this one
     // gets a section of its own rather than a spot inside an existing one. The server's schema only describes
@@ -708,7 +847,7 @@ function clearIndividualLevelFlags() { INDIVIDUAL_LEVEL_FLAGS.forEach(key => { S
 function fieldLabel(f, q) {
   const title = h('span', { class: 't' }, hl(f.label || f.key, q));
   const label = globalOverridesField(f) ? h('div', null, title,
-    h('div', { class: 'faint', text: 'Global option already enabled in General' })) : title;
+    h('div', { class: 'faint', style: { color: 'var(--warn, #f59e0b)', fontSize: '12.5px' }, text: 'Blocked because Overall level modifier is already set (in General).' })) : title;
   return h('div', { class: 'name' }, label, infoButton(f.tooltip, WIKI[f.key]));
 }
 
@@ -870,16 +1009,14 @@ const SUBGROUPS = {
   trainermoves: {
     intro: true,
     blocks: [
-      { title: 'Better movesets', desc: 'Trainer Pokemon get moves chosen to work together, including TM, tutor, egg and earlier-evolution moves, instead of whatever their level-up list gives them. Makes fights harder and less predictable.',
-        details: [
-          'What it does: for every Pokemon of the tiers you turn on, the program builds the list of moves it could know at its level (level-up, TM, tutor, egg and earlier-evolution moves), throws out useless ones, and then picks four that fit together: moves of its own type (STAB), moves that match its Attack or Special Attack, and moves that work with its ability and with each other.',
-          'Incremental (the switch below, on by default): every move gets a likelihood from how its power fits the stage of the game, so trainers are competitive from the first gym without every Pokemon using its strongest move. The power that fits is 45 + 0.8 x level (about 49 at level 5, 57 at level 15, 69 at level 30, 81 at level 45), plus 2 for gym leaders, 3 for other bosses and 4 for the Elite Four and Champion, never more than 85. Moves close to that power are the most likely, moves up to 40% above it about half as likely, stronger ones rare (an occasional Earthquake early, a Hyper Beam in the Elite Four), and nothing is above roughly twice that power (a bit more at very low levels). Weaker moves are half as likely early and fade out by level 50; moves under half of the fitting power are dropped as long as four better ones remain, and that limit rises to three quarters between level 25 and 45, so the Elite Four never has Tackle but can have a Fang move. Multi-hit moves count every hit, charge and recharge moves count in full (Hyper Beam is 150). TM and tutor moves are also allowed in earlier than upstream allowed (up to 1.4 times the fitting power). STAB, ability and stat preferences are not changed, they are multiplied with this.',
-          'Separate from your moves: if you also randomize the Pokemon movesets (the Movesets setting), your Pokemon get one randomized set of learnable moves and the trainers get a different, independently randomized one, which the rules here then narrow down. So the moves a trainer uses are not the ones your own Pokemon of that species can learn. This only happens while one of the tiers below is on.',
-          'Physical or special: a Pokemon whose Attack is clearly higher than its Special Attack (1.25 times or more) only gets physical attacks, the reverse only special ones, and mixed attackers keep both. This only applies when at least two moves of the right kind exist.',
-          'Status moves: allowed for every Pokemon at every level, trainer tier included, but less likely than attacks, so Swords Dance or Spore show up on some Pokemon and not on all. A set never has more than two status moves and always has at least two attacking moves, so it can have two, three or four attacks.',
-          'Example: a level 15 Pokemon of the first gym leader (fitting power about 59) most often gets moves of 45 to 65 power, Bite or Water Pulse for instance, sometimes a 70 to 80 power one, and only rarely something like Earthquake or Thunderbolt if it can learn it. The Elite Four at level 55 (fitting power 85) mostly gets 65 to 95 power moves, Fang moves at the low end, and rarely Hyper Beam. Only trainers are affected, never wild or caught Pokemon. If a rule would leave a Pokemon without attacks, the rule is skipped for it.',
+      { title: 'Better movesets', desc: 'Trainer Pokemon get stronger, synergistic moves (including TM, tutor, egg and pre-evolution moves) instead of plain level-up lists.',
+        info: 'For each enabled trainer tier, builds the pool of moves the Pokemon can learn at its level and picks 4 synergistic moves (STAB, ability, and stat biases).\n\nWhen "Moves grow with level and stage" is on, power scales smoothly from ~50 at early gyms to ~85 at the Elite Four, with rare high-power moves.\n\nWhen Pokemon Movesets are also randomized, trainers roll an independent pool so enemy sets stay unpredictable.',
+        yaoToggles: [
+          ['incrementalMovesets', 'Moves grow with the level and the stage of the game', 'Scales preferred move power smoothly from ~50 at the first gyms to ~85 at the Elite Four, instead of giving low-level trainers Hyper Beam or leaving late-game bosses with Tackle.'],
+          ['movesetsMatchStats', 'Match Physical, Special and Mixed stats', 'Physical attackers (Attack >= 1.25x Sp. Atk) stick to physical attacks, special attackers to special attacks, and mixed attackers keep both (when at least 2 matching moves exist).'],
+          ['movesetsDropWeakLate', 'Drop low-power moves in later stages', 'Removes weak filler moves (under 50% of stage power early, rising to 75% by level 45) whenever at least 4 stronger attacks remain.'],
+          ['movesetsAllowStatus', 'Allow status moves (max 2, min 2 attacks)', 'On: trainers can carry up to 2 status moves (e.g. Swords Dance, Spore) while always keeping at least 2 attacks. Off: attacking moves only whenever possible.'],
         ],
-        yaoToggle: ['incrementalMovesets', 'Moves grow with the level and the stage of the game', 'On: moves are picked from what the Pokemon can learn (level-up, TM, tutor, egg, earlier evolutions), favouring a power that fits the stage of the game: around 50 to 60 at the first gyms, mostly 65 to 95 for the Elite Four, strong moves (120, 150) rare. If a Pokemon has no move of that power the best it can learn is used. Status moves are possible for every Pokemon at every level but rare, and a set has at least two attacking moves. Off: the old behaviour, upstream limits on TM and tutor power and no preference for a power.'],
         tiers: ['betterBossTrainerMovesets', 'betterImportantTrainerMovesets', 'betterRegularTrainerMovesets'] },
       { title: 'Held items', desc: 'Trainer Pokemon get a held item in battle (or a different one than before). Turn on the tiers you want, then narrow down what kind of items they may get.',
         tiers: ['randomizeHeldItemsForBossTrainerPokemon', 'randomizeHeldItemsForImportantTrainerPokemon', 'randomizeHeldItemsForRegularTrainerPokemon'],
@@ -895,7 +1032,7 @@ const SUBGROUPS = {
   trainerlevels: {
     blocks: [
       { title: 'Battle level', desc: 'Raise or lower the level every trainer Pokemon fights at, by a percentage.', keys: ['trainersLevelModified', 'trainersLevelModifier'] },
-      { title: 'Evolution', desc: 'Make trainer Pokemon evolved as far as their level allows. This never changes their battle level, only which stage they are.', keys: ['trainersEvolveTheirPokemon', 'trainersEvolutionLevelModifier'] },
+      { title: 'Evolution', desc: 'Make trainer Pokemon (including rivals and bosses) evolved as far as their level allows. Also follows "Every Pokemon is fully evolved by level X" in the Pokemon tab. Never changes battle levels.', keys: ['trainersEvolveTheirPokemon', 'trainersEvolutionLevelModifier'] },
       { title: 'Extra Pokemon', desc: 'Add more Pokemon to teams, per tier. Very long teams can mean long fights with no chance to heal, so keep an eye on gauntlet battles.',
         keys: ['additionalBossTrainerPokemon', 'additionalImportantTrainerPokemon', 'additionalRegularTrainerPokemon', 'eliteFourUniquePokemonNumber'] },
     ],
@@ -911,15 +1048,16 @@ function renderSubgroups(g, rerender) {
     body.append(h('div', { class: 'tier-legend' }, ...TIER_LEGEND.map(([name, text]) => h('div', null, h('b', { text: name }), ' ' + text))));
   }
   for (const block of cfg.blocks) {
-    const el = h('div', { class: 'subblock stack', style: { gap: '10px' } }, h('div', null, h('h4', { text: block.title }), h('div', { class: 'faint', style: { fontSize: '13px' }, text: block.desc })));
-    if (block.details) {
-      el.append(h('div', { class: 'stack', style: { gap: '8px' } }, ...block.details.map((t) => h('div', { class: 'muted', style: { fontSize: '14px' }, text: t }))));
-    }
-    if (block.yaoToggle) {
-      const [key, label, tip] = block.yaoToggle;
-      const i = h('input', { type: 'checkbox', 'aria-label': label }); i.checked = S.yao[key] !== false;
-      i.addEventListener('change', () => { S.yao[key] = i.checked; persist(); });
-      el.append(h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: label }), infoButton(tip)), h('label', { class: 'switch' }, i, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
+    const titleRow = block.info
+      ? h('div', { class: 'row', style: { gap: '6px', alignItems: 'center' } }, h('h4', { style: { margin: '0' }, text: block.title }), infoButton(block.info))
+      : h('h4', { text: block.title });
+    const el = h('div', { class: 'subblock stack', style: { gap: '10px' } }, h('div', null, titleRow, h('div', { class: 'faint', style: { fontSize: '13px' }, text: block.desc })));
+    if (block.yaoToggles) {
+      for (const [key, label, tip] of block.yaoToggles) {
+        const i = h('input', { type: 'checkbox', 'aria-label': label }); i.checked = S.yao[key] !== false;
+        i.addEventListener('change', () => { S.yao[key] = i.checked; persist(); updateSideCounts(); });
+        el.append(h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: label }), infoButton(tip)), h('label', { class: 'switch' }, i, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
+      }
     }
     if (block.tiers) {
       const fields = block.tiers.map(fieldByKey);
@@ -1174,11 +1312,12 @@ function renderRandomizer() {
 // out of every section on purpose (hidden from the web UI for this release, see buildYaoCards()).
 function yaoCardsForSection(id, cards) {
   switch (id) {
-    case 'pokemon': return [cards.boostCard, cards.statEditCard, cards.evoCard, cards.fullEvoCard, cards.stoneLevelCard, cards.stoneLearnsetsCard, cards.evoScaleCard];
-    case 'wild': return [cards.shinyCard, cards.eggCard, cards.tradeAnyCard];
-    case 'items': return [cards.shopCountCard, cards.shopCard, cards.tmScopeCard];
     case 'general': return [cards.levelCard];
-    case 'trainers': return [cards.itemsCard, cards.battleRulesCard, cards.megaCard];
+    case 'pokemon': return [cards.boostCard, cards.statEditCard, cards.excludedAbilitiesCard, cards.evoCard, cards.fullEvoCard, cards.stoneLevelCard, cards.stoneLearnsetsCard, cards.evoScaleCard];
+    case 'moves': return [cards.moveEditCard, cards.movePpCard, cards.excludedMovesCard];
+    case 'wild': return [cards.staticNoLegendariesCard, cards.eggCard, cards.tradeNoLegendariesCard, cards.tradeAnyCard, cards.shinyCard];
+    case 'items': return [cards.shopCountCard, cards.shopCard, cards.tmScopeCard, cards.abilityCapsuleCard];
+    case 'difficulty': return [cards.difficultyPresetCard, cards.gauntletCard, cards.itemsCard, cards.battleRulesCard, cards.megaCard, cards.earlyPlayerMegaCard, cards.hardLevelCapsCard];
     case 'gamemodes': return [cards.lockeCard];
     default: return [];
   }
@@ -1219,6 +1358,7 @@ function renderPokemonSection(content, sec, byId, yaoCards) {
       continue;
     }
     append(byId[g.id]);
+    if (g.id === 'abilities') append(yaoCards.excludedAbilitiesCard);
     if (g.id === 'evolutions') append(yaoCards.evoCard);
   }
   return shown;
@@ -1272,11 +1412,14 @@ function renderRandomizerContent() {
     if (!q && sec.id === 'pokemon' && yaoCards) {
       shown += renderPokemonSection(content, sec, byId, yaoCards);
     } else if (!q && sec.id === 'wild' && yaoCards) {
-      shown += renderSectionWithAttachments(content, sec, byId, { static: [yaoCards.eggCard] }, [yaoCards.shinyCard]);
+      shown += renderSectionWithAttachments(content, sec, byId, { static: [yaoCards.staticNoLegendariesCard, yaoCards.eggCard], trades: [yaoCards.tradeNoLegendariesCard, yaoCards.tradeAnyCard] }, [yaoCards.shinyCard]);
     } else if (!q && sec.id === 'moves' && yaoCards) {
-      shown += renderSectionWithAttachments(content, sec, byId, { movedata: [yaoCards.moveEditCard, yaoCards.movePpCard] }, []);
+      shown += renderSectionWithAttachments(content, sec, byId, { movedata: [yaoCards.moveEditCard, yaoCards.movePpCard, yaoCards.excludedMovesCard] }, []);
     } else if (!q && sec.id === 'items' && yaoCards) {
-      shown += renderSectionWithAttachments(content, sec, byId, { shops: [yaoCards.shopCountCard, yaoCards.shopCard] }, [yaoCards.tmScopeCard]);
+      shown += renderSectionWithAttachments(content, sec, byId, { shops: [yaoCards.shopCountCard, yaoCards.shopCard] }, [yaoCards.tmScopeCard, yaoCards.abilityCapsuleCard]);
+    } else if (!q && sec.id === 'difficulty' && yaoCards) {
+      if (yaoCards.difficultyPresetCard) { content.append(yaoCards.difficultyPresetCard); shown++; }
+      shown += renderSectionWithAttachments(content, sec, byId, { trainerlevels: [yaoCards.gauntletCard], trainermoves: [yaoCards.itemsCard] }, [yaoCards.battleRulesCard, yaoCards.megaCard, yaoCards.earlyPlayerMegaCard, yaoCards.hardLevelCapsCard]);
     } else {
       cards.forEach((c) => content.append(c));
       extra.forEach((c) => content.append(c));
@@ -1287,25 +1430,24 @@ function renderRandomizerContent() {
   $$('.side button[data-sec]').forEach((b) => b.classList.toggle('active', !q && b.dataset.sec === S.section));
 }
 
-// Reworked (12/10/2026, web UI feedback round 3): the dialog used to be one mixed box (load a pasted string, load a
-// .rnqs file, copy the string) with nothing to save the settings to a file. It now has two clearly separate
-// halves, "Export" (download a .rnqs file, or copy the string) and "Import" (upload a .rnqs file, or paste a
-// string), so settings can be kept, moved to another computer and shared.
+// Reworked (28/11/2026): .rnqs replaced in the web UI by complete .json and .yaml preset files that
+// preserve every native and YAO setting without leaving anything behind.
 function openSettingsIO() {
-  const area = h('textarea', { rows: 3, placeholder: 'Paste a settings string here', style: { fontFamily: 'var(--mono)', fontSize: '12.5px' } });
-  const fileInput = h('input', { type: 'file', accept: '.json,.rnqs,application/json,application/octet-stream', class: 'sr', id: 'rnqs-file' });
+  const area = h('textarea', { rows: 4, placeholder: 'Paste a .json or .yaml preset (or settings string) here', style: { fontFamily: 'var(--mono)', fontSize: '12.5px' } });
+  const fileInput = h('input', { type: 'file', accept: '.json,.yaml,.yml,application/json,text/yaml,application/x-yaml,text/plain', class: 'sr', id: 'preset-file' });
   fileInput.addEventListener('change', async () => {
     const f = fileInput.files[0]; if (!f) return;
     const buf = new Uint8Array(await f.arrayBuffer());
     let bin = ''; buf.forEach((b) => { bin += String.fromCharCode(b); });
     if (await importSettings({ file: btoa(bin) })) handle.close();
   });
-  const downloadFile = async (readable = true) => {
+  const downloadFile = async (format = 'json') => {
     try {
-      const r = await api(readable ? '/api/settings/export-readable' : '/api/settings/export-file', { values: S.values, yao: cleanYao() });
-      const bytes = readable ? new TextEncoder().encode(r.text) : Uint8Array.from(atob(r.file), c => c.charCodeAt(0));
-      const url = URL.createObjectURL(new Blob([bytes], { type: readable ? 'application/json' : 'application/octet-stream' }));
-      const name = (S.rom && S.rom.name ? S.rom.name.replace(/[^A-Za-z0-9._ -]+/g, '').trim().replace(/ +/g, '-') : 'settings') + (readable ? '.yao.json' : '.rnqs');
+      const isYaml = format === 'yaml';
+      const r = await api(isYaml ? '/api/settings/export-yaml' : '/api/settings/export-readable', { values: S.values, yao: cleanYao() });
+      const bytes = new TextEncoder().encode(r.text);
+      const url = URL.createObjectURL(new Blob([bytes], { type: isYaml ? 'text/yaml' : 'application/json' }));
+      const name = (S.rom && S.rom.name ? S.rom.name.replace(/[^A-Za-z0-9._ -]+/g, '').trim().replace(/ +/g, '-') : 'settings') + (isYaml ? '.yao.yaml' : '.yao.json');
       const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
       toast('Settings saved as ' + name + ' (check your downloads folder).', 'ok', 7000);
@@ -1316,22 +1458,16 @@ function openSettingsIO() {
     body: h('div', { class: 'stack' },
       h('div', { class: 'card stack', style: { background: 'transparent' } },
         h('h3', { text: 'Export: save your current settings' }),
-        h('div', { class: 'muted', style: { fontSize: '14px' }, text: 'Everything you set up, including this program\'s own extras (shiny, Locke, shops, evolutions...), in one file or one line of text. The original randomizer can read the .rnqs file too.' }),
+        h('div', { class: 'muted', style: { fontSize: '14px' }, text: 'Saves every option in the randomizer, including all YAO extras (shiny, Locke, shops, evolutions, filters, gauntlets...), as a complete .json or .yaml file so nothing is left behind.' }),
         h('div', { class: 'row wrap' },
-          h('button', { class: 'btn primary', type: 'button', text: 'Download readable settings (.json)', onclick: () => downloadFile(true) }),
-          h('button', { class: 'btn', type: 'button', text: 'Download legacy settings (.rnqs)', onclick: () => downloadFile(false) }),
-          h('button', { class: 'btn', type: 'button', text: 'Copy as a settings string', onclick: async () => {
-            try {
-              const r = await api('/api/settings/export', { values: S.values, yao: cleanYao() });
-              try { await navigator.clipboard.writeText(r.text); toast('Settings string copied.', 'ok'); } catch (e) { area.value = r.text; toast('Copy it from the box below.', 'info'); }
-            } catch (e) { toast(e.message, 'bad'); }
-          } }))),
+          h('button', { class: 'btn primary', type: 'button', text: 'Download preset (.json)', onclick: () => downloadFile('json') }),
+          h('button', { class: 'btn', type: 'button', text: 'Download preset (.yaml)', onclick: () => downloadFile('yaml') }))),
       h('div', { class: 'card stack', style: { background: 'transparent' } },
         h('h3', { text: 'Import: load settings you saved before' }),
-        h('div', { class: 'muted', style: { fontSize: '14px' }, text: 'A readable .json preset, a legacy .rnqs file, or a settings string. It replaces what is set now.' }),
-        h('div', { class: 'row wrap' }, h('label', { class: 'btn', for: 'rnqs-file', text: 'Upload settings (.json or .rnqs)' }), fileInput),
+        h('div', { class: 'muted', style: { fontSize: '14px' }, text: 'Upload a .json or .yaml preset file, or paste its contents below. It replaces what is set now.' }),
+        h('div', { class: 'row wrap' }, h('label', { class: 'btn', for: 'preset-file', text: 'Upload preset (.json or .yaml)' }), fileInput),
         area,
-        h('div', null, h('button', { class: 'btn', type: 'button', text: 'Load the pasted string', onclick: async () => { if (area.value.trim()) { if (await importSettings({ text: area.value.trim() })) handle.close(); } else toast('Paste a settings string first.', 'bad'); } })))),
+        h('div', null, h('button', { class: 'btn', type: 'button', text: 'Load pasted settings', onclick: async () => { if (area.value.trim()) { if (await importSettings({ text: area.value.trim() })) handle.close(); } else toast('Paste a preset first.', 'bad'); } })))),
   });
 }
 
@@ -1345,9 +1481,10 @@ async function importSettings(payload) {
     S.yao.megaFinale = Object.assign(defaultYao().megaFinale, S.yao.megaFinale || {});
     if (!Array.isArray(S.yao.battleStyleRules)) S.yao.battleStyleRules = [];
     S.yao.evolutionScale = Object.assign(defaultYao().evolutionScale, S.yao.evolutionScale || {});
+    if (r.seed) S.run.seed = String(r.seed);
     persist(); renderRandomizer();
     if (r.yao && r.yao.warnings && r.yao.warnings.length) toast(r.yao.warnings.join('\n'), 'info', 9000);
-    toast('Settings loaded.', 'ok');
+    toast(r.seed ? 'Settings and seed loaded.' : 'Settings loaded.', 'ok');
     return true;
   } catch (e) { toast(e.message, 'bad', 8000); return false; }
 }
@@ -1560,12 +1697,13 @@ function buildYaoCards() {
     return h('div', { class: 'card stack' }, sectionHead('TM items', 'Choose where TMs are randomized, independently of the other items.'), box);
   })();
 
-  // --- global level modifier (15/10/2026, v1.1.0)
+  // --- global level modifier (15/10/2026, v1.1.0; live boss level caps added 03/12/2026)
   const levelCard = (() => {
     const box = h('div', { class: 'stack' });
+    const scale = (level, pct) => clamp(Math.round(level * (1 + pct / 100)), 1, 100);
     const draw = () => {
       const on = globalLevelsOn();
-      const toggle = h('input', { type: 'checkbox', 'aria-label': 'Level modifier' });
+      const toggle = h('input', { type: 'checkbox', 'aria-label': 'Overall level modifier' });
       toggle.checked = on;
       toggle.addEventListener('change', () => {
         y._levelOn = toggle.checked; y.levelModifier = toggle.checked ? 20 : 0;
@@ -1574,22 +1712,34 @@ function buildYaoCards() {
       });
       const value = h('span', { class: 'mono', style: { color: 'var(--cyan)' } });
       const example = h('div', { class: 'faint', style: { fontSize: '13px' } });
+      const capsBox = h('div', { class: 'row wrap', style: { gap: '6px', marginTop: '6px' } });
       const update = () => {
         const percent = (y.levelModifier >= 0 ? '+' : '') + y.levelModifier + '%';
         value.textContent = percent;
-        example.textContent = 'Example: ' + percent + ' changes level 50 to level ' + clamp(Math.round(50 * (1 + y.levelModifier / 100)), 1, 100) + '.';
+        example.textContent = 'Example: ' + percent + ' changes level 50 to level ' + scale(50, y.levelModifier) + '.';
+        const bosses = (S.progress || []).filter((it) => it.tier === 'gym' || it.tier === 'league' || it.tier === 'boss').slice(0, 14);
+        capsBox.replaceChildren();
+        if (bosses.length) {
+          bosses.forEach((b) => {
+            const newLvl = scale(b.level, on ? y.levelModifier : 0);
+            capsBox.append(h('span', { class: 'pill', style: { fontSize: '12px' }, 'data-no-i18n': true, text: b.name + ': Lv ' + newLvl + (on && newLvl !== b.level ? ' (was ' + b.level + ')' : '') }));
+          });
+        }
       };
       update();
       box.replaceChildren(
-        h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Level modifier for all Pokemon and trainers' })), h('label', { class: 'switch' }, toggle, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
-        on ? h('div', null, h('div', { class: 'row spread' }, h('span', { class: 'muted', text: 'Change every level by' }), value),
+        h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Overall level modifier for all Pokemon and trainers' })), h('label', { class: 'switch' }, toggle, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
+        on ? h('div', { class: 'stack', style: { gap: '6px' } }, h('div', { class: 'row spread' }, h('span', { class: 'muted', text: 'Change every level by' }), value),
           slider({ min: -90, max: 300, step: 1, value: y.levelModifier, format: (v) => (v >= 0 ? '+' : '') + v + '%', numberInput: true, onInput: (v) => {
             y._levelOn = true; y.levelModifier = v; clearIndividualLevelFlags(); update(); save(); S.refreshMegaLevel?.();
           } }), example) : null,
-        h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'Applies one percentage to trainer, wild, static, gift and Totem levels. Replaces the individual level modifiers, including those in imported presets. Levels stay between 1 and 100; the first rival battle is never raised.' }));
+        (S.progress && S.progress.length) ? h('div', { class: 'stack', style: { gap: '4px' } },
+          h('div', { class: 'faint', style: { fontSize: '12.5px', fontWeight: '600' }, text: 'Live boss level caps preview:' }),
+          capsBox) : null,
+        h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'Applies one percentage to trainer, wild, static, gift and Totem levels, and blocks the individual level modifiers. Levels stay between 1 and 100; the first rival battle is never raised.' }));
     };
     draw();
-    return h('div', { class: 'card stack' }, sectionHead('Level modifier', 'One percentage for every Pokemon and trainer.'), box);
+    return h('div', { class: 'card stack' }, sectionHead('Overall level modifier', 'One percentage for every Pokemon and trainer, with live boss level caps.'), box);
   })();
 
   // --- move modifier (15/10/2026, v1.1.0, Phase 14)
@@ -1720,9 +1870,9 @@ function buildYaoCards() {
       const bossButtons = h('div', { class: 'row wrap' }, h('span', { class: 'faint', style: { fontSize: '13px' }, text: 'Start from:' }),
         h('button', { class: 'chip' + (!m.normalPoint && m.fromLevel === 0 ? ' on' : ''), type: 'button', text: 'The start', onclick: () => { m.normalPoint = false; m.fromLevel = 0; save(); draw(); } }),
         normalLevel ? h('button', { class: 'chip' + (m.normalPoint ? ' on' : ''), type: 'button', text: 'Normal point (Lv ' + normalLevel + ')', onclick: () => { m.normalPoint = !m.normalPoint; save(); draw(); } }) : null,
-        ...progress.filter((it) => it.tier === 'gym' || it.tier === 'league').map((it, i) => {
+        ...progress.filter((it) => it.tier === 'gym' || it.tier === 'league' || it.tier === 'boss').map((it) => {
           const lvl = scaledLevel(it.level);
-          return h('button', { class: 'chip' + (!m.normalPoint && m.fromLevel === lvl ? ' on' : ''), type: 'button', title: it.name, text: (it.tier === 'gym' ? 'Gym ' + (progress.filter((x) => x.tier === 'gym').indexOf(it) + 1) : it.name) + ' (Lv ' + lvl + ')', onclick: () => { m.normalPoint = false; m.fromLevel = lvl; save(); draw(); } });
+          return h('button', { class: 'chip' + (!m.normalPoint && m.fromLevel === lvl ? ' on' : ''), type: 'button', title: it.name, 'data-no-i18n': true, text: it.name + ' (Lv ' + lvl + ')', onclick: () => { m.normalPoint = false; m.fromLevel = lvl; save(); draw(); } });
         }));
       box.replaceChildren(
         h('div', { class: 'row wrap' }, ...TIERS.map(([k, label]) => h('button', { class: 'chip' + (m[k] ? ' on' : ''), type: 'button', text: label, onclick: () => { m[k] = !m[k]; save(); draw(); } }))),
@@ -1735,24 +1885,80 @@ function buildYaoCards() {
             slider({ min: 0, max: 100, step: 1, value: activeLevel, disabled: !!m.normalPoint, format: (v) => String(v), numberInput: true, onInput: (v) => { m.normalPoint = false; m.fromLevel = v; save(); levelLbl.textContent = v ? 'Only trainers whose strongest Pokemon is level ' + v + ' or higher.' : 'From the start of the game.'; }, onCommit: () => draw() }),
             levelLbl),
           bossButtons,
-          h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'The level is the trainer\'s strongest Pokemon after all changes. Normal point uses the usual player Mega-unlock level, adjusted by trainer and global level settings. It is a level threshold. Existing Mega teams are preserved.' })) : null);
+          h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'The level is the trainer\'s strongest Pokemon after all changes. Bosses are ordered from lowest to highest level. Normal point uses the usual player Mega-unlock level, adjusted by trainer and global level settings.' })) : null);
     };
     draw();
     S.refreshMegaLevel = draw;
     if (f.megas && !S.progress) {
       api('/api/trainer-progress').then((r) => { S.progress = r.items || []; draw(); }).catch(() => { S.progress = []; });
     }
+    return h('div', { class: 'card stack' + (f.megas ? '' : ' card-disabled') }, sectionHead('Mega finale', 'The last Pokemon of chosen trainers holds a mega stone, so the fight ends with a Mega Evolution.', f.megas ? h('span', { class: 'pill ok', text: 'Available for this game' }) : h('span', { class: 'pill bad', text: 'Not for this game' })), f.megas ? box : h('div', { class: 'notice', text: 'This game has no Mega Evolutions for trainers to use.' }));
+  })();
+
+  // --- early player Mega access (separated card, 03/12/2026)
+  const earlyPlayerMegaCard = (() => {
     const earlySupport = f.earlyPlayerMega || { available: false, reason: 'This game has no verified early player Mega patch.' };
     const early = h('input', { type: 'checkbox', 'aria-label': 'Early player Mega access', disabled: !earlySupport.available });
     early.checked = !!y.earlyPlayerMega;
     early.addEventListener('change', () => { y.earlyPlayerMega = early.checked; save(); });
-    const earlyControl = h('div', { class: 'stack' },
-      h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Early player Mega access' })),
+    return h('div', { class: 'card stack' + (earlySupport.available ? '' : ' card-disabled') },
+      sectionHead('Early player Mega access', 'Unlock player Mega Evolution before its story point (Gen 6 and 7).', availabilityPill(earlySupport)),
+      h('div', { class: 'opt' },
+        h('div', { class: 'name' }, h('span', { class: 't', text: 'Allow player Mega Evolution before story unlock' }),
+          infoButton('Patches the battle Mega Ring check so you can Mega Evolve as soon as a Pokemon holds its Mega Stone. Story flags and gifts are preserved.')),
         h('label', { class: 'switch' }, early, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
-      h('div', { class: 'faint', text: earlySupport.available
-        ? 'Allows player Mega Evolution before its story unlock. A matching Mega Stone is still required. Story flags and gifts are preserved. Independent of NPC Mega settings.'
+      h('div', { class: 'faint', style: { fontSize: '13px' }, text: earlySupport.available
+        ? 'Independent of enemy Mega Finale settings. A matching Mega Stone is still required. Patches the game code (asks for confirmation before saving).'
         : earlySupport.reason }));
-    return h('div', { class: 'card stack' + (f.megas ? '' : ' card-disabled') }, sectionHead('Mega finale', 'The last Pokemon of chosen trainers holds a mega stone, so the fight ends with a Mega Evolution.', f.megas ? h('span', { class: 'pill ok', text: 'Available for this game' }) : h('span', { class: 'pill bad', text: 'Not for this game' })), f.megas ? h('div', { class: 'stack' }, box, earlyControl) : h('div', { class: 'notice', text: 'This game has no Mega Evolutions for trainers to use.' }));
+  })();
+
+  // --- difficulty quick presets (03/12/2026)
+  const difficultyPresetCard = (() => {
+    const applyDiff = (label, vals, yaoPatch) => {
+      for (const [k, v] of Object.entries(vals)) if (k in S.defaults) S.values[k] = v;
+      Object.assign(S.yao, yaoPatch);
+      save();
+      renderRandomizerContent();
+      toast('Difficulty preset applied: ' + label, 'ok');
+    };
+    const presets = [
+      ['Easy', 'Lower trainer levels (-10%), standard movesets, no extra trainer Pokemon.', {
+        trainersLevelModified: true, trainersLevelModifier: -10, trainersEvolveTheirPokemon: false,
+        additionalBossTrainerPokemon: 0, additionalImportantTrainerPokemon: 0, additionalRegularTrainerPokemon: 0,
+        betterBossTrainerMovesets: false, betterImportantTrainerMovesets: false, betterRegularTrainerMovesets: false,
+        randomizeHeldItemsForBossTrainerPokemon: false, randomizeHeldItemsForImportantTrainerPokemon: false, randomizeHeldItemsForRegularTrainerPokemon: false,
+      }, { incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered' }],
+      ['Regular', 'Vanilla levels, smart boss movesets, balanced gauntlet cap.', {
+        trainersLevelModified: false, trainersLevelModifier: 0, trainersEvolveTheirPokemon: false,
+        additionalBossTrainerPokemon: 0, additionalImportantTrainerPokemon: 0, additionalRegularTrainerPokemon: 0,
+        betterBossTrainerMovesets: true, betterImportantTrainerMovesets: false, betterRegularTrainerMovesets: false,
+        randomizeHeldItemsForBossTrainerPokemon: false, randomizeHeldItemsForImportantTrainerPokemon: false, randomizeHeldItemsForRegularTrainerPokemon: false,
+      }, { incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', gauntletMode: 'cap', gauntletCap: 3 }],
+      ['Hard', 'Trainers +10% levels, evolved teams, +1 boss Pokemon, better boss/important movesets and sensible held items.', {
+        trainersLevelModified: true, trainersLevelModifier: 10, trainersEvolveTheirPokemon: true,
+        additionalBossTrainerPokemon: 1, additionalImportantTrainerPokemon: 1, additionalRegularTrainerPokemon: 0,
+        betterBossTrainerMovesets: true, betterImportantTrainerMovesets: true, betterRegularTrainerMovesets: false,
+        randomizeHeldItemsForBossTrainerPokemon: true, randomizeHeldItemsForImportantTrainerPokemon: true, randomizeHeldItemsForRegularTrainerPokemon: false,
+        sensibleItemsOnlyForTrainerPokemon: true,
+      }, { incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', gauntletMode: 'cap', gauntletCap: 3 }],
+      ['Challenge', 'Trainers +20% levels, evolved teams, +2 boss / +1 important Pokemon, better movesets & held items for everyone, strict level caps.', {
+        trainersLevelModified: true, trainersLevelModifier: 20, trainersEvolveTheirPokemon: true,
+        additionalBossTrainerPokemon: 2, additionalImportantTrainerPokemon: 1, additionalRegularTrainerPokemon: 0,
+        betterBossTrainerMovesets: true, betterImportantTrainerMovesets: true, betterRegularTrainerMovesets: true,
+        randomizeHeldItemsForBossTrainerPokemon: true, randomizeHeldItemsForImportantTrainerPokemon: true, randomizeHeldItemsForRegularTrainerPokemon: true,
+        sensibleItemsOnlyForTrainerPokemon: true, diverseTypesForBossTrainers: true,
+      }, { incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', hardLevelCaps: !!(f.hardLevelCaps && f.hardLevelCaps.available), gauntletMode: 'cap', gauntletCap: 4 }],
+      ['Completely Random', 'No incremental power curve or stat filtering: trainers get wild, unpredictable movesets and random held items.', {
+        trainersLevelModified: false, trainersLevelModifier: 0,
+        betterBossTrainerMovesets: true, betterImportantTrainerMovesets: true, betterRegularTrainerMovesets: true,
+        randomizeHeldItemsForBossTrainerPokemon: true, randomizeHeldItemsForImportantTrainerPokemon: true, randomizeHeldItemsForRegularTrainerPokemon: true,
+        sensibleItemsOnlyForTrainerPokemon: false,
+      }, { incrementalMovesets: false, movesetsMatchStats: false, movesetsDropWeakLate: false, movesetsAllowStatus: true, trainerItems: 'unchanged' }],
+    ];
+    return h('div', { class: 'card stack' },
+      sectionHead('Difficulty presets', 'One-click starting points for trainer difficulty. You can still fine-tune any setting below.'),
+      h('div', { class: 'row wrap', style: { gap: '8px' } }, ...presets.map(([label, tip, vals, yp]) =>
+        h('button', { class: 'chip', type: 'button', title: tip, text: label, onclick: () => applyDiff(label, vals, yp) }))));
   })();
 
   // --- battle style rules
@@ -1975,16 +2181,17 @@ function buildYaoCards() {
   const evoCard = (() => {
     const box = h('div', { class: 'stack' });
     const limited = S.rom.generation <= 2;
+    const maxSlots = (f && f.maxEvolutions) ? f.maxEvolutions : 8;
+    let inspectedSpecies = 0;
     const typeByValue = (v) => S.evoTypes.find((t) => t.value === v) || { level: false, item: false, move: false, species: false, label: v };
-    // Live conflict checking added (11/10/2026, web UI feedback item 12). The old "dupes" check further down
-    // only caught an exact from+to duplicate (two rows editing the very same evolution). The actual rule the
-    // randomizer enforces is EvolutionEditor.overlaps: two evolutions of the SAME "from" Pokemon that use the
-    // same trigger (the same kind of level up, the same item, the same move, and so on; day/night and
-    // male/female variants are different triggers) can never both happen, whatever their targets are. The
-    // frontend never asked about that rule, so a same-trigger conflict with different targets looked fine here
-    // even though only one of the two edits would ever actually apply. Rather than re-implement that rule (with
-    // its day/night and male/female exceptions) a second time in JS and risk it drifting from the real one, the
-    // exact same static check is asked of the server via /api/evolution-conflicts every time the list changes.
+    const describeEvo = (evo) => {
+      const t = typeByValue(evo.type);
+      if (t.level) return t.label + ' (Lv ' + (evo.extra || 0) + ')';
+      if (t.item) { const it = (S.items || []).find((x) => x.id === evo.extra); return t.label + (it ? ' (' + it.name + ')' : ''); }
+      if (t.move) { const mv = (S.moves || []).find((x) => x.n === evo.extra); return t.label + (mv ? ' (' + mv.name + ')' : ''); }
+      if (t.species) { const sp = (S.species || []).find((x) => x.n === evo.extra); return t.label + (sp ? ' (' + sp.name + ')' : ''); }
+      return t.label;
+    };
     let conflictIndices = new Set();
     let conflictKey = '';
     async function refreshConflicts() {
@@ -1993,17 +2200,67 @@ function buildYaoCards() {
       conflictKey = key;
       try {
         const r = await api('/api/evolution-conflicts', { evolutions: y.evolutions });
-        if (JSON.stringify(y.evolutions) !== key) return; // the list changed again while this was in flight
+        if (JSON.stringify(y.evolutions) !== key) return;
         conflictIndices = new Set(r.conflicts || []);
       } catch (e) { conflictIndices = new Set(); }
       draw();
     }
+    const buildInspector = () => {
+      const sp = inspectedSpecies ? (S.species || []).find((x) => x.n === inspectedSpecies) : null;
+      if (!sp) {
+        return h('div', { class: 'stack', style: { padding: '12px', border: '1px solid var(--line)', borderRadius: '10px' } },
+          h('div', { class: 'row spread wrap' },
+            h('span', { class: 'field', text: 'Inspect a Pokemon\'s current evolutions' }),
+            speciesButton(0, (n) => { inspectedSpecies = n; draw(); }, 'Inspect Pokemon')),
+          h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'Pick any Pokemon (for example Eevee, Gloom or Poliwhirl) to see its current evolutions, check free slots, and edit or remove them directly.' }));
+      }
+      const removedTos = new Set(y.removals.filter((r) => r.from === sp.n).map((r) => r.to));
+      const pendingByTo = new Map();
+      y.evolutions.forEach((e, idx) => { if (e.from === sp.n && e.to) pendingByTo.set(e.to, { e, idx }); });
+      const effective = [];
+      (sp.evolutions || []).forEach((base) => {
+        if (removedTos.has(base.to)) return;
+        const edited = pendingByTo.get(base.to);
+        effective.push({ to: base.to, toName: base.toName, type: edited ? edited.e.type : base.type, extra: edited ? edited.e.extra : base.extra, isNew: false, edited: !!edited });
+      });
+      pendingByTo.forEach(({ e }, to) => {
+        if (!(sp.evolutions || []).some((b) => b.to === to) && !removedTos.has(to)) {
+          const tsp = (S.species || []).find((x) => x.n === to);
+          effective.push({ to, toName: tsp ? tsp.name : ('#' + to), type: e.type, extra: e.extra, isNew: true, edited: true });
+        }
+      });
+      const full = !limited && effective.length >= maxSlots;
+      const list = effective.length
+        ? effective.map((ev) => h('div', { class: 'row spread wrap', style: { padding: '6px 8px', borderRadius: '8px', background: 'rgba(255,255,255,.03)' } },
+            h('div', { class: 'row wrap', style: { gap: '8px', alignItems: 'center' } },
+              h('b', { 'data-no-i18n': true, text: '→ ' + ev.toName }),
+              h('span', { class: 'muted', style: { fontSize: '13px' }, text: describeEvo(ev) }),
+              ev.edited ? h('span', { class: 'pill cyan', text: 'Edited' }) : null),
+            h('div', { class: 'row', style: { gap: '6px' } },
+              h('button', { class: 'btn small', type: 'button', text: 'Edit', onclick: () => {
+                const existing = y.evolutions.find((x) => x.from === sp.n && x.to === ev.to);
+                if (!existing) { y.evolutions.push({ from: sp.n, to: ev.to, type: limited ? 'LEVEL' : ev.type, extra: ev.extra || (limited ? 30 : 0) }); save(); draw(); }
+              } }),
+              !limited ? h('button', { class: 'btn small', type: 'button', text: 'Remove', onclick: () => {
+                const idx = y.evolutions.findIndex((x) => x.from === sp.n && x.to === ev.to);
+                if (idx >= 0) y.evolutions.splice(idx, 1);
+                if (!ev.isNew && !y.removals.some((r) => r.from === sp.n && r.to === ev.to)) y.removals.push({ from: sp.n, to: ev.to });
+                save(); draw();
+              } }) : null)))
+        : [h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'This Pokemon has no current evolutions.' })];
+      return h('div', { class: 'stack', style: { padding: '12px', border: '1px solid var(--line)', borderRadius: '10px' } },
+        h('div', { class: 'row spread wrap' },
+          h('div', { class: 'row wrap', style: { gap: '8px', alignItems: 'center' } },
+            speciesButton(sp.n, (n) => { inspectedSpecies = n; draw(); }, 'Inspect Pokemon'),
+            !limited ? h('span', { class: 'pill ' + (full ? 'bad' : 'ok'), text: effective.length + ' / ' + maxSlots + ' slots' }) : null),
+          h('div', { class: 'row', style: { gap: '6px' } },
+            !limited ? h('button', { class: 'btn small', type: 'button', disabled: full, text: 'Add evolution', onclick: () => { y.evolutions.push({ from: sp.n, to: 0, type: 'STONE', extra: 0 }); save(); draw(); } }) : null,
+            h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => { inspectedSpecies = 0; draw(); } }, icon('x')))),
+        full ? h('div', { class: 'notice', text: 'All evolution slots for this Pokemon are full. Edit an existing evolution directly or remove one to free a slot.' }) : null,
+        ...list);
+    };
     const draw = () => {
       refreshConflicts();
-      // Restyled from a cramped multi-column table to a stacked list of full-width row cards (11/10/2026, web
-      // UI feedback item 12), the same pattern the per-species stat editor list already uses just above, so
-      // every picker button has room to show the full Pokemon/item/move name instead of being squeezed into a
-      // narrow table column. The list scrolls instead of growing the card without bound once there are many rows.
       const rows = y.evolutions.map((e, i) => {
         const t = typeByValue(e.type);
         const sel = h('select', { 'aria-label': 'Method', style: { maxWidth: '220px' } }, S.evoTypes.filter((x) => !limited || x.value === 'LEVEL').map((x) => h('option', { value: x.value, text: x.label })));
@@ -2030,6 +2287,7 @@ function buildYaoCards() {
       const dupes = y.evolutions.filter((e, i) => y.evolutions.findIndex((o) => o.from === e.from && o.to === e.to) !== i);
       box.replaceChildren(
         limited ? h('div', { class: 'notice note', text: 'In this generation the game can only store the level of an existing level evolution, so only that kind of change works. Other edits are skipped with a note in the log.' }) : null,
+        buildInspector(),
         y.evolutions.length ? h('div', { class: 'stack', style: { maxHeight: '560px', overflowY: 'auto', paddingRight: '6px' } }, ...rows) : h('div', { class: 'muted', text: 'No evolution is changed. Add one, for example Eevee into Umbreon with a Moon Stone.' }),
         dupes.length ? h('div', { class: 'notice', text: 'Two rows change the same evolution (the same from and into): only the last one counts.' }) : null,
         h('div', { class: 'row wrap' },
@@ -2065,15 +2323,15 @@ function buildYaoCards() {
   const stoneLevelCard = (() => {
     const i = h('input', { type: 'checkbox', 'aria-label': 'Stone evolutions can also be reached by leveling' });
     i.checked = !!y.stoneEvolutionsAlsoLevel;
-    const tip = 'A Pokemon that has exactly one evolution, and gets it with a stone (Vulpix, Growlithe, Pikachu, Shellder, Staryu...), will also evolve by leveling, at a level worked out from how similar Pokemon evolve. The stone keeps working. Pokemon with several evolutions (Eevee, Gloom, Poliwhirl...) and anything you set yourself in the evolution editor are left exactly as they are. Not implemented in Gen 1 and 2; safe expansion of their shared evolution and learnset banks is still required.';
+    const tip = 'Pokemon that evolve with a stone (including multi-branch species such as Gloom, Poliwhirl, Kirlia and Snorunt when free slots exist) also gain a distinct, non-colliding level-up evolution route. The original stone still works. Species with no free slots (such as Eevee) or anything you edit yourself in the Evolutions card are left untouched. Not implemented in Gen 1 and 2.';
     i.addEventListener('change', () => { y.stoneEvolutionsAlsoLevel = i.checked; save(); });
     const gen12 = S.rom.generation <= 2;
     return h('div', { class: 'card stack' + (gen12 ? ' card-disabled' : '') },
-      sectionHead('Stone evolutions by leveling', 'Pokemon with a single stone evolution can also evolve by leveling.'),
+      sectionHead('Stone evolutions by leveling', 'Stone evolutions can also evolve by leveling using distinct triggers.'),
       h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Stone evolutions can also be reached by leveling' }), infoButton(tip)),
         h('label', { class: 'switch' }, i, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
       gen12 ? h('div', { class: 'notice', text: 'This option is not implemented for Gen 1 and 2. No evolution method is added.' })
-        : h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'Only Pokemon with exactly one evolution are changed. The level follows the evolution threshold ceiling and Make Evolutions Easier when enabled, then the evolution level scale below.' }));
+        : h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'Works on both single-branch and multi-branch stone evolutions where free slots exist, assigning distinct non-colliding triggers. For full-slot species like Eevee, inspect and edit or remove slots directly in the Evolutions card above.' }));
   })();
 
   // Added 23/10/2026: independent learnset inheritance for stone evolutions.
@@ -2133,6 +2391,54 @@ function buildYaoCards() {
   // The underlying feature (DsPlayerSprites, the CLI's --player-sprite and --player-sprite-female flags,
   // /api/player-sprites/export) is untouched and still usable from the CLI. Do not expose spriteCard anywhere
   // in this interface without checking with the user first.
+  const staticNoLegendariesCard = (() => {
+    const leg = h('input', { type: 'checkbox', 'aria-label': 'Exclude legendaries and mythicals from static and gift Pokemon' });
+    leg.checked = !!y.staticNoLegendaries;
+    leg.addEventListener('change', () => { y.staticNoLegendaries = leg.checked; save(); });
+    const rows = [
+      h('div', { class: 'opt' },
+        h('div', { class: 'name' }, h('span', { class: 't', text: 'Exclude legendaries and mythicals' }),
+          infoButton('Removes legendaries and mythicals from the replacement pool for static and gift Pokemon. Falls back automatically if no eligible species remain.')),
+        h('label', { class: 'switch' }, leg, h('span', { class: 'track' }), h('span', { class: 'thumb' })))
+    ];
+    if (S.rom && S.rom.generation >= 7) {
+      const ub = h('input', { type: 'checkbox', 'aria-label': 'Exclude Ultra Beasts from static and gift Pokemon' });
+      ub.checked = !!y.staticNoUltraBeasts;
+      ub.addEventListener('change', () => { y.staticNoUltraBeasts = ub.checked; save(); });
+      rows.push(h('div', { class: 'opt' },
+        h('div', { class: 'name' }, h('span', { class: 't', text: 'Also exclude Ultra Beasts' }),
+          infoButton('Also removes Ultra Beasts from the static and gift replacement pool in Gen 7.')),
+        h('label', { class: 'switch' }, ub, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
+    }
+    return h('div', { class: 'card stack' },
+      sectionHead('Static and gift pool filters', 'Keep legendaries, mythicals or Ultra Beasts out of randomized static encounters and gifts.'),
+      ...rows);
+  })();
+
+  const tradeNoLegendariesCard = (() => {
+    const leg = h('input', { type: 'checkbox', 'aria-label': 'Exclude legendaries and mythicals from in-game trades' });
+    leg.checked = !!y.tradeNoLegendaries;
+    leg.addEventListener('change', () => { y.tradeNoLegendaries = leg.checked; save(); });
+    const rows = [
+      h('div', { class: 'opt' },
+        h('div', { class: 'name' }, h('span', { class: 't', text: 'Exclude legendaries and mythicals' }),
+          infoButton('Removes legendaries and mythicals from randomized in-game trade rewards and requests. Falls back automatically if no eligible species remain.')),
+        h('label', { class: 'switch' }, leg, h('span', { class: 'track' }), h('span', { class: 'thumb' })))
+    ];
+    if (S.rom && S.rom.generation >= 7) {
+      const ub = h('input', { type: 'checkbox', 'aria-label': 'Exclude Ultra Beasts from in-game trades' });
+      ub.checked = !!y.tradeNoUltraBeasts;
+      ub.addEventListener('change', () => { y.tradeNoUltraBeasts = ub.checked; save(); });
+      rows.push(h('div', { class: 'opt' },
+        h('div', { class: 'name' }, h('span', { class: 't', text: 'Also exclude Ultra Beasts' }),
+          infoButton('Also removes Ultra Beasts from randomized in-game trades in Gen 7.')),
+        h('label', { class: 'switch' }, ub, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
+    }
+    return h('div', { class: 'card stack' },
+      sectionHead('In-game trade pool filters', 'Keep legendaries, mythicals or Ultra Beasts out of randomized in-game trades.'),
+      ...rows);
+  })();
+
   const tradeAnyCard = (() => {
     const support = f.tradeAnyPokemon || { available: false, reason: 'Support has not been checked for this game.' };
     const input = h('input', { type: 'checkbox', 'aria-label': 'Offer any Pokemon in in-game trades', disabled: !support.available });
@@ -2144,14 +2450,173 @@ function buildYaoCards() {
       h('p', { class: 'faint', text: support.available ? 'Works with original or randomized reward Pokemon. Other native restrictions, such as eggs, still apply.' : support.reason }));
   })();
 
-  return { tradeAnyCard, moveEditCard, movePpCard, shopCountCard, tmScopeCard, levelCard, shinyCard, lockeCard, eggCard, shopCard, boostCard, statEditCard, evoCard, fullEvoCard, stoneLevelCard, stoneLearnsetsCard, evoScaleCard, megaCard, battleRulesCard, itemsCard };
+  const gauntletCard = (() => {
+    const box = h('div', { class: 'stack' });
+    const draw = () => {
+      const mode = y.gauntletMode || 'cap';
+      const cap = y.gauntletCap || 3;
+      const capLbl = h('span', { class: 'mono', style: { color: 'var(--cyan)' }, text: String(cap) });
+      const modeDesc = {
+        cap: 'Cap team size (recommended): trainers in back-to-back no-heal gauntlets (like the Kimono Girls) can still get extra Pokemon, but their team is capped at ' + cap + ' Pokemon so you do not face 5 consecutive 6-Pokemon teams without healing. Never shrinks an original team.',
+        skip: 'Skip extras: trainers inside a no-heal gauntlet keep their original team size and receive 0 extra Pokemon, even if you added extra Pokemon to bosses/important trainers.',
+        last_only: 'Last member only: earlier trainers in a gauntlet keep their original team size, and only the final trainer of the gauntlet gets the extra Pokemon.',
+        off: 'Off: no gauntlet protection. Every trainer in a back-to-back sequence gets the full extra Pokemon and random battle style rules.'
+      };
+      box.replaceChildren(
+        segControl([
+          { value: 'cap', label: 'Cap team size' },
+          { value: 'skip', label: 'Skip extras' },
+          { value: 'last_only', label: 'Last member only' },
+          { value: 'off', label: 'Off' }
+        ], mode, (v) => { y.gauntletMode = v; save(); draw(); }),
+        mode === 'cap'
+          ? h('div', { class: 'stack' },
+              h('div', { class: 'row spread' }, h('label', { class: 'field', text: 'Max Pokemon per gauntlet member' }), capLbl),
+              slider({ min: 1, max: 6, step: 1, value: cap, format: (v) => v + ' Pokemon', onInput: (v) => { y.gauntletCap = v; save(); draw(); } }))
+          : null,
+        h('div', { class: 'muted', style: { fontSize: '13.5px' }, text: modeDesc[mode] || modeDesc.cap }));
+    };
+    draw();
+    return h('div', { class: 'card stack' },
+      sectionHead('Gauntlet-safe extra Pokemon', 'Control extra Pokemon in back-to-back no-heal fights (enabled by default).'),
+      box);
+  })();
+
+  const abilityCapsuleCard = (() => {
+    const supported = !!f.spoilerFreeAbilityCapsule;
+    const input = h('input', { type: 'checkbox', 'aria-label': 'Hide target ability name in Ability Capsule confirmation', disabled: !supported });
+    input.checked = !!y.spoilerFreeAbilityCapsule;
+    input.addEventListener('change', () => { y.spoilerFreeAbilityCapsule = input.checked; save(); });
+    return h('div', { class: 'card stack' + (supported ? '' : ' card-disabled') },
+      sectionHead('Ability Capsule prompt', 'Keep the target ability hidden until you confirm using an Ability Capsule (Gen 6 and 7).'),
+      h('div', { class: 'opt' },
+        h('div', { class: 'name' }, h('span', { class: 't', text: 'Spoiler-free Ability Capsule confirmation' }),
+          infoButton('Removes the target ability name from the confirmation prompt in English and Spanish so you do not see the new ability before confirming.')),
+        h('label', { class: 'switch' }, input, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
+      !supported ? h('p', { class: 'faint', text: 'The Ability Capsule only exists in Generation 6 and 7 games.' }) : null);
+  })();
+
+  const hardLevelCapsCard = (() => {
+    const support = f.hardLevelCaps || { available: false, reason: 'Not implemented for this game yet.' };
+    const input = h('input', { type: 'checkbox', 'aria-label': 'Enforce in-game EXP level caps', disabled: !support.available });
+    input.checked = !!y.hardLevelCaps;
+    input.addEventListener('change', () => { y.hardLevelCaps = input.checked; save(); });
+    return h('div', { class: 'card stack' + (support.available ? '' : ' card-disabled') },
+      sectionHead('Strict in-game level caps', 'Enforce the next boss level cap on battle EXP, Rare Candy and Daycare.', availabilityPill(support)),
+      h('div', { class: 'opt' },
+        h('div', { class: 'name' }, h('span', { class: 't', text: 'Enforce strict in-game EXP level caps' }),
+          infoButton('Patches the game code so Pokemon cannot gain EXP past the next Gym Leader or League boss level cap (including Rare Candy and Daycare). Unlocks level 100 after the first Champion win.')),
+        h('label', { class: 'switch' }, input, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
+      h('p', { class: 'faint', text: support.available ? 'Patches the game code (asks for confirmation before saving). Uses the final randomized boss levels.' : support.reason }));
+  })();
+
+  // --- excluded abilities and excluded moves (03/12/2026)
+  const makeExclusionPicker = (catalog, getIds, setIds, placeholder, emptyText) => {
+    const wrap = h('div', { class: 'stack', style: { gap: '8px' } });
+    const search = h('input', { type: 'text', placeholder, 'aria-label': placeholder });
+    const results = h('div', { class: 'row wrap', style: { gap: '6px' } });
+    const chips = h('div', { class: 'row wrap', style: { gap: '6px' } });
+    const byId = new Map((catalog || []).map((x) => [x.id, x]));
+    const drawResults = () => {
+      const q = search.value.trim().toLowerCase();
+      results.replaceChildren();
+      if (!q) return;
+      const selected = new Set(getIds());
+      const matches = (catalog || []).filter((x) => !selected.has(x.id)
+        && (x.name.toLowerCase().includes(q) || (x.desc && x.desc.toLowerCase().includes(q)) || String(x.id) === q)).slice(0, 12);
+      if (!matches.length) { results.append(h('span', { class: 'faint', style: { fontSize: '13px' }, text: 'No matching entries.' })); return; }
+      matches.forEach((x) => {
+        results.append(h('button', { class: 'chip', type: 'button', 'data-no-i18n': true, title: x.desc || x.name, style: x.desc ? { textAlign: 'left', padding: '6px 10px' } : {}, onclick: () => {
+          const next = Array.from(new Set([...getIds(), x.id])).sort((a, b) => a - b);
+          setIds(next); search.value = ''; save(); draw();
+        } },
+          h('span', { style: { fontWeight: '600' }, text: '+ ' + x.name }),
+          x.desc ? h('span', { class: 'faint', style: { display: 'block', fontSize: '11.5px', maxWidth: '340px', whiteSpace: 'normal' }, text: x.desc }) : null));
+      });
+    };
+    const draw = () => {
+      const ids = getIds();
+      chips.replaceChildren();
+      if (!ids.length) {
+        chips.append(h('span', { class: 'faint', style: { fontSize: '13px' }, text: emptyText }));
+      } else {
+        ids.forEach((id) => {
+          const item = byId.get(id);
+          const name = item ? item.name : ('#' + id);
+          chips.append(h('button', { class: 'chip on', type: 'button', 'data-no-i18n': true, title: item && item.desc ? item.desc + ' (Click to remove)' : 'Click to remove', text: name + ' ×', onclick: () => {
+            setIds(getIds().filter((v) => v !== id)); save(); draw();
+          } }));
+        });
+        chips.append(h('button', { class: 'chip', type: 'button', text: 'Clear all', onclick: () => { setIds([]); save(); draw(); } }));
+      }
+      drawResults();
+    };
+    search.addEventListener('input', drawResults);
+    draw();
+    wrap.append(search, results, chips);
+    return wrap;
+  };
+
+  const excludedAbilitiesCard = (() => {
+    if (!S.abilities || !S.abilities.length) return h('div', { class: 'hidden' });
+    if (!Array.isArray(y.excludedAbilities)) y.excludedAbilities = [];
+    const picker = makeExclusionPicker(
+      S.abilities,
+      () => y.excludedAbilities,
+      (next) => { y.excludedAbilities = next; },
+      'Search an ability to exclude from randomization…',
+      'No abilities excluded.'
+    );
+    return h('div', { class: 'card stack' },
+      sectionHead('Excluded abilities', 'Ban specific abilities from the randomizer pool (in addition to Wonder Guard and negative-ability toggles).'),
+      picker);
+  })();
+
+  const excludedMovesCard = (() => {
+    if (!Array.isArray(y.excludedMovesAll)) y.excludedMovesAll = [];
+    if (!Array.isArray(y.excludedMovesTms)) y.excludedMovesTms = [];
+    if (!Array.isArray(y.excludedMovesTutors)) y.excludedMovesTutors = [];
+    if (!Array.isArray(y.excludedMovesLearnsets)) y.excludedMovesLearnsets = [];
+    const scopes = [
+      ['excludedMovesAll', 'All random pools', 'Banned from TMs, Move Tutors and random level-up learnsets.'],
+      ['excludedMovesTms', 'TMs only', 'Banned only from randomized TM moves.'],
+      ['excludedMovesTutors', 'Move Tutors only', 'Banned only from randomized Move Tutor moves.'],
+      ['excludedMovesLearnsets', 'Level-up learnsets', 'Banned only from randomized level-up learnsets.'],
+    ];
+    let active = 'excludedMovesAll';
+    const tabs = h('div', { class: 'row wrap', style: { gap: '6px' } });
+    const desc = h('div', { class: 'faint', style: { fontSize: '13px' } });
+    const slot = h('div');
+    const draw = () => {
+      tabs.replaceChildren(...scopes.map(([key, label]) => {
+        const count = (y[key] || []).length;
+        return h('button', { class: 'chip' + (active === key ? ' on' : ''), type: 'button', text: label + (count ? ' (' + count + ')' : ''), onclick: () => { active = key; draw(); } });
+      }));
+      const cur = scopes.find(([k]) => k === active);
+      desc.textContent = cur ? cur[2] : '';
+      slot.replaceChildren(makeExclusionPicker(
+        S.moves,
+        () => y[active] || [],
+        (next) => { y[active] = next; draw(); },
+        'Search a move to exclude…',
+        'No moves excluded in this scope.'
+      ));
+    };
+    draw();
+    return h('div', { class: 'card stack' },
+      sectionHead('Excluded moves', 'Ban specific moves completely or only from TMs, Move Tutors or random level-up learnsets.'),
+      tabs, desc, slot);
+  })();
+
+  return { difficultyPresetCard, hardLevelCapsCard, abilityCapsuleCard, gauntletCard, staticNoLegendariesCard, tradeNoLegendariesCard, tradeAnyCard, moveEditCard, movePpCard, excludedAbilitiesCard, excludedMovesCard, shopCountCard, tmScopeCard, levelCard, shinyCard, lockeCard, eggCard, shopCard, boostCard, statEditCard, evoCard, fullEvoCard, stoneLevelCard, stoneLearnsetsCard, evoScaleCard, megaCard, earlyPlayerMegaCard, battleRulesCard, itemsCard };
 }
 
 // ------------------------------------------------------------------ view 4: run
 function needsConsent() {
   const y = S.yao; const f = S.rom.features;
   return (y.shinyPercent > 0 && f.shiny.available) || (y.locke !== 'none' && f.lockeCenters.available)
-    || (y.earlyPlayerMega && f.earlyPlayerMega?.available);
+    || (y.earlyPlayerMega && f.earlyPlayerMega?.available)
+    || (y.hardLevelCaps && f.hardLevelCaps?.available);
 }
 
 function defaultOutputName() {
@@ -2304,14 +2769,83 @@ async function pollJob(job, resume) {
 function showResult(r, job) {
   const box = $('#result'); if (!box) return;
   if (r.status === 'done') {
+    if (r.seed) { S.run.seed = String(r.seed); persist(); }
+    const spoilerBox = h('div', { class: 'stack', style: { gap: '10px', marginTop: '8px' } });
+    if (r.spoilers) {
+      let loadedData = null;
+      const loadSpoilers = async () => {
+        if (loadedData) return loadedData;
+        const res = await fetch('/api/job/spoilers?id=' + encodeURIComponent(job.id), { headers: { 'X-YAO-Token': TOKEN } });
+        if (!res.ok) throw new Error('Spoiler summary is not available.');
+        loadedData = await res.json();
+        return loadedData;
+      };
+      const startersSlot = h('div', { class: 'stack', style: { gap: '8px' } });
+      const abilitiesSlot = h('div', { class: 'stack', style: { gap: '8px' } });
+      const revealStartersBtn = h('button', { class: 'btn', type: 'button', text: 'Step 1: Reveal starters' });
+      const revealAbilitiesBtn = h('button', { class: 'btn', type: 'button', text: 'Step 2: Reveal standout abilities' });
+
+      revealStartersBtn.onclick = async () => {
+        try {
+          const data = await loadSpoilers();
+          const starters = data.starters || [];
+          const grid = h('div', { class: 'grid three' }, ...starters.map((st, idx) =>
+            h('div', { class: 'card stack', style: { gap: '4px', padding: '12px' } },
+              h('div', { class: 'faint', style: { fontSize: '12px' }, text: 'Starter ' + (idx + 1) }),
+              h('b', { 'data-no-i18n': true, text: st.name || ('#' + st.id) }),
+              h('div', { class: 'muted', style: { fontSize: '13px' }, 'data-no-i18n': true, text: (st.types || []).join(' / ') + (st.bst ? ' · BST ' + st.bst : '') }),
+              st.abilities && st.abilities.length ? h('div', { class: 'faint', style: { fontSize: '12.5px' }, 'data-no-i18n': true, text: st.abilities.join(' / ') }) : null)));
+          const rerollStartersBtn = h('button', { class: 'btn primary', type: 'button', text: 'Reroll starters only (keep everything else)', onclick: () => {
+            if (r.seed) S.run.seed = String(r.seed);
+            S.yao.starterReroll = (S.yao.starterReroll || 0) + 1;
+            persist();
+            startRun(true);
+          } });
+          startersSlot.replaceChildren(
+            starters.length ? grid : h('div', { class: 'muted', text: 'No starters recorded for this game.' }),
+            S.values.startersMod && S.values.startersMod !== 'UNCHANGED'
+              ? h('div', { class: 'row wrap', style: { alignItems: 'center', gap: '10px' } }, rerollStartersBtn,
+                  h('span', { class: 'faint', style: { fontSize: '12.5px' }, text: 'Re-rolls only the starter trio with the same seed so wilds, trainers, abilities and TMs stay identical.' }))
+              : null);
+          revealStartersBtn.remove();
+        } catch (e) { toast(e.message, 'bad'); }
+      };
+
+      revealAbilitiesBtn.onclick = async () => {
+        try {
+          const data = await loadSpoilers();
+          const list = data.standoutAbilities || [];
+          if (!list.length) {
+            abilitiesSlot.replaceChildren(h('div', { class: 'muted', text: 'No standout abilities found (or this generation has no abilities).' }));
+          } else {
+            abilitiesSlot.replaceChildren(...list.map((ab) =>
+              h('div', { class: 'opt stacked', style: { padding: '8px 0' } },
+                h('b', { 'data-no-i18n': true, text: ab.name }),
+                h('div', { class: 'muted', style: { fontSize: '13px' }, 'data-no-i18n': true, text: (ab.species || []).join(', ') }))));
+          }
+          revealAbilitiesBtn.remove();
+        } catch (e) { toast(e.message, 'bad'); }
+      };
+
+      const peekDetails = h('details', { class: 'card stack', style: { background: 'transparent' } },
+        h('summary', { style: { cursor: 'pointer', fontWeight: '600' }, text: 'Spoiler Peek (optional, hidden until clicked)' }),
+        h('div', { class: 'stack', style: { gap: '10px', marginTop: '10px' } },
+          h('div', { class: 'row wrap', style: { gap: '8px' } }, revealStartersBtn, revealAbilitiesBtn),
+          startersSlot,
+          abilitiesSlot));
+      spoilerBox.append(peekDetails);
+    }
+
     box.replaceChildren(h('div', { class: 'card stack' }, h('h2', { text: 'Done in ' + r.seconds + (r.seconds === 1 ? ' second' : ' seconds') }),
       h('div', { class: 'mono', style: { overflowWrap: 'anywhere' }, text: job.output }),
+      r.sidecar ? h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'Run preset saved next to the game (' + r.sidecar.split(/[\\/]/).pop() + '). Import it later with your base ROM to tweak settings mid-run without changing untouched sections.' }) : null,
       h('div', { class: 'row wrap' },
         h('button', { class: 'btn primary', onclick: () => openFolder(job.id), text: 'Go to the folder' }),
         h('button', { class: 'btn', onclick: () => { navigator.clipboard && navigator.clipboard.writeText(job.output).then(() => toast('Path copied.', 'ok')); }, text: 'Copy the path' }),
-        h('button', { class: 'btn', onclick: () => { S.run.output = ''; S.run.seed = ''; renderRun(); }, text: 'Randomize again' }),
+        h('button', { class: 'btn', onclick: () => { S.run.output = ''; S.run.seed = ''; S.yao.starterReroll = 0; persist(); renderRun(); }, text: 'Randomize again' }),
         h('button', { class: 'btn ghost', onclick: () => { S.rom = null; enableSteps(); go('game'); }, text: 'Choose another game' })),
-      job.howToUse ? h('div', { class: 'faint', style: { fontSize: '13px' }, text: job.howToUse }) : null));
+      job.howToUse ? h('div', { class: 'faint', style: { fontSize: '13px' }, text: job.howToUse }) : null,
+      spoilerBox));
     toast('Randomized successfully!', 'ok', 7000);
   } else if (r.status === 'cancelled') {
     box.replaceChildren(h('div', { class: 'notice', text: 'The run was cancelled.' }));

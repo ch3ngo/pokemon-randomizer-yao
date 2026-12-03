@@ -73,6 +73,33 @@ public class SpeciesAbilityRandomizer extends Randomizer {
         // routable, so it is authoritative. Otherwise the retail range 1..highestAbilityIndex() is used.
         this.abilityPool = romHandler.getRandomizableAbilityIds();
 
+        // Added for YAO (03/12/2026): user-excluded abilities with safe fallback if exclusions empty the pool.
+        java.util.Set<Integer> userExcluded = settings.getYaoSettings().getExcludedAbilities();
+        if (!userExcluded.isEmpty()) {
+            java.util.Set<Integer> testBanned = new java.util.HashSet<>(bannedAbilities);
+            testBanned.addAll(userExcluded);
+            int remaining = 0;
+            if (this.abilityPool != null && !this.abilityPool.isEmpty()) {
+                for (int id : this.abilityPool) {
+                    if (!testBanned.contains(id)) {
+                        remaining++;
+                    }
+                }
+            } else {
+                for (int id = 1; id <= maxAbility; id++) {
+                    if (!testBanned.contains(id)) {
+                        remaining++;
+                    }
+                }
+            }
+            if (remaining >= 3) {
+                bannedAbilities.addAll(userExcluded);
+            } else {
+                settings.getYaoSettings().addWarning(
+                        "Your excluded abilities list left fewer than 3 usable abilities; user ability exclusions were skipped.");
+            }
+        }
+
         // copy abilities straight up evolution lines
         // still keep WG as an exception, though
         BasicSpeciesAction basicAction = pk -> {

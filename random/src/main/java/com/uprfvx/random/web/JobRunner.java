@@ -36,6 +36,9 @@ final class JobRunner {
         volatile String output;
         volatile String guide;
         volatile String logFile;
+        volatile String sidecarFile;
+        volatile String spoilersFile;
+        volatile String seed;
         /** Run once when the job succeeded (added 12/10/2026, used to move the log next to a LayeredFS folder). */
         volatile Runnable afterSuccess;
         private volatile Process process;

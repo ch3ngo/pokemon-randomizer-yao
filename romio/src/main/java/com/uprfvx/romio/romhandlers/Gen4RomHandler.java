@@ -179,10 +179,12 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 
 		// Do all ARM9 extension here to keep it simple.
 		// Some of the extra space is ear-marked for patches, and some for repointing data.
+		// Modified from FVX (28/11/2026): reserve +512 bytes in repointExtendBy for optional YAO ITCM patches (e.g. hard level caps).
 		int patchExtendBy = romEntry.getIntValue("Arm9PatchExtensionSize");
 		int repointExtendBy = romEntry.getIntValue("Arm9RepointExtensionSize");
-		int extendBy = patchExtendBy + repointExtendBy;
-		if (extendBy != 0) {
+		if (patchExtendBy + repointExtendBy != 0) {
+			repointExtendBy += 512;
+			int extendBy = patchExtendBy + repointExtendBy;
 			byte[] prefix = RomFunctions.hexToBytes(romEntry.getStringValue("TCMCopyingPrefix"));
 			extendARM9(extendBy, repointExtendBy, prefix);
 		}
@@ -5187,9 +5189,25 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 		return itemIdsToSet(Gen4Constants.opShopItems);
 	}
 
+	private List<String> abilityDescriptions;
+
 	@Override
 	public String abilityName(int number) {
 		return abilityNames.get(number);
+	}
+
+	@Override
+	public String abilityDescription(int number) {
+		if (abilityDescriptions == null) {
+			try {
+				int offset = romEntry.getIntValue("AbilityNamesTextOffset");
+				List<String> cand = offset > 0 ? getStrings(offset + 1) : List.of();
+				abilityDescriptions = (abilityNames != null && cand.size() == abilityNames.size()) ? cand : List.of();
+			} catch (RuntimeException e) {
+				abilityDescriptions = List.of();
+			}
+		}
+		return number >= 0 && number < abilityDescriptions.size() ? abilityDescriptions.get(number) : "";
 	}
 
 	@Override
@@ -6119,6 +6137,58 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 	@Override
 	public PatchResult applyShinyChance(double percent) {
 		return DsShinyPatch.apply(arm9, percent);
+	}
+
+	/** Modified from FVX (28/11/2026): strict in-game EXP/Candy/Daycare level caps, see {@link Gen4HardLevelCapPatch}. */
+	private boolean hardLevelCapsEnabled = false;
+
+	@Override
+	public boolean isHardLevelCapsEnabled() {
+		return hardLevelCapsEnabled;
+	}
+
+	private Gen4HardLevelCapPatch.Memory hardLevelCapMemory() {
+		return new Gen4HardLevelCapPatch.Memory() {
+			@Override public String romCode() { return romEntry.getRomCode(); }
+			@Override public int arm9Base() { return getARM9Offset(); }
+			@Override public int itcmRamAddress(int arm9Offset) { return arm9OffsetToItcmRam(arm9Offset); }
+			@Override public int overlayBase(int overlayNum) { return overlayAddress(overlayNum); }
+			@Override public byte[] readOverlay(int overlayNum) throws IOException { return Gen4RomHandler.this.readOverlay(overlayNum); }
+			@Override public void writeOverlay(int overlayNum, byte[] data) throws IOException { Gen4RomHandler.this.writeOverlay(overlayNum, data); }
+		};
+	}
+
+	@Override
+	public FeatureAvailability checkHardLevelCaps() {
+		if (hardLevelCapsEnabled) return FeatureAvailability.yes();
+		return Gen4HardLevelCapPatch.check(arm9, hardLevelCapMemory());
+	}
+
+	@Override
+	public PatchResult applyHardLevelCaps() {
+		if (hardLevelCapsEnabled) return PatchResult.applied("Strict level caps are already installed.");
+		FeatureAvailability support = checkHardLevelCaps();
+		if (!support.available()) return PatchResult.notApplied(support.reason());
+		var mem = hardLevelCapMemory();
+		var layout = Gen4HardLevelCapPatch.profile(mem.romCode());
+		var spaceSnapshot = arm9FreedSpace.snapshot();
+		try {
+			var program = Gen4HardLevelCapPatch.program(getTrainers(), layout);
+			int rawOffset = arm9FreedSpace.findAndUnfree(Gen4HardLevelCapPatch.size() + 4);
+			if (rawOffset < 0) {
+				throw new IllegalStateException("Not enough ITCM space in ARM9.");
+			}
+			int alignedOffset = (rawOffset + 3) & ~3;
+			Gen4HardLevelCapPatch.apply(arm9, alignedOffset, mem, program);
+			hardLevelCapsEnabled = true;
+			return PatchResult.applied("EXP, Rare Candy, and Daycare cannot raise Pokemon above the active boss cap. "
+					+ "Gym/League caps use final team levels: " + program.levels() + ". "
+					+ "Badge and Elite Four flags advance the cap; Hall of Fame clears it."
+					+ (program.descendingCaps() ? " Some boss caps decrease; existing above-cap Pokemon keep their level and cannot earn EXP." : ""));
+		} catch (Exception failure) {
+			arm9FreedSpace.restore(spaceSnapshot);
+			return PatchResult.notApplied("Hard-cap installation rolled back: " + failure.getMessage());
+		}
 	}
 
 	/** Modified from FVX (10/10/2026): the detail behind {@link #isRomValid}. */

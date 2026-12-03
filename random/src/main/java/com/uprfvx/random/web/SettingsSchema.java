@@ -312,19 +312,34 @@ public final class SettingsSchema {
      * Builds a settings object from the interface's values. Unknown keys are ignored; a value of the wrong kind is
      * ignored; an out of range number is moved to the nearest valid one.
      */
-    @SuppressWarnings("unchecked")
     public Settings build(Map<String, Object> values, int availableTweaks, String romName) {
+        return build(values, availableTweaks, romName, null);
+    }
+
+    /**
+     * Added (03/12/2026): variant of {@link #build(Map, int, String)} that records a human-readable warning whenever
+     * an imported value is unknown, has the wrong type, is an unrecognized enum, or is clamped to bounds.
+     */
+    @SuppressWarnings("unchecked")
+    public Settings build(Map<String, Object> values, int availableTweaks, String romName, List<String> warnings) {
         Settings settings = freshSettings();
         setField(settings, "romName", romName == null || romName.isBlank() ? "Unknown game" : romName);
         Map<String, Object> metaFields = (Map<String, Object>) meta.get("fields");
         for (Map.Entry<String, Object> entry : (values == null ? new LinkedHashMap<String, Object>() : values).entrySet()) {
-            apply(settings, entry.getKey(), entry.getValue(), metaFields, availableTweaks);
+            apply(settings, entry.getKey(), entry.getValue(), metaFields, availableTweaks, warnings);
         }
         return settings;
     }
 
+    private static void warn(List<String> warnings, String message) {
+        if (warnings != null) {
+            warnings.add(message);
+        }
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private void apply(Settings settings, String key, Object value, Map<String, Object> metaFields, int availableTweaks) {
+    private void apply(Settings settings, String key, Object value, Map<String, Object> metaFields,
+                       int availableTweaks, List<String> warnings) {
         if (value == null) {
             return;
         }
@@ -341,18 +356,32 @@ public final class SettingsSchema {
                     restrictions.setAllowEvolutionaryRelatives(o.bool("relatives", true));
                     if (restrictions.nothingSelected()) {
                         restrictions = new GenRestrictions();
+                        warn(warnings, "genRestrictions had no generation selected; restored default (all generations).");
                     }
                     setField(settings, "currentRestrictions", restrictions);
+                } else {
+                    warn(warnings, "Invalid value for genRestrictions; restored default.");
                 }
                 return;
             }
             case "customStarters" -> {
                 if (value instanceof List<?> list && list.size() == 3) {
+                    boolean allZero = list.stream().allMatch(v -> v instanceof Number n && n.intValue() == 0);
+                    if (allZero) {
+                        return;
+                    }
                     int[] starters = new int[3];
                     for (int i = 0; i < 3; i++) {
-                        starters[i] = list.get(i) instanceof Number n ? Math.max(1, n.intValue()) : 1;
+                        if (list.get(i) instanceof Number n && n.intValue() >= 1) {
+                            starters[i] = n.intValue();
+                        } else {
+                            starters[i] = i == 0 ? 1 : i == 1 ? 4 : 7;
+                            warn(warnings, "Invalid customStarters entry at index " + i + "; restored default.");
+                        }
                     }
                     setField(settings, "customStarters", starters);
+                } else {
+                    warn(warnings, "Invalid value for customStarters; restored default.");
                 }
                 return;
             }
@@ -360,13 +389,23 @@ public final class SettingsSchema {
                 if (value instanceof List<?> list) {
                     int mask = 0;
                     for (Object id : list) {
+                        boolean matched = false;
                         for (MiscTweak tweak : MiscTweak.allTweaks) {
-                            if (tweak.getID().equals(String.valueOf(id)) && (availableTweaks & tweak.getValue()) != 0) {
-                                mask |= tweak.getValue();
+                            if (tweak.getID().equals(String.valueOf(id))) {
+                                matched = true;
+                                if ((availableTweaks & tweak.getValue()) != 0) {
+                                    mask |= tweak.getValue();
+                                }
+                                break;
                             }
+                        }
+                        if (!matched) {
+                            warn(warnings, "Unknown miscTweak \"" + id + "\" was ignored.");
                         }
                     }
                     setField(settings, "currentMiscTweaks", mask);
+                } else {
+                    warn(warnings, "Invalid value for miscTweaks; restored default.");
                 }
                 return;
             }
@@ -378,8 +417,10 @@ public final class SettingsSchema {
                         BattleStyle.Style style = BattleStyle.Style.valueOf(o.string("style", "SINGLE_BATTLE"));
                         setField(settings, "settingBattleStyle", new BattleStyle(mod, style));
                     } catch (IllegalArgumentException e) {
-                        // unknown name: left at unchanged
+                        warn(warnings, "Unknown battleStyle value; restored default (Unchanged).");
                     }
+                } else {
+                    warn(warnings, "Invalid value for battleStyle; restored default.");
                 }
                 return;
             }
@@ -388,6 +429,7 @@ public final class SettingsSchema {
         }
         Field f = field(key);
         if (f == null || key.equals("yaoSettings") || key.equals("romName") || key.equals("updatedFromOldVersion")) {
+            warn(warnings, "Unknown setting \"" + key + "\" was ignored.");
             return;
         }
         Class<?> type = f.getType();
@@ -395,13 +437,25 @@ public final class SettingsSchema {
             if (type == boolean.class) {
                 if (value instanceof Boolean b) {
                     f.setBoolean(settings, b);
+                } else {
+                    warn(warnings, "Setting \"" + key + "\" expects true/false; restored default.");
                 }
             } else if (type == int.class) {
                 if (value instanceof Number n) {
+                    int rawInt = (int) Math.round(n.doubleValue());
+                    if (rawInt == 0 && (key.equals("updateBaseStatsToGeneration") || key.equals("updateMovesToGeneration"))) {
+                        return;
+                    }
                     Map<String, Object> m = (Map<String, Object>) metaFields.get(key);
                     int low = m != null && m.get("min") instanceof Number mn ? mn.intValue() : 0;
                     int high = m != null && m.get("max") instanceof Number mx ? mx.intValue() : 100;
-                    f.setInt(settings, Math.max(low, Math.min(high, (int) Math.round(n.doubleValue()))));
+                    int clamped = Math.max(low, Math.min(high, rawInt));
+                    if (clamped != rawInt) {
+                        warn(warnings, "Setting \"" + key + "\" value " + rawInt + " is out of range [" + low + ", " + high + "]; clamped to " + clamped + ".");
+                    }
+                    f.setInt(settings, clamped);
+                } else {
+                    warn(warnings, "Setting \"" + key + "\" expects a number; restored default.");
                 }
             } else if (type.isEnum()) {
                 String name = String.valueOf(value);
@@ -412,8 +466,50 @@ public final class SettingsSchema {
                 }
             }
         } catch (IllegalAccessException | IllegalArgumentException e) {
-            // ignored on purpose, see the class comment
+            warn(warnings, "Invalid value \"" + value + "\" for setting \"" + key + "\"; restored default.");
         }
+    }
+
+    /**
+     * Added (03/12/2026): extracts every native option grouped by its UI section and subsection id
+     * ({@code section -> group -> field -> value}), so exported presets mirror the UI 1:1.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Map<String, Map<String, Object>>> extractBySections(Settings settings) {
+        Map<String, Object> flat = extract(settings);
+        Map<String, Map<String, Map<String, Object>>> out = new LinkedHashMap<>();
+        java.util.Set<String> placed = new java.util.HashSet<>();
+        for (Object secObj : (List<Object>) meta.get("sections")) {
+            Map<String, Object> sec = (Map<String, Object>) secObj;
+            String secId = String.valueOf(sec.get("id"));
+            Map<String, Map<String, Object>> secMap = out.computeIfAbsent(secId, k -> new LinkedHashMap<>());
+            for (Object grpObj : (List<Object>) sec.get("groups")) {
+                Map<String, Object> grp = (Map<String, Object>) grpObj;
+                String grpId = String.valueOf(grp.get("id"));
+                Map<String, Object> grpMap = secMap.computeIfAbsent(grpId, k -> new LinkedHashMap<>());
+                String main = (String) grp.get("main");
+                if (main != null && flat.containsKey(main)) {
+                    grpMap.put(main, flat.get(main));
+                    placed.add(main);
+                }
+                for (Object fieldKey : (List<Object>) grp.get("fields")) {
+                    String fk = String.valueOf(fieldKey);
+                    if (flat.containsKey(fk)) {
+                        grpMap.put(fk, flat.get(fk));
+                        placed.add(fk);
+                    }
+                }
+            }
+        }
+        // Any remaining field defined in meta.fields but not in a group goes under general.other so nothing is lost.
+        for (Map.Entry<String, Object> e : flat.entrySet()) {
+            if (!placed.contains(e.getKey())) {
+                out.computeIfAbsent("general", k -> new LinkedHashMap<>())
+                        .computeIfAbsent("other", k -> new LinkedHashMap<>())
+                        .put(e.getKey(), e.getValue());
+            }
+        }
+        return out;
     }
     // ---------------------------------------------------------------- reading values back (for importing settings)
 

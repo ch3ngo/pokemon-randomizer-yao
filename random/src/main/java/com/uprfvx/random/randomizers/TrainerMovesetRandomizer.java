@@ -69,8 +69,10 @@ public class TrainerMovesetRandomizer extends Randomizer {
                 TrainerGroups.Group tier = TrainerGroups.tierOf(t, romHandler.generationOfPokemon(),
                         romHandler.getROMType());
                 if (incremental) {
+                    var yao = settings.getYaoSettings();
                     movesAtLevel = TrainerMoveProgression.narrow(movesAtLevel, tp.getLevel(), tier,
-                            getAtkSpatkRatio(tp, tp.getSpecies()));
+                            getAtkSpatkRatio(tp, tp.getSpecies()),
+                            yao.isMovesetsMatchStats(), yao.isMovesetsDropWeakLate(), yao.isMovesetsAllowStatus());
                 }
 
                 double trainerTypeModifier = 1;

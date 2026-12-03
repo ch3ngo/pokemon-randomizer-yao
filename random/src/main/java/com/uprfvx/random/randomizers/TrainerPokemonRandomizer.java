@@ -973,6 +973,10 @@ public class TrainerPokemonRandomizer extends Randomizer {
         int additionalBoss = settings.getAdditionalBossTrainerPokemon();
 
         List<Trainer> currentTrainers = romHandler.getTrainers();
+        com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
+        com.uprfvx.random.yao.YaoSettings.GauntletMode gauntletMode = yao.getGauntletMode();
+        int gauntletCap = yao.getGauntletCap();
+        int gauntletLimitedCount = 0;
         for (Trainer t : currentTrainers) {
             int additional;
             if (t.isBoss()) {
@@ -1013,12 +1017,19 @@ public class TrainerPokemonRandomizer extends Randomizer {
             // If a trainer can appear in a Multi Battle (i.e., a Double Battle where the enemy consists
             // of two independent trainers), we want to be aware of that so we don't give them a team of
             // six Pokemon and have a 6v12 battle
-            int maxPokemon = t.getMultiBattleStatus() != Trainer.MultiBattleStatus.NEVER ? 3 : 6;
+            int baseMaxPokemon = t.getMultiBattleStatus() != Trainer.MultiBattleStatus.NEVER ? 3 : 6;
             int originalSize = originalPokes.size();
+            // Modified from FVX (28/11/2026, Phase 17): apply user-configurable gauntlet-safe team size cap.
+            int maxPokemon = com.uprfvx.random.yao.GauntletRules.effectiveMaxPokemon(
+                    t, currentTrainers, originalSize, baseMaxPokemon, gauntletMode, gauntletCap);
+            if (maxPokemon < Math.min(baseMaxPokemon, originalSize + additional)) {
+                gauntletLimitedCount++;
+            }
             // Determine max level of additional Pokemon, either
             // 1. the highest level in the original team if there is more than one Pokemon with that level
             // 2. the highest level in the original team - 1 if there is only one Pokemon of that level (keep the Ace of the trainer)
             int upperLevelBound = duplicateHighest ? highest : highest - 1;
+            int added = 0;
             for (int i = 0; i < additional; i++) {
                 if (t.getPokemon().size() >= maxPokemon) break;
 
@@ -1035,12 +1046,22 @@ public class TrainerPokemonRandomizer extends Randomizer {
                 newPokemon.setHeldItem(null);
                 newPokemon.setIsAddedTeamMember(true);
                 t.getPokemon().add(secondToLastIndex, newPokemon);
+                added++;
             }
             // If the forced starter position was the last Pokemon, it's position has to be updated since additional Pokemon
             // were inserted
             if (t.getForceStarterPosition() != -1 && t.getForceStarterPosition() == originalSize - 1) {
-                t.setForceStarterPosition(Math.min(t.getForceStarterPosition() + additional, maxPokemon - 1));
+                t.setForceStarterPosition(Math.min(t.getForceStarterPosition() + added, maxPokemon - 1));
             }
+        }
+        if (gauntletLimitedCount > 0) {
+            String desc = switch (gauntletMode) {
+                case CAP -> "capped at " + gauntletCap + " Pokemon per member";
+                case SKIP -> "skipped extra Pokemon";
+                case LAST_ONLY -> "gave extra Pokemon only to the final member of each chain";
+                case OFF -> "off";
+            };
+            yao.addRunNote("Gauntlet-safe extra Pokemon (" + desc + "): limited " + gauntletLimitedCount + " gauntlet trainer(s).");
         }
         changesMade = true;
     }

@@ -352,8 +352,17 @@ const t = (k, vars) => {
 };
 const O = DATA.original || {}, R = DATA.randomized || {};
 const TRACK_KEY = "yao-guide-progress:" + (META.guideId || [META.code, META.seed, META.date].join(":"));
-S.tracker = { enabled: false, done: [] };
-try { const saved = JSON.parse(localStorage.getItem(TRACK_KEY)); if (saved && typeof saved.enabled === "boolean") S.tracker = {enabled:saved.enabled,done:Array.isArray(saved.done)?saved.done.filter(k=>typeof k==="string"):[]}; } catch (e) {}
+S.tracker = { enabled: false, done: [], routes: {} };
+try {
+  const saved = JSON.parse(localStorage.getItem(TRACK_KEY));
+  if (saved && typeof saved.enabled === "boolean") {
+    S.tracker = {
+      enabled: saved.enabled,
+      done: Array.isArray(saved.done) ? saved.done.filter(k => typeof k === "string") : [],
+      routes: saved.routes && typeof saved.routes === "object" && !Array.isArray(saved.routes) ? saved.routes : {}
+    };
+  }
+} catch (e) {}
 function saveTracker() { try { localStorage.setItem(TRACK_KEY, JSON.stringify(S.tracker)); } catch (e) {} }
 function visibleField(key) { return !document.body.classList.contains("hide") || !!S.fields[key]; }
 
@@ -865,6 +874,59 @@ function checkpointLevels(checkpoint) {
   const low = Math.max(1, checkpoint.minLevel ?? high);
   return low === high ? String(high) : low + "-" + high;
 }
+function trackerRouteEntries() {
+  const seen = new Set();
+  const out = [];
+  let unknownN = 0;
+  (R.wild || []).forEach((p, i) => {
+    const nth = p.tag === "UNKNOWN" ? ++unknownN : 0;
+    const name = placeName(p, nth);
+    const key = (p.tag && p.tag !== "UNKNOWN") ? p.tag : ("area:" + i);
+    if (!name || seen.has(key)) return;
+    seen.add(key);
+    const saved = S.tracker.routes[key] || {};
+    out.push({ key, name, status: saved.status || "pending", note: saved.note || "" });
+  });
+  return out;
+}
+function exportTracker(format) {
+  const checkpoints = (R.checkpoints || []).map(cp => ({
+    key: cp.key,
+    name: checkpointName(cp),
+    levelCap: checkpointLevels(cp),
+    completed: S.tracker.done.includes(cp.key)
+  }));
+  const encounters = trackerRouteEntries().map(r => ({
+    route: r.name,
+    status: r.status,
+    pokemon: r.note
+  }));
+  const baseName = (META.rom || "nuzlocke").replace(/[^A-Za-z0-9._-]+/g, "_") + "-tracker";
+  if (format === "csv") {
+    const csvEsc = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+    const lines = [
+      ["Section", "Name", "Status / Completed", "Pokemon / Level Cap"].map(csvEsc).join(",")
+    ];
+    checkpoints.forEach(cp => lines.push(["Checkpoint", cp.name, cp.completed ? "Done" : "Pending", "Lv " + cp.levelCap].map(csvEsc).join(",")));
+    encounters.forEach(e => lines.push(["Route", e.route, e.status, e.pokemon].map(csvEsc).join(",")));
+    const blob = new Blob(["\uFEFF" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = baseName + ".csv";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    return;
+  }
+  const payload = {
+    format: "PokemonRandomizerYAO-Tracker",
+    formatVersion: 1,
+    game: META.rom || "",
+    seed: META.seed || "",
+    language: S.lang,
+    checkpoints,
+    encounters
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2) + "\n"], { type: "application/json;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = baseName + ".json";
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
 function renderTracker() {
   const checkpoints = R.checkpoints || [];
   const valid = new Set(checkpoints.map(cp => cp.key));
@@ -873,6 +935,8 @@ function renderTracker() {
   const remaining = checkpoints.filter(cp => !done.has(cp.key));
   const nextStage = remaining.length ? Math.min(...remaining.map(cp => cp.stage)) : null;
   const next = remaining.filter(cp => cp.stage === nextStage);
+  const routes = trackerRouteEntries();
+  const caughtCount = routes.filter(r => r.status === "caught").length;
   let body = "";
   if (S.tracker.enabled) {
     body = `<p class="muted">${esc(t("trackerNote"))}</p>`;
@@ -881,8 +945,25 @@ function renderTracker() {
       <progress max="${checkpoints.length}" value="${done.size}"></progress>
       <p>${championWon ? esc(t("checkpointUnlocked")) : `${esc(t("checkpointNext"))}: ${next.map(cp => `${esc(checkpointName(cp))} (${esc(t("level"))}${checkpointLevels(cp)})`).join(" / ")}`}</p>
       <details class="card" data-dk="checkpoint-list" open><summary>${esc(t("checkpointCompleted"))}</summary>
-      <div class="stack">${checkpoints.map(cp => `<label><input type="checkbox" data-checkpoint="${esc(cp.key)}" ${done.has(cp.key)?"checked":""}> ${esc(checkpointName(cp))} (${esc(t("level"))}${checkpointLevels(cp)})</label>`).join("")}</div></details>
-      <button type="button" class="chip" id="trackerReset">${esc(t("checkpointReset"))}</button>`;
+      <div class="stack">${checkpoints.map(cp => `<label><input type="checkbox" data-checkpoint="${esc(cp.key)}" ${done.has(cp.key)?"checked":""}> ${esc(checkpointName(cp))} (${esc(t("level"))}${checkpointLevels(cp)})</label>`).join("")}</div></details>`;
+    if (routes.length) {
+      const routeRows = routes.map(r => `<tr class="row"><td>${esc(r.name)}</td>
+        <td><select data-route-status="${esc(r.key)}" aria-label="${esc(r.name)}">
+          <option value="pending" ${r.status==="pending"?"selected":""}>${esc(t("routePending"))}</option>
+          <option value="caught" ${r.status==="caught"?"selected":""}>${esc(t("routeCaught"))}</option>
+          <option value="missed" ${r.status==="missed"?"selected":""}>${esc(t("routeMissed"))}</option>
+          <option value="skipped" ${r.status==="skipped"?"selected":""}>${esc(t("routeSkipped"))}</option>
+        </select></td>
+        <td><input type="text" data-route-note="${esc(r.key)}" value="${esc(r.note)}" placeholder="${esc(t("routePokemonPlaceholder"))}" aria-label="${esc(r.name)}"></td></tr>`).join("");
+      body += `<details class="card" data-dk="route-tracker"><summary>${esc(t("routeTrackerTitle"))} <span class="pill">${caughtCount} / ${routes.length}</span></summary>
+        <p class="muted">${esc(t("routeTrackerNote"))}</p>
+        <div class="tablewrap flat"><table><tr class="hd"><th scope="col">${esc(t("routeColumn"))}</th><th scope="col">${esc(t("statusColumn"))}</th><th scope="col">${esc(t("pokemonNoteColumn"))}</th></tr>${routeRows}</table></div></details>`;
+    }
+    body += `<div class="bar" style="margin-top:10px">
+      <button type="button" class="chip" id="trackerExportCsv">${esc(t("trackerExportCsv"))}</button>
+      <button type="button" class="chip" id="trackerExportJson">${esc(t("trackerExportJson"))}</button>
+      <button type="button" class="chip" id="trackerReset">${esc(t("checkpointReset"))}</button>
+    </div>`;
   }
   return `<div class="card"><label><input type="checkbox" id="trackerEnabled" ${S.tracker.enabled ? "checked" : ""}> ${esc(t("trackerTitle"))}</label>${body}</div>`;
 }
@@ -1142,10 +1223,18 @@ document.addEventListener("change", ev => {
     if(ev.target.checked)done.add(ev.target.dataset.checkpoint);else done.delete(ev.target.dataset.checkpoint);
     S.tracker.done=[...done];saveTracker();paint();
   }
+  if (ev.target.dataset.routeStatus) {
+    const k = ev.target.dataset.routeStatus;
+    const prev = S.tracker.routes[k] || {};
+    S.tracker.routes[k] = { status: ev.target.value, note: prev.note || "" };
+    saveTracker(); paint();
+  }
 });
 document.addEventListener("click", ev => {
   const el = ev.target.closest("button, [data-reveal]"); if (!el) return;
-  if (el.id === "trackerReset") { S.tracker.done=[];saveTracker();paint();return; }
+  if (el.id === "trackerExportCsv") { exportTracker("csv"); return; }
+  if (el.id === "trackerExportJson") { exportTracker("json"); return; }
+  if (el.id === "trackerReset") { S.tracker.done=[]; S.tracker.routes={}; saveTracker(); paint(); return; }
   if (el.dataset.fieldHide) { delete S.fields[el.dataset.fieldHide]; paint(); return; }
   if (el.hasAttribute("data-conceal")) {
     S.revealed[S.tab] = false;
@@ -1184,6 +1273,13 @@ document.addEventListener("toggle", ev => {
   const d = ev.target; if (d && d.tagName === "DETAILS" && d.dataset.dk) { if (d.open) S.openD[d.dataset.dk] = true; else delete S.openD[d.dataset.dk]; }
 }, true);
 document.addEventListener("input", ev => {
+  if (ev.target.dataset && ev.target.dataset.routeNote) {
+    const k = ev.target.dataset.routeNote;
+    const prev = S.tracker.routes[k] || {};
+    S.tracker.routes[k] = { status: prev.status || "pending", note: ev.target.value };
+    saveTracker();
+    return;
+  }
   const k = ev.target.dataset && ev.target.dataset.filter; if (!k) return;
   S.filter[k] = ev.target.value; if (k === "lg") { S.logLimit = 1200; S.logStart = 0; } paint();
 });

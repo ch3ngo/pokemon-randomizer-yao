@@ -268,6 +268,36 @@ public final class SettingsSummary {
             if (o.bool("earlyPlayerMega", false)) {
                 lines.add("Early player Mega access (matching Mega Stone still required)");
             }
+            if (o.bool("hardLevelCaps", false)) {
+                lines.add("Strict in-game EXP level caps (blocks EXP, Rare Candy and Daycare from passing the active boss cap)");
+            }
+            if (o.bool("spoilerFreeAbilityCapsule", false)) {
+                lines.add("Spoiler-free Ability Capsule confirmation prompt (hides the target ability name)");
+            }
+            boolean staticNoLegs = o.bool("staticNoLegendaries", false);
+            boolean staticNoUbs = o.bool("staticNoUltraBeasts", false);
+            if (staticNoLegs || staticNoUbs) {
+                lines.add("Static and gift Pokemon: exclude "
+                        + (staticNoLegs && staticNoUbs ? "legendaries, mythicals and Ultra Beasts"
+                        : staticNoLegs ? "legendaries and mythicals" : "Ultra Beasts"));
+            }
+            boolean tradeNoLegs = o.bool("tradeNoLegendaries", false);
+            boolean tradeNoUbs = o.bool("tradeNoUltraBeasts", false);
+            if (tradeNoLegs || tradeNoUbs) {
+                lines.add("In-game trades: exclude "
+                        + (tradeNoLegs && tradeNoUbs ? "legendaries, mythicals and Ultra Beasts"
+                        : tradeNoLegs ? "legendaries and mythicals" : "Ultra Beasts"));
+            }
+            String gauntletMode = o.string("gauntletMode", "cap");
+            int gauntletCap = o.integer("gauntletCap", com.uprfvx.random.yao.GauntletRules.DEFAULT_CAP);
+            if (!"cap".equals(gauntletMode) || gauntletCap != com.uprfvx.random.yao.GauntletRules.DEFAULT_CAP) {
+                lines.add("Gauntlet-safe extra Pokemon: " + switch (gauntletMode) {
+                    case "skip" -> "skip extra Pokemon for gauntlet trainers";
+                    case "last_only" -> "give extra Pokemon only to the last trainer of each gauntlet";
+                    case "off" -> "off (no gauntlet limit)";
+                    default -> "cap gauntlet members at " + gauntletCap + " Pokemon";
+                });
+            }
             int fully = o.integer("fullyEvolvedByLevel", 0);
             if (fully > 0) {
                 lines.add("Level-based evolution thresholds capped at " + fully

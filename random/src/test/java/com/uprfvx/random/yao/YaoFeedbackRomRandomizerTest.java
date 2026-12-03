@@ -223,6 +223,29 @@ class YaoFeedbackRomRandomizerTest {
         } finally { close(working); }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Emerald (U).gba", "FireRed (U).gba", "FireRed (S).gba"})
+    void strictCapsRespectConsentUseFinalBossLevelsAndSurviveSave(String name) throws Exception {
+        RomHandler rom = open(input(name));
+        int firstBoss = name.startsWith("Emerald") ? 265 : 414;
+        int expectedBossLevel = name.startsWith("Emerald") ? 18 : 17;
+        try {
+            assertTrue(rom.checkHardLevelCaps().available(), rom.checkHardLevelCaps().reason());
+            Settings settings = new SettingsSchema().build(Map.of(), -1, rom.getROMName());
+            settings.getYaoSettings().setHardLevelCaps(true);
+            File declined = randomize(rom, settings);
+            assertFalse(rom.isHardLevelCapsEnabled());
+            com.uprfvx.romio.romhandlers.Gen3CapReadback.verifyUnpatched(declined.toPath());
+            settings.getYaoSettings().setCodePatchesAccepted(true);
+            settings.getYaoSettings().setLevelModifierPercent(20);
+            File output = randomize(rom, settings);
+            assertTrue(rom.isHardLevelCapsEnabled());
+            assertEquals(expectedBossLevel, rom.getTrainers().stream().filter(t -> t.getIndex() == firstBoss).findFirst().orElseThrow().getHighestLevel());
+            com.uprfvx.romio.romhandlers.Gen3CapReadback.verify(rom, output.toPath());
+            assertTrue(rom.applyHardLevelCaps().applied());
+        } finally { close(rom); }
+    }
+
     private RomHandler open(File path) {
         var opener = new RomOpener();
         opener.setExtraMemoryAvailable(true);

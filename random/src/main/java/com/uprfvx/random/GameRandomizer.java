@@ -125,6 +125,28 @@ public class GameRandomizer {
     private final TypeEffectivenessRandomizer typeEffRandomizer;
     private final PaletteRandomizer paletteRandomizer;
     private final MiscTweakRandomizer miscTweakRandomizer;
+    /** Added for YAO (03/12/2026): per-section RNG streams so toggling one section never shifts other sections. */
+    private final java.util.Map<String, java.util.Random> sectionRandoms = new java.util.LinkedHashMap<>();
+
+    private java.util.Random sectionRandom(String name, java.util.Random fallback) {
+        if (!settings.getYaoSettings().isIndependentSectionSeeds()) {
+            return fallback;
+        }
+        java.util.Random rng = new java.util.Random(0L);
+        sectionRandoms.put(name, rng);
+        return rng;
+    }
+
+    private static long deriveSectionSeed(long masterSeed, String key) {
+        // Deterministic SplitMix64 hash of masterSeed + section key.
+        long h = masterSeed ^ 0x9E3779B97F4A7C15L;
+        for (int i = 0; i < key.length(); i++) {
+            h ^= key.charAt(i);
+            h = (h ^ (h >>> 30)) * 0xBF58476D1CE4E5B9L;
+        }
+        h = (h ^ (h >>> 27)) * 0x94D049BB133111EBL;
+        return h ^ (h >>> 31);
+    }
 
     public GameRandomizer(Settings settings, CustomPlayerGraphics customPlayerGraphics, RomHandler romHandler,
                           ResourceBundle bundle, boolean saveAsDirectory) {
@@ -139,45 +161,46 @@ public class GameRandomizer {
         this.moveUpdater = new MoveUpdater(romHandler);
         this.typeEffUpdater = new TypeEffectivenessUpdater(romHandler);
 
-        this.introPokeRandomizer = new IntroPokemonRandomizer(romHandler, settings, randomSource.getNonCosmetic());
+        int starterReroll = settings.getYaoSettings().getStarterReroll();
+        this.introPokeRandomizer = new IntroPokemonRandomizer(romHandler, settings, sectionRandom("intro", randomSource.getNonCosmetic()));
         this.speciesBSRandomizer = romHandler.generationOfPokemon() == 1 ?
-                new Gen1SpeciesBaseStatRandomizer(romHandler, settings, randomSource.getNonCosmetic()) :
-                new SpeciesBaseStatRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.speciesTypeRandomizer = new SpeciesTypeRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.speciesAbilityRandomizer = new SpeciesAbilityRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.evoRandomizer = new EvolutionRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.starterRandomizer = new StarterRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.staticPokeRandomizer = new StaticPokemonRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.tradeRandomizer = new TradeRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.moveDataRandomizer = new MoveDataRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.moveNameRandomizer = new MoveNameRandomizer(romHandler, settings, randomSource.getCosmetic());
-        this.speciesMovesetRandomizer = new SpeciesMovesetRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.trainerPokeRandomizer = new TrainerPokemonRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.trainerMovesetRandomizer = new TrainerMovesetRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.trainerNameRandomizer = new TrainerNameRandomizer(romHandler, settings, randomSource.getCosmetic(),
+                new Gen1SpeciesBaseStatRandomizer(romHandler, settings, sectionRandom("baseStats", randomSource.getNonCosmetic())) :
+                new SpeciesBaseStatRandomizer(romHandler, settings, sectionRandom("baseStats", randomSource.getNonCosmetic()));
+        this.speciesTypeRandomizer = new SpeciesTypeRandomizer(romHandler, settings, sectionRandom("types", randomSource.getNonCosmetic()));
+        this.speciesAbilityRandomizer = new SpeciesAbilityRandomizer(romHandler, settings, sectionRandom("abilities", randomSource.getNonCosmetic()));
+        this.evoRandomizer = new EvolutionRandomizer(romHandler, settings, sectionRandom("evolutions", randomSource.getNonCosmetic()));
+        this.starterRandomizer = new StarterRandomizer(romHandler, settings, sectionRandom("starters:" + starterReroll, randomSource.getNonCosmetic()));
+        this.staticPokeRandomizer = new StaticPokemonRandomizer(romHandler, settings, sectionRandom("statics", randomSource.getNonCosmetic()));
+        this.tradeRandomizer = new TradeRandomizer(romHandler, settings, sectionRandom("trades", randomSource.getNonCosmetic()));
+        this.moveDataRandomizer = new MoveDataRandomizer(romHandler, settings, sectionRandom("moveData", randomSource.getNonCosmetic()));
+        this.moveNameRandomizer = new MoveNameRandomizer(romHandler, settings, sectionRandom("moveNames", randomSource.getCosmetic()));
+        this.speciesMovesetRandomizer = new SpeciesMovesetRandomizer(romHandler, settings, sectionRandom("movesets", randomSource.getNonCosmetic()));
+        this.trainerPokeRandomizer = new TrainerPokemonRandomizer(romHandler, settings, sectionRandom("trainerPokemon", randomSource.getNonCosmetic()));
+        this.trainerMovesetRandomizer = new TrainerMovesetRandomizer(romHandler, settings, sectionRandom("trainerMovesets", randomSource.getNonCosmetic()));
+        this.trainerNameRandomizer = new TrainerNameRandomizer(romHandler, settings, sectionRandom("trainerNames", randomSource.getCosmetic()),
                 randomSource::getSeed); // modified from FVX (15/10/2026): language-aware names
-        this.wildEncounterRandomizer = new WildEncounterRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.encHeldItemRandomizer = new EncounterHeldItemRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.tmtMoveRandomizer = new TMTutorMoveRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.tmhmtCompRandomizer = new TMHMTutorCompatibilityRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.itemRandomizer = new ItemRandomizer(romHandler, settings, randomSource.getNonCosmetic());
-        this.typeEffRandomizer = new TypeEffectivenessRandomizer(romHandler, settings, randomSource.getNonCosmetic());
+        this.wildEncounterRandomizer = new WildEncounterRandomizer(romHandler, settings, sectionRandom("wild", randomSource.getNonCosmetic()));
+        this.encHeldItemRandomizer = new EncounterHeldItemRandomizer(romHandler, settings, sectionRandom("heldItems", randomSource.getNonCosmetic()));
+        this.tmtMoveRandomizer = new TMTutorMoveRandomizer(romHandler, settings, sectionRandom("tmTutorMoves", randomSource.getNonCosmetic()));
+        this.tmhmtCompRandomizer = new TMHMTutorCompatibilityRandomizer(romHandler, settings, sectionRandom("tmTutorCompat", randomSource.getNonCosmetic()));
+        this.itemRandomizer = new ItemRandomizer(romHandler, settings, sectionRandom("items", randomSource.getNonCosmetic()));
+        this.typeEffRandomizer = new TypeEffectivenessRandomizer(romHandler, settings, sectionRandom("typeEff", randomSource.getNonCosmetic()));
         switch (romHandler.generationOfPokemon()) {
             case 1:
-                this.paletteRandomizer = new Gen1PaletteRandomizer(romHandler, settings, randomSource.getCosmetic());
+                this.paletteRandomizer = new Gen1PaletteRandomizer(romHandler, settings, sectionRandom("palettes", randomSource.getCosmetic()));
                 break;
             case 2:
-                this.paletteRandomizer = new Gen2PaletteRandomizer(romHandler, settings, randomSource.getCosmetic());
+                this.paletteRandomizer = new Gen2PaletteRandomizer(romHandler, settings, sectionRandom("palettes", randomSource.getCosmetic()));
                 break;
             case 3:
             case 4:
             case 5:
-                this.paletteRandomizer = new Gen3to5PaletteRandomizer(romHandler, settings, randomSource.getCosmetic());
+                this.paletteRandomizer = new Gen3to5PaletteRandomizer(romHandler, settings, sectionRandom("palettes", randomSource.getCosmetic()));
                 break;
             default:
                 this.paletteRandomizer = null;
         }
-        this.miscTweakRandomizer = new MiscTweakRandomizer(romHandler, settings, randomSource.getNonCosmetic());
+        this.miscTweakRandomizer = new MiscTweakRandomizer(romHandler, settings, sectionRandom("miscTweaks", randomSource.getNonCosmetic()));
 
         this.logger = new RandomizationLogger(randomSource, settings, romHandler, bundle,
                 speciesBSUpdater, moveUpdater, typeEffUpdater,
@@ -207,6 +230,9 @@ public class GameRandomizer {
         try {
             final long startTime = System.currentTimeMillis();
             randomSource.seed(seed);
+            for (var entry : sectionRandoms.entrySet()) {
+                entry.getValue().setSeed(deriveSectionSeed(seed, entry.getKey()));
+            }
 
             setupSpeciesRestrictions();
             // Added for YAO (24/11/2026): before the updaters, so updating base stats or moves to a later generation
@@ -222,6 +248,9 @@ public class GameRandomizer {
             }
 
             boolean couldSave = romHandler.saveRom(filename, seed, saveAsDirectory);
+            if (couldSave) {
+                com.uprfvx.random.yao.SpoilerSummary.writeSidecar(romHandler, filename);
+            }
 
             try {
                 logger.logResults(log, startTime);
@@ -370,6 +399,20 @@ public class GameRandomizer {
                     ? romHandler.applyEarlyPlayerMega()
                     : com.uprfvx.romio.romhandlers.PatchResult.notApplied("Code patches were not accepted.");
             settings.getYaoSettings().addRunNote("Early player Mega: "
+                    + (patch.applied() ? "applied. " : "NOT applied. ") + patch.message());
+        }
+        if (settings.getYaoSettings().isSpoilerFreeAbilityCapsule()) {
+            if (romHandler.supportsSpoilerFreeAbilityCapsule()) {
+                settings.getYaoSettings().addRunNote(romHandler.applySpoilerFreeAbilityCapsulePrompt());
+            } else {
+                settings.getYaoSettings().addRunNote("Spoiler-free Ability Capsule prompt: not applicable to this game.");
+            }
+        }
+        // Modified from FVX (23/10/2026): use final boss teams and require runtime-patch consent.
+        if (settings.getYaoSettings().isHardLevelCaps()) {
+            var patch = settings.getYaoSettings().isCodePatchesAccepted() ? romHandler.applyHardLevelCaps()
+                    : com.uprfvx.romio.romhandlers.PatchResult.notApplied("Code patches were not accepted.");
+            settings.getYaoSettings().addRunNote("Hard level caps: "
                     + (patch.applied() ? "applied. " : "NOT applied. ") + patch.message());
         }
         maybeWriteMoveDescriptions();
@@ -788,8 +831,9 @@ public class GameRandomizer {
     /** Modified from YAO (10/10/2026): reports randomizations that may block the game, see {@link com.uprfvx.random.yao.SoftlockValidator}. */
     private void maybeCheckForSoftlocks() {
         try {
-            java.util.List<String> problems = com.uprfvx.random.yao.SoftlockValidator.check(
-                    com.uprfvx.random.yao.SoftlockValidator.of(romHandler));
+            java.util.List<String> problems = new java.util.ArrayList<>(com.uprfvx.random.yao.SoftlockValidator.check(
+                    com.uprfvx.random.yao.SoftlockValidator.of(romHandler)));
+            problems.addAll(com.uprfvx.random.yao.GauntletRules.checkOversizedGauntlets(romHandler.getTrainers()));
             for (String problem : problems) {
                 settings.getYaoSettings().addRunNote("Softlock warning: " + problem);
             }
@@ -1255,9 +1299,10 @@ public class GameRandomizer {
             return;
         }
         try {
+            boolean protectGauntlets = yao.getGauntletMode() != com.uprfvx.random.yao.YaoSettings.GauntletMode.OFF;
             for (String note : com.uprfvx.random.yao.BattleStyleRules.apply(romHandler.getTrainers(),
                     yao.getBattleStyleRules(), romHandler.generationOfPokemon(), romHandler.getROMType(),
-                    randomSource.getNonCosmetic())) {
+                    randomSource.getNonCosmetic(), protectGauntlets)) {
                 yao.addRunNote(note);
             }
             romHandler.makeDoubleBattleModePossible();

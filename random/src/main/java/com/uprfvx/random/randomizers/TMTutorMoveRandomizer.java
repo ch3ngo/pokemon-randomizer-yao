@@ -59,6 +59,9 @@ public class TMTutorMoveRandomizer extends Randomizer {
         List<Integer> banned = new ArrayList<Integer>(noBroken ? romHandler.getGameBreakingMoves() : Collections.EMPTY_LIST);
         banned.addAll(romHandler.getMovesBannedFromLevelup());
         banned.addAll(romHandler.getIllegalMoves());
+        // Added for YAO (03/12/2026): user-excluded moves (all + TM-specific).
+        java.util.Set<Integer> userExcluded = new HashSet<>(settings.getYaoSettings().getExcludedMovesAll());
+        userExcluded.addAll(settings.getYaoSettings().getExcludedMovesTms());
         // field moves?
         List<Integer> fieldMoves = romHandler.getFieldMoves();
         int preservedFieldMoveCount = 0;
@@ -86,6 +89,15 @@ public class TMTutorMoveRandomizer extends Randomizer {
         }
 
         usableMoves.removeAll(unusableMoves);
+        if (!userExcluded.isEmpty()) {
+            List<Move> filtered = usableMoves.stream().filter(mv -> !userExcluded.contains(mv.number)).toList();
+            if (filtered.size() >= tmCount - preservedFieldMoveCount) {
+                usableMoves = new ArrayList<>(filtered);
+            } else {
+                settings.getYaoSettings().addWarning(
+                        "Your excluded TM moves left fewer moves than TMs in the game; user TM move exclusions were skipped.");
+            }
+        }
         List<Move> usableDamagingMoves = new ArrayList<>(usableMoves);
         usableDamagingMoves.removeAll(unusableDamagingMoves);
 
@@ -156,6 +168,9 @@ public class TMTutorMoveRandomizer extends Randomizer {
         List<Integer> banned = new ArrayList<Integer>(noBroken ? romHandler.getGameBreakingMoves() : Collections.EMPTY_LIST);
         banned.addAll(romHandler.getMovesBannedFromLevelup());
         banned.addAll(romHandler.getIllegalMoves());
+        // Added for YAO (03/12/2026): user-excluded moves (all + Move Tutor-specific).
+        java.util.Set<Integer> userExcluded = new HashSet<>(settings.getYaoSettings().getExcludedMovesAll());
+        userExcluded.addAll(settings.getYaoSettings().getExcludedMovesTutors());
 
         // field moves?
         List<Integer> fieldMoves = romHandler.getFieldMoves();
@@ -183,6 +198,15 @@ public class TMTutorMoveRandomizer extends Randomizer {
         }
 
         usableMoves.removeAll(unusableMoves);
+        if (!userExcluded.isEmpty()) {
+            List<Move> filtered = usableMoves.stream().filter(mv -> !userExcluded.contains(mv.number)).toList();
+            if (filtered.size() >= mtCount - preservedFieldMoveCount) {
+                usableMoves = new ArrayList<>(filtered);
+            } else {
+                settings.getYaoSettings().addWarning(
+                        "Your excluded Move Tutor moves left fewer moves than tutors in the game; user tutor move exclusions were skipped.");
+            }
+        }
         List<Move> usableDamagingMoves = new ArrayList<>(usableMoves);
         usableDamagingMoves.removeAll(unusableDamagingMoves);
 

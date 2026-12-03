@@ -386,6 +386,12 @@ public class CliRandomizer {
         String eggStagesArgument = null;
         boolean eggBasicOnly = false;
         boolean tradeAnyPokemon = false;
+        boolean staticNoLegendaries = false;
+        boolean staticNoUltraBeasts = false;
+        boolean tradeNoLegendaries = false;
+        boolean tradeNoUltraBeasts = false;
+        String gauntletModeArgument = null;
+        String gauntletCapArgument = null;
         String megaFinaleArgument = null;
         String playerSpriteArgument = null;
         String playerSpriteFemaleArgument = null;
@@ -402,6 +408,8 @@ public class CliRandomizer {
         boolean stoneEvolutionsAlsoLevel = false;
         boolean stoneEvolutionLearnsets = false;
         boolean earlyPlayerMega = false;
+        boolean hardLevelCaps = false;
+        boolean spoilerFreeAbilityCapsule = false;
         boolean eggDuplicates = false;
 
         List<String> allowedFlags = Arrays.asList("-i", "-o", "-s", "-S", "-z", "-c", "-d", "-u", "-l", "-h", "--help",
@@ -411,7 +419,9 @@ public class CliRandomizer {
                 "--egg-basic-only", "--egg-duplicates", "--mega-finale", "--mega-finale-replace",
                 "--mega-finale-evil-bosses", "--mega-from-level", "--mega-normal-point", "--battle-style-rule",
                 "--fully-evolved-by-level", "--trainer-items", "--regular-trainers-keep-items", "--stone-evolutions-level", "--no-incremental-movesets", "--player-sprite", "--player-sprite-female", "--export-player-sprites",
-                "--type-edit", "--move-edit", "--shop-size", "--level-modifier", "--tm-scope", "--healing-pp", "--boosting-pp", "--trade-any-pokemon", "--stone-evolution-learnsets", "--early-player-mega");
+                "--type-edit", "--move-edit", "--shop-size", "--level-modifier", "--tm-scope", "--healing-pp", "--boosting-pp", "--trade-any-pokemon", "--stone-evolution-learnsets", "--early-player-mega",
+                "--static-no-legendaries", "--static-no-ultrabeasts", "--trade-no-legendaries", "--trade-no-ultrabeasts",
+                "--gauntlet-extras", "--gauntlet-cap", "--spoiler-free-capsule", "--hard-level-caps");
         for (int i = 0; i < args.length; i++) {
             if (allowedFlags.contains(args[i])) {
                 switch (args[i]) {
@@ -462,6 +472,32 @@ public class CliRandomizer {
                         break;
                     case "--trade-any-pokemon":
                         tradeAnyPokemon = true;
+                        break;
+                    case "--static-no-legendaries":
+                        staticNoLegendaries = true;
+                        break;
+                    case "--static-no-ultrabeasts":
+                        staticNoUltraBeasts = true;
+                        break;
+                    case "--trade-no-legendaries":
+                        tradeNoLegendaries = true;
+                        break;
+                    case "--trade-no-ultrabeasts":
+                        tradeNoUltraBeasts = true;
+                        break;
+                    case "--gauntlet-extras":
+                        if (i + 1 < args.length) gauntletModeArgument = args[++i];
+                        else printWarning("--gauntlet-extras needs cap, skip, last or off; ignored.");
+                        break;
+                    case "--gauntlet-cap":
+                        if (i + 1 < args.length) gauntletCapArgument = args[++i];
+                        else printWarning("--gauntlet-cap needs a number from 1 to 6; ignored.");
+                        break;
+                    case "--spoiler-free-capsule":
+                        spoilerFreeAbilityCapsule = true;
+                        break;
+                    case "--hard-level-caps":
+                        hardLevelCaps = true;
                         break;
                     case "--keep-basic-shop-items":
                         keepBasicShopItems = true;
@@ -667,10 +703,10 @@ public class CliRandomizer {
             }
             try {
                 File fh = new File(settingsFilePath);
-                // modified from FVX (19/10/2026): readable presets and legacy binary presets both load.
+                // modified from FVX (28/11/2026): readable .json/.yaml presets and legacy binary presets both load.
                 String text = new String(java.nio.file.Files.readAllBytes(fh.toPath()),
                         java.nio.charset.StandardCharsets.UTF_8).strip().replaceFirst("^\\uFEFF", "");
-                if (text.startsWith("{")) {
+                if (com.uprfvx.random.web.SettingsDocument.isReadableDocument(text)) {
                     settings = com.uprfvx.random.web.SettingsDocument.read(text);
                 } else {
                     try (FileInputStream fis = new FileInputStream(fh)) {
@@ -710,6 +746,17 @@ public class CliRandomizer {
             }
         }
         if (tradeAnyPokemon) settings.getYaoSettings().setTradeAnyPokemon(true);
+        if (staticNoLegendaries) settings.getYaoSettings().setStaticNoLegendaries(true);
+        if (staticNoUltraBeasts) settings.getYaoSettings().setStaticNoUltraBeasts(true);
+        if (tradeNoLegendaries) settings.getYaoSettings().setTradeNoLegendaries(true);
+        if (tradeNoUltraBeasts) settings.getYaoSettings().setTradeNoUltraBeasts(true);
+        if (gauntletModeArgument != null) {
+            settings.getYaoSettings().setGauntletMode(gauntletModeArgument);
+        }
+        if (gauntletCapArgument != null) {
+            try { settings.getYaoSettings().setGauntletCap(Integer.parseInt(gauntletCapArgument.strip())); }
+            catch (NumberFormatException e) { printWarning("--gauntlet-cap needs a whole number (1 to 6); ignored."); }
+        }
         if (healingPpArgument != null) {
             try { settings.getYaoSettings().setHealingMovePp(Integer.parseInt(healingPpArgument.strip())); }
             catch (NumberFormatException e) { printWarning("--healing-pp needs a whole number; ignored."); }
@@ -837,6 +884,8 @@ public class CliRandomizer {
         }
         if (stoneEvolutionLearnsets) settings.getYaoSettings().setStoneEvolutionLearnsets(true);
         if (earlyPlayerMega) settings.getYaoSettings().setEarlyPlayerMega(true);
+        if (hardLevelCaps) settings.getYaoSettings().setHardLevelCaps(true);
+        if (spoilerFreeAbilityCapsule) settings.getYaoSettings().setSpoilerFreeAbilityCapsule(true);
         if (fullyEvolvedArgument != null) {
             try {
                 settings.getYaoSettings().setFullyEvolvedByLevel(Integer.parseInt(fullyEvolvedArgument.strip()));
@@ -1069,6 +1118,28 @@ public class CliRandomizer {
                            "                     Candy at a cheap price). <item> is an item id or its name in the ROM's\n" +
                            "                     language. Can be repeated. Prices the game cannot store are adjusted (Gen 5\n" +
                            "                     to 7 use multiples of 10).");
+        System.out.println("--static-no-legendaries\n" +
+                           "                   : Exclude legendaries and mythicals from randomized static and gift Pokemon.\n" +
+                           "--static-no-ultrabeasts\n" +
+                           "                   : Exclude Ultra Beasts from randomized static and gift Pokemon (Gen 7).\n" +
+                           "--trade-no-legendaries\n" +
+                           "                   : Exclude legendaries and mythicals from randomized in-game trades.\n" +
+                           "--trade-no-ultrabeasts\n" +
+                           "                   : Exclude Ultra Beasts from randomized in-game trades (Gen 7).");
+        System.out.println("--gauntlet-extras <cap|skip|last|off>\n" +
+                           "                   : Controls extra trainer Pokemon in back-to-back no-heal gauntlets and\n" +
+                           "                     multi-battle pairs (default cap). Also prevents battle style rules from\n" +
+                           "                     forcing gauntlet fights into double/triple battles unless off.\n" +
+                           "--gauntlet-cap <1-6>\n" +
+                           "                   : Maximum team size per gauntlet member when --gauntlet-extras cap is\n" +
+                           "                     active (default 3; never shrinks a trainer's original team).");
+        System.out.println("--spoiler-free-capsule\n" +
+                           "                   : Remove the target ability name from the Ability Capsule confirmation prompt\n" +
+                           "                     in English and Spanish (Gen 6 and 7).");
+        System.out.println("--hard-level-caps\n" +
+                           "                   : Enforce in-game EXP, Rare Candy and Daycare level caps based on the next\n" +
+                           "                     Gym Leader / League boss (Gen 1 to 3 supported so far; requires\n" +
+                           "                     --accept-code-patches).");
         System.out.println("-h --help          : Print usage/help info.");
     }
 }

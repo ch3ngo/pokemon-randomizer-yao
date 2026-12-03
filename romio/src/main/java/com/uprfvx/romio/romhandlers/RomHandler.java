@@ -214,6 +214,13 @@ public interface RomHandler {
     }
 
     /** Modified from FVX (23/10/2026): player access is separate from adding NPC Mega stones. */
+    /** Added 23/10/2026: strict progression caps, including EXP and Rare Candy. */
+    default FeatureAvailability checkHardLevelCaps() {
+        return FeatureAvailability.no("Strict level-cap enforcement has not been verified for this game layout.");
+    }
+    default PatchResult applyHardLevelCaps() { return PatchResult.notApplied(checkHardLevelCaps().reason()); }
+    default boolean isHardLevelCapsEnabled() { return false; }
+
     default FeatureAvailability checkEarlyPlayerMega() {
         return FeatureAvailability.no("This game has no verified early player Mega patch.");
     }
@@ -418,6 +425,11 @@ public interface RomHandler {
     int highestAbilityIndex();
 
     String abilityName(int number);
+
+    /** Added for YAO (03/12/2026): localized ability description from the ROM, or empty string if unavailable. */
+    default String abilityDescription(int number) {
+        return "";
+    }
 
     Map<Integer,List<Integer>> getAbilityVariations();
 
@@ -1153,5 +1165,14 @@ public interface RomHandler {
     void setTypeTable(TypeTable typeTable);
 
     boolean hasTypeEffectivenessSupport();
+
+    /** Added for YAO (28/11/2026, Phase 23): optional spoiler-free Ability Capsule confirmation prompt (Gen 6 and 7). */
+    default boolean supportsSpoilerFreeAbilityCapsule() {
+        return false;
+    }
+
+    default String applySpoilerFreeAbilityCapsulePrompt() {
+        return "Spoiler-free Ability Capsule prompt is not supported for this game.";
+    }
 
 }

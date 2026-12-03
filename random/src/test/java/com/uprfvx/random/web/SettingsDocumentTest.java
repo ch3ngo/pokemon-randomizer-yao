@@ -27,7 +27,8 @@ class SettingsDocumentTest {
         yao.setLevelModifierPercent(20);
         yao.setFullyEvolvedByLevel(40);
         String text = SettingsDocument.write(original);
-        assertTrue(text.contains("\n    \"healingMovePp\": 5"));
+        assertTrue(text.contains("\"healingMovePp\": 5"));
+        assertTrue(text.contains("\"sections\""));
         assertTrue(text.contains("Pokémon Zafiro"));
         Settings loaded = SettingsDocument.read(text);
         assertEquals(Json.write(schema.extract(original)), Json.write(schema.extract(loaded)));
@@ -39,6 +40,20 @@ class SettingsDocumentTest {
         assertTrue(yao.copy().isTradeAnyPokemon());
         assertTrue(Settings.fromString(original.toString()).getYaoSettings().isMegaNormalPoint());
         assertTrue(loaded.getYaoSettings().isMegaNormalPoint());
+
+        // YAML exact round-trip of all native and YAO options (including lists and nested maps)
+        yao.setStaticNoLegendaries(true);
+        yao.setTradeNoUltraBeasts(true);
+        yao.setGauntletMode(com.uprfvx.random.yao.YaoSettings.GauntletMode.LAST_ONLY);
+        yao.setGauntletCap(4);
+        yao.setSpoilerFreeAbilityCapsule(true);
+        String yaml = SettingsDocument.writeYaml(original);
+        assertTrue(SettingsDocument.isReadableDocument(yaml));
+        assertTrue(yaml.contains("format: PokemonRandomizerYAO"));
+        Settings loadedYaml = SettingsDocument.read(yaml);
+        assertEquals(Json.write(schema.extract(original)), Json.write(schema.extract(loadedYaml)));
+        assertEquals(YaoJson.extract(yao), YaoJson.extract(loadedYaml.getYaoSettings()));
+        assertEquals(original.getRomName(), loadedYaml.getRomName());
     }
 
     @Test
@@ -50,16 +65,19 @@ class SettingsDocumentTest {
     }
 
     @Test
-    void readableDevelopmentPresetCannotReenableDeferredHardCaps() {
+    void hardLevelCapsRoundTripsThroughJsonAndYaml() {
         Settings loaded = SettingsDocument.read("{\"format\":\"PokemonRandomizerYAO\",\"formatVersion\":1,"
                 + "\"values\":{},\"yao\":{\"hardLevelCaps\":true}}");
-        assertFalse(SettingsDocument.write(loaded).contains("hardLevelCaps"));
+        assertTrue(loaded.getYaoSettings().isHardLevelCaps());
+        assertTrue(SettingsDocument.write(loaded).contains("\"hardLevelCaps\": true"));
+        Settings fromYaml = SettingsDocument.read(SettingsDocument.writeYaml(loaded));
+        assertTrue(fromYaml.getYaoSettings().isHardLevelCaps());
     }
 
     @Test
     void rejectsOtherDocumentsAndFutureVersionsRatherThanResettingSettings() {
         assertThrows(IllegalArgumentException.class, () -> SettingsDocument.read("{}"));
         assertThrows(IllegalArgumentException.class, () -> SettingsDocument.read(
-                "{\"format\":\"PokemonRandomizerYAO\",\"formatVersion\":2,\"values\":{}}"));
+                "{\"format\":\"PokemonRandomizerYAO\",\"formatVersion\":99,\"sections\":{}}"));
     }
 }

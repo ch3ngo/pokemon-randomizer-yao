@@ -8,6 +8,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 // Modified from FVX, 24/10/2026: global level scaling overrides individual percentages.
+// Modified from FVX, 28/11/2026: optional legendary/mythical and Ultra Beast exclusion for static & gift pools (Phase 18).
 public class StaticPokemonRandomizer extends Randomizer {
 
     // the totem randomization is here because the code is very similar,
@@ -62,6 +63,11 @@ public class StaticPokemonRandomizer extends Randomizer {
         int levelModifier = com.uprfvx.random.yao.GlobalLevelModifier.individualPercent(
                 settings, settings.isStaticLevelModified(), settings.getStaticLevelModifier());
         boolean correctStaticMusic = settings.isCorrectStaticMusic();
+        com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
+        boolean noLegendaries = yao.isStaticNoLegendaries();
+        boolean noUltraBeasts = yao.isStaticNoUltraBeasts();
+        SpeciesSet allUltraBeasts = rSpecService.getUltrabeasts(allowAltFormes);
+        boolean fallbackWarned = false;
 
         // Load
         List<StaticEncounter> currentStaticPokemon = romHandler.getStaticPokemon();
@@ -104,11 +110,22 @@ public class StaticPokemonRandomizer extends Randomizer {
             SpeciesSet legendariesPool = new SpeciesSet(legendariesLeft);
             SpeciesSet nonlegsPool = new SpeciesSet(nonlegsLeft);
             SpeciesSet ultraBeastsPool = new SpeciesSet(ultraBeastsLeft);
+            SpeciesSet nonlegMegaBase = nonlegsPool.filter(Species::isBaseForme);
+            if (nonlegMegaBase.isEmpty()) {
+                nonlegMegaBase = rSpecService.getNonLegendaries(false);
+            }
+
+            boolean redirectLegsToNonLegs = noLegendaries && !nonlegsPool.isEmpty();
+            boolean redirectUbsToNonLegs = noUltraBeasts && !nonlegsPool.isEmpty();
+            if ((noLegendaries || noUltraBeasts) && nonlegsPool.isEmpty()) {
+                yao.addRunNote("Static and gift Pokemon: non-legendary pool was empty; fell back to the unfiltered pool.");
+                fallbackWarned = true;
+            }
 
             for (StaticEncounter old : currentStaticPokemon) {
                 StaticEncounter newStatic = cloneStaticEncounter(old);
                 Species newPK;
-                if (old.getSpecies().isLegendary()) {
+                if (old.getSpecies().isLegendary() && !redirectLegsToNonLegs) {
                     if (reallySwapMegaEvos && old.canMegaEvolve()) {
                         newPK = getMegaEvoPokemon(rSpecService.getLegendaries(false), legendariesLeft, newStatic);
                     } else {
@@ -125,7 +142,7 @@ public class StaticPokemonRandomizer extends Randomizer {
                     if (legendariesLeft.isEmpty()) {
                         legendariesLeft.addAll(legendariesPool);
                     }
-                } else if (rSpecService.getUltrabeasts(false).contains(old.getSpecies())) {
+                } else if (rSpecService.getUltrabeasts(false).contains(old.getSpecies()) && !redirectUbsToNonLegs) {
                     if (old.isRestrictedPool()) {
                         newPK = getRestrictedStaticPokemon(ultraBeastsPool, ultraBeastsLeft, old);
                     } else {
@@ -140,7 +157,7 @@ public class StaticPokemonRandomizer extends Randomizer {
                     }
                 } else {
                     if (reallySwapMegaEvos && old.canMegaEvolve()) {
-                        newPK = getMegaEvoPokemon(rSpecService.getNonLegendaries(false), nonlegsLeft, newStatic);
+                        newPK = getMegaEvoPokemon(nonlegMegaBase, nonlegsLeft, newStatic);
                     } else {
                         if (old.isRestrictedPool()) {
                             newPK = getRestrictedStaticPokemon(nonlegsPool, nonlegsLeft, old);
@@ -164,11 +181,19 @@ public class StaticPokemonRandomizer extends Randomizer {
         } else if (similarStrength) {
             SpeciesSet listInclFormesExclCosmetics = rSpecService.getAll(true)
                     .filter(pk -> !pk.isEssentiallyCosmetic());
-            SpeciesSet pokemonLeft = new SpeciesSet(!allowAltFormes ?
+            SpeciesSet unfilteredPool = new SpeciesSet(!allowAltFormes ?
                     rSpecService.getAll(false) : listInclFormesExclCosmetics);
-            pokemonLeft.removeAll(banned);
+            unfilteredPool.removeAll(banned);
+            SpeciesSet pokemonLeft = filterStaticPool(unfilteredPool, noLegendaries, noUltraBeasts, allUltraBeasts, yao);
+            if (pokemonLeft.size() == unfilteredPool.size() && (noLegendaries || noUltraBeasts)) {
+                fallbackWarned = !yao.getRunNotes().isEmpty();
+            }
 
             SpeciesSet pokemonPool = new SpeciesSet(pokemonLeft);
+            SpeciesSet megaFallbackBase = pokemonPool.filter(Species::isBaseForme);
+            if (megaFallbackBase.isEmpty()) {
+                megaFallbackBase = rSpecService.getAll(false);
+            }
 
             List<Integer> mainGameLegendaries = romHandler.getMainGameLegendaries();
             for (StaticEncounter old : currentStaticPokemon) {
@@ -177,7 +202,7 @@ public class StaticPokemonRandomizer extends Randomizer {
                 Species oldPK = old.getSpecies();
                 if (oldPK.getBST(true) >= 600 && limit600) {
                     if (reallySwapMegaEvos && old.canMegaEvolve()) {
-                        newPK = getMegaEvoPokemon(rSpecService.getAll(false), pokemonLeft, newStatic);
+                        newPK = getMegaEvoPokemon(megaFallbackBase, pokemonLeft, newStatic);
                     } else {
                         if (old.isRestrictedPool()) {
                             newPK = getRestrictedStaticPokemon(pokemonPool, pokemonLeft, old);
@@ -196,6 +221,14 @@ public class StaticPokemonRandomizer extends Randomizer {
                                 .map(Species::getBaseForme)
                                 .filter(pokemonLeft::contains)
                                 .collect(Collectors.toCollection(SpeciesSet::new));
+                        if (megaEvoPokemonLeft.isEmpty()) {
+                            megaEvoPokemonLeft = rSpecService.getMegaEvolutions()
+                                    .stream()
+                                    .filter(Species::needsMegaEvolutionItem)
+                                    .map(Species::getBaseForme)
+                                    .filter(megaFallbackBase::contains)
+                                    .collect(Collectors.toCollection(SpeciesSet::new));
+                        }
                         if (megaEvoPokemonLeft.isEmpty()) {
                             megaEvoPokemonLeft = rSpecService.getMegaEvolutions()
                                     .stream()
@@ -229,6 +262,12 @@ public class StaticPokemonRandomizer extends Randomizer {
                             if (restrictedPool.isEmpty()) {
                                 restrictedPool = pokemonPool.filter(pk -> old.getRestrictedList().contains(pk));
                             }
+                            if (restrictedPool.isEmpty()) {
+                                restrictedPool = unfilteredPool.filter(pk -> old.getRestrictedList().contains(pk));
+                            }
+                            if (restrictedPool.isEmpty()) {
+                                restrictedPool = pokemonPool;
+                            }
                             newPK = pickStaticPowerLvlReplacement(
                                     restrictedPool,
                                     oldPK,
@@ -258,17 +297,25 @@ public class StaticPokemonRandomizer extends Randomizer {
         } else { // Completely random
             SpeciesSet listInclFormesExclCosmetics = rSpecService.getAll(true)
                     .filter(pk -> !pk.isEssentiallyCosmetic());
-            SpeciesSet pokemonLeft = new SpeciesSet(!allowAltFormes ?
+            SpeciesSet unfilteredPool = new SpeciesSet(!allowAltFormes ?
                     rSpecService.getAll(false) : listInclFormesExclCosmetics);
-            pokemonLeft.removeAll(banned);
+            unfilteredPool.removeAll(banned);
+            SpeciesSet pokemonLeft = filterStaticPool(unfilteredPool, noLegendaries, noUltraBeasts, allUltraBeasts, yao);
+            if (pokemonLeft.size() == unfilteredPool.size() && (noLegendaries || noUltraBeasts)) {
+                fallbackWarned = !yao.getRunNotes().isEmpty();
+            }
 
             SpeciesSet pokemonPool = new SpeciesSet(pokemonLeft);
+            SpeciesSet megaFallbackBase = pokemonPool.filter(Species::isBaseForme);
+            if (megaFallbackBase.isEmpty()) {
+                megaFallbackBase = rSpecService.getAll(false);
+            }
 
             for (StaticEncounter old : currentStaticPokemon) {
                 StaticEncounter newStatic = cloneStaticEncounter(old);
                 Species newPK;
                 if (reallySwapMegaEvos && old.canMegaEvolve()) {
-                    newPK = getMegaEvoPokemon(rSpecService.getAll(false), pokemonLeft, newStatic);
+                    newPK = getMegaEvoPokemon(megaFallbackBase, pokemonLeft, newStatic);
                 } else {
                     if (old.isRestrictedPool()) {
                         newPK = getRestrictedStaticPokemon(pokemonPool, pokemonLeft, old);
@@ -289,6 +336,10 @@ public class StaticPokemonRandomizer extends Randomizer {
                     specialMusicStaticChanges.put(old.getSpecies().getNumber(), newPK.getNumber());
                 }
             }
+        }
+
+        if ((noLegendaries || noUltraBeasts) && !fallbackWarned) {
+            yao.addRunNote(describeExcludedPool("Static and gift Pokemon", noLegendaries, noUltraBeasts));
         }
 
         if (levelModifier != 0) {
@@ -448,9 +499,49 @@ public class StaticPokemonRandomizer extends Randomizer {
         if (restrictedPool.isEmpty()) {
             restrictedPool = fullList.filter(pk -> old.getRestrictedList().contains(pk));
         }
+        if (restrictedPool.isEmpty()) {
+            // Auto-fallback when excluding legendaries/Ultra Beasts empties a restricted encounter list.
+            restrictedPool = new SpeciesSet(old.getRestrictedList());
+            restrictedPool.retainAll(rSpecService.getAll(true));
+        }
+        if (restrictedPool.isEmpty()) {
+            restrictedPool = fullList;
+        }
         Species newPK = restrictedPool.getRandomSpecies(random);
         pokemonLeft.remove(newPK);
         return newPK;
+    }
+
+    private SpeciesSet filterStaticPool(SpeciesSet basePool, boolean noLegendaries, boolean noUltraBeasts,
+                                        SpeciesSet allUltraBeasts, com.uprfvx.random.yao.YaoSettings yao) {
+        SpeciesSet filtered = new SpeciesSet(basePool);
+        if (!noLegendaries && !noUltraBeasts) {
+            return filtered;
+        }
+        if (noLegendaries) {
+            filtered.removeIf(Species::isLegendary);
+        }
+        if (noUltraBeasts) {
+            filtered.removeAll(allUltraBeasts);
+        }
+        if (filtered.isEmpty() && !basePool.isEmpty()) {
+            yao.addRunNote("Static and gift Pokemon: excluding "
+                    + (noLegendaries && noUltraBeasts ? "legendaries and Ultra Beasts"
+                    : noLegendaries ? "legendaries" : "Ultra Beasts")
+                    + " left no eligible species; fell back to the unfiltered pool.");
+            return new SpeciesSet(basePool);
+        }
+        return filtered;
+    }
+
+    private static String describeExcludedPool(String group, boolean noLegendaries, boolean noUltraBeasts) {
+        if (noLegendaries && noUltraBeasts) {
+            return group + ": excluded legendaries, mythicals and Ultra Beasts from the replacement pool.";
+        }
+        if (noLegendaries) {
+            return group + ": excluded legendaries and mythicals from the replacement pool.";
+        }
+        return group + ": excluded Ultra Beasts from the replacement pool.";
     }
 
     private Species getMegaEvoPokemon(SpeciesSet fullList, SpeciesSet pokemonLeft,

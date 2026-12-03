@@ -3841,6 +3841,41 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         }
     }
 
+    @Override
+    public boolean supportsSpoilerFreeAbilityCapsule() {
+        return romEntry != null;
+    }
+
+    @Override
+    public String applySpoilerFreeAbilityCapsulePrompt() {
+        if (romEntry == null) {
+            return "Spoiler-free Ability Capsule prompt: no ROM loaded.";
+        }
+        return CtrAbilityCapsuleText.apply(new CtrAbilityCapsuleText.TextBankAccess() {
+            @Override public boolean hasTextFile(String key) { return romEntry.getFile(key) != null; }
+            @Override public List<String> readStrings(String key, int fi) {
+                try {
+                    return key.equals("TextStrings") ? getStrings(stringsGarc, fi) : getStrings(readGARC(romEntry.getFile(key), true), fi);
+                } catch (IOException e) {
+                    throw new RomIOException(e);
+                }
+            }
+            @Override public void writeStrings(String key, int fi, List<String> strings) {
+                try {
+                    if (key.equals("TextStrings")) {
+                        setStrings(stringsGarc, fi, strings);
+                    } else {
+                        GARCArchive garc = readGARC(romEntry.getFile(key), true);
+                        setStrings(garc, fi, strings);
+                        writeGARC(romEntry.getFile(key), garc);
+                    }
+                } catch (IOException e) {
+                    throw new RomIOException(e);
+                }
+            }
+        }, 1, 61);
+    }
+
     // Move descriptions, modified from FVX (15/10/2026). See CtrMoveDescriptionBanks.
     private final CtrMoveDescriptionBanks moveDescriptionBanks = new CtrMoveDescriptionBanks() {
         @Override
@@ -4450,6 +4485,8 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         return itemIdsToSet(Gen7Constants.opShopItems);
     }
 
+    private List<String> abilityDescriptions;
+
     @Override
     public String abilityName(int number) {
         // Modified for YAO (24/11/2026): a caller that walks the id range must never hit an IndexOutOfBounds.
@@ -4458,6 +4495,20 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
         }
         String name = abilityNames.get(number);
         return name == null ? "" : name;
+    }
+
+    @Override
+    public String abilityDescription(int number) {
+        if (abilityDescriptions == null) {
+            try {
+                int offset = romEntry.getIntValue("AbilityNamesTextOffset");
+                List<String> cand = offset > 0 ? getStrings(false, offset + 1) : List.of();
+                abilityDescriptions = (abilityNames != null && cand.size() == abilityNames.size()) ? cand : List.of();
+            } catch (RuntimeException e) {
+                abilityDescriptions = List.of();
+            }
+        }
+        return number >= 0 && number < abilityDescriptions.size() ? abilityDescriptions.get(number) : "";
     }
 
     @Override

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
+// Modified from FVX, 28/11/2026: optional legendary/mythical and Ultra Beast exclusion for in-game trades (Phase 18).
 public class TradeRandomizer extends Randomizer {
 
     public TradeRandomizer(RomHandler romHandler, Settings settings, Random random) {
@@ -57,15 +58,43 @@ public class TradeRandomizer extends Randomizer {
         List<String> usedNicknames = new ArrayList<>();
         List<Item> possibleItems = new ArrayList<>(romHandler.getAllowedItems());
 
+        com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
+        boolean noLegendaries = yao.isTradeNoLegendaries();
+        boolean noUltraBeasts = yao.isTradeNoUltraBeasts();
+        SpeciesSet basePool = rSpecService.getAll(false);
+        SpeciesSet tradePool = new SpeciesSet(basePool);
+        if (noLegendaries) {
+            tradePool.removeIf(Species::isLegendary);
+        }
+        if (noUltraBeasts) {
+            tradePool.removeAll(rSpecService.getUltrabeasts(false));
+        }
+        if (tradePool.isEmpty() && !basePool.isEmpty()) {
+            yao.addRunNote("In-game trades: excluding "
+                    + (noLegendaries && noUltraBeasts ? "legendaries and Ultra Beasts"
+                    : noLegendaries ? "legendaries" : "Ultra Beasts")
+                    + " left no eligible species; fell back to the unfiltered pool.");
+            tradePool = new SpeciesSet(basePool);
+        } else if (noLegendaries || noUltraBeasts) {
+            yao.addRunNote(noLegendaries && noUltraBeasts
+                    ? "In-game trades: excluded legendaries, mythicals and Ultra Beasts from the replacement pool."
+                    : noLegendaries
+                    ? "In-game trades: excluded legendaries and mythicals from the replacement pool."
+                    : "In-game trades: excluded Ultra Beasts from the replacement pool.");
+        }
+
         int nickCount = nicknames.size();
         int trnameCount = trainerNames.size();
 
         for (InGameTrade trade : trades) {
             // pick new given pokemon
             Species oldgiven = trade.getGivenSpecies();
-            Species given = rSpecService.randomSpecies(random);
+            if (usedGivens.size() >= tradePool.size()) {
+                usedGivens.clear();
+            }
+            Species given = tradePool.getRandomSpecies(random);
             while (usedGivens.contains(given)) {
-                given = rSpecService.randomSpecies(random);
+                given = tradePool.getRandomSpecies(random);
             }
             usedGivens.add(given);
             trade.getGivenSpeciesHolder().setSpecies(given);
@@ -77,12 +106,19 @@ public class TradeRandomizer extends Randomizer {
                 trade.setRequestedSpecies(given);
             } else if (randomizeRequest) {
                 if (trade.getRequestedSpecies() != null) {
-                    Species request = rSpecService.randomSpecies(random);
-                    while (usedRequests.contains(request) || request == given) {
-                        request = rSpecService.randomSpecies(random);
+                    if (tradePool.size() <= 1) {
+                        trade.setRequestedSpecies(given);
+                    } else {
+                        if (usedRequests.size() >= tradePool.size() - (usedRequests.contains(given) ? 0 : 1)) {
+                            usedRequests.clear();
+                        }
+                        Species request = tradePool.getRandomSpecies(random);
+                        while (usedRequests.contains(request) || request == given) {
+                            request = tradePool.getRandomSpecies(random);
+                        }
+                        usedRequests.add(request);
+                        trade.setRequestedSpecies(request);
                     }
-                    usedRequests.add(request);
-                    trade.setRequestedSpecies(request);
                 }
             }
 

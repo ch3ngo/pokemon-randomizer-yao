@@ -61,6 +61,12 @@ public final class BattleStyleRules {
     /** Applies the rules in place and returns the log notes. */
     public static List<String> apply(List<Trainer> trainers, List<YaoSettings.BattleStyleRule> rules, int generation,
                                      int romType, Random random) {
+        return apply(trainers, rules, generation, romType, random, false);
+    }
+
+    /** Applies the rules in place; when {@code protectGauntlets} is true, gauntlet members keep their native style. */
+    public static List<String> apply(List<Trainer> trainers, List<YaoSettings.BattleStyleRule> rules, int generation,
+                                     int romType, Random random, boolean protectGauntlets) {
         List<String> notes = new ArrayList<>();
         if (rules == null || rules.isEmpty() || trainers == null) {
             return notes;
@@ -83,7 +89,8 @@ public final class BattleStyleRules {
         int[] padded = new int[usable.size()];
         for (Trainer trainer : trainers) {
             if (trainer == null || trainer.getPokemon() == null || trainer.getPokemon().isEmpty()
-                    || trainer.getMultiBattleStatus() == Trainer.MultiBattleStatus.ALWAYS || trainer.shouldNotGetBuffs()) {
+                    || trainer.getMultiBattleStatus() == Trainer.MultiBattleStatus.ALWAYS || trainer.shouldNotGetBuffs()
+                    || (protectGauntlets && GauntletRules.isGauntletMember(trainer))) {
                 continue;
             }
             for (int i = 0; i < usable.size(); i++) {

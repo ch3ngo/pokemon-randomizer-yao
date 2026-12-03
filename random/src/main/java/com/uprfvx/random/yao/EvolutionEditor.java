@@ -251,56 +251,101 @@ public final class EvolutionEditor {
             }
         }
         int added = 0;
+        int fullSlots = 0;
         List<String> examples = new ArrayList<>();
         Set<Species> seen = new HashSet<>();
+        int maxSlots = EvolutionSupport.maxEvolutions(gen);
         for (Species from : candidates) {
-            if (from == null || !seen.add(from) || countReal(from) != 1) {
+            if (from == null || !seen.add(from) || countReal(from) == 0) {
                 continue;
             }
-            Evolution stone = null;
+            List<Evolution> stoneEvos = new ArrayList<>();
             for (Evolution evo : from.getEvolutionsFrom()) {
-                if (evo.getType() != EvolutionType.NONE) {
-                    stone = evo;
+                if (evo.getType() != EvolutionType.NONE && isStone(evo.getType())) {
+                    stoneEvos.add(evo);
                 }
             }
-            if (stone == null || !isStone(stone.getType())) {
+            if (stoneEvos.isEmpty()) {
                 continue;
             }
-            Species to = stone.getTo();
-            if (touched.contains(from.getNumber()) || editedPairs.contains(pair(from.getNumber(), to.getNumber()))) {
+            if (touched.contains(from.getNumber())) {
                 notes.add("Stone evolutions also by level: " + from.getFullName() + " was edited by you; left as it is.");
                 continue;
             }
-            if (!EvolutionSupport.supports(gen, EvolutionType.LEVEL)
-                    || countReal(from) >= EvolutionSupport.maxEvolutions(gen)) {
-                notes.add("Stone evolutions also by level: " + from.getFullName() + " has no free evolution slot; skipped.");
-                continue;
-            }
-            int level = stone.getEstimatedEvoLvl() > 1 ? stone.getEstimatedEvoLvl()
-                    : (int) Math.round(bstOf(to) / 16.0);
-            if (levelCap > 0) {
-                int cap = to.getEvolutionsFrom().stream().anyMatch(e -> e.getType() != EvolutionType.NONE)
-                        ? (int) Math.ceil(0.75 * levelCap) : levelCap;
-                level = Math.min(level, cap);
-            }
-            for (Evolution before : from.getEvolutionsTo()) {
-                if (before.getType().usesLevelThreshold()) {
-                    level = Math.max(level, before.getExtraInfo() + 1);
+            for (Evolution stone : stoneEvos) {
+                Species to = stone.getTo();
+                if (editedPairs.contains(pair(from.getNumber(), to.getNumber()))) {
+                    continue;
+                }
+                if (countReal(from) >= maxSlots) {
+                    fullSlots++;
+                    notes.add("Stone evolutions also by level: " + from.getFullName() + " has no free evolution slot ("
+                            + countReal(from) + "/" + maxSlots + "); skipped " + to.getFullName() + ".");
+                    break;
+                }
+                int level = stone.getEstimatedEvoLvl() > 1 ? stone.getEstimatedEvoLvl()
+                        : (int) Math.round(bstOf(to) / 16.0);
+                if (levelCap > 0) {
+                    int cap = to.getEvolutionsFrom().stream().anyMatch(e -> e.getType() != EvolutionType.NONE)
+                            ? (int) Math.ceil(0.75 * levelCap) : levelCap;
+                    level = Math.min(level, cap);
+                }
+                for (Evolution before : from.getEvolutionsTo()) {
+                    if (before.getType().usesLevelThreshold()) {
+                        level = Math.max(level, before.getExtraInfo() + 1);
+                    }
+                }
+                level = Math.max(2, Math.min(100, level));
+                EvolutionType chosen = pickNonCollidingLevelType(from, stone.getType(), level, gen, stoneEvos.size() > 1);
+                if (chosen == null) {
+                    notes.add("Stone evolutions also by level: no distinct level trigger left for "
+                            + from.getFullName() + " to " + to.getFullName() + "; skipped.");
+                    continue;
+                }
+                Evolution created = new Evolution(from, to, chosen, level);
+                from.getEvolutionsFrom().add(created);
+                to.getEvolutionsTo().add(created);
+                added++;
+                if (examples.size() < 6) {
+                    examples.add(from.getFullName() + " to " + to.getFullName() + " (" + chosen + " Lv " + level + ")");
                 }
             }
-            level = Math.max(2, Math.min(100, level));
-            Evolution created = new Evolution(from, to, EvolutionType.LEVEL, level);
-            from.getEvolutionsFrom().add(created);
-            to.getEvolutionsTo().add(created);
-            added++;
-            if (examples.size() < 5) {
-                examples.add(from.getFullName() + " to " + to.getFullName() + " at level " + level);
+        }
+        notes.add("Stone evolutions also by level: added " + added + " non-colliding level route(s)"
+                + (examples.isEmpty() ? "" : " (for example " + String.join(", ", examples) + ")")
+                + (fullSlots > 0 ? "; " + fullSlots + " species had no free slots" : "")
+                + ". The original stones still work.");
+        return notes;
+    }
+
+    /** Picks a supported level-based trigger for {@code from} that does not overlap with any existing evolution. */
+    private static EvolutionType pickNonCollidingLevelType(Species from, EvolutionType stoneType, int level, int gen,
+                                                           boolean multiStone) {
+        List<EvolutionType> order = new ArrayList<>();
+        if (stoneType == EvolutionType.STONE_MALE_ONLY) {
+            order.add(EvolutionType.LEVEL_MALE_ONLY);
+        } else if (stoneType == EvolutionType.STONE_FEMALE_ONLY) {
+            order.add(EvolutionType.LEVEL_FEMALE_ONLY);
+        }
+        if (!multiStone) {
+            order.add(EvolutionType.LEVEL);
+        }
+        order.add(EvolutionType.LEVEL_DAY);
+        order.add(EvolutionType.LEVEL_NIGHT);
+        order.add(EvolutionType.LEVEL_MALE_ONLY);
+        order.add(EvolutionType.LEVEL_FEMALE_ONLY);
+        order.add(EvolutionType.LEVEL_ATTACK_HIGHER);
+        order.add(EvolutionType.LEVEL_DEFENSE_HIGHER);
+        order.add(EvolutionType.LEVEL_ATK_DEF_SAME);
+        if (multiStone) {
+            order.add(EvolutionType.LEVEL);
+        }
+        for (EvolutionType candidate : order) {
+            if (EvolutionSupport.supports(gen, candidate) && overlapWith(from, null, candidate, level) == null) {
+                return candidate;
             }
         }
-        notes.add("Stone evolutions also by level: " + added + " Pokemon with a single stone evolution can now also "
-                + "evolve by leveling" + (examples.isEmpty() ? "" : " (for example " + String.join(", ", examples) + ")")
-                + ". The stone still works.");
-        return notes;
+        return null;
     }
 
     private static int bstOf(Species species) {
