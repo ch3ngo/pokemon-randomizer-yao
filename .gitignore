@@ -62,3 +62,4 @@ dist/
 
 # Generated wiki site output
 docs/wiki-site/dist/
+__pycache__/
