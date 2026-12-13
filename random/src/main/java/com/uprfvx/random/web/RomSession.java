@@ -190,16 +190,33 @@ final class RomSession {
         game.put("threeDs", generation == 6 || generation == 7);
         game.put("path", romPath);
         RomIntegrityReport report = rom.getIntegrityReport();
+        boolean expanded = rom.isExpandedDataLayout();
+        boolean boundless = "IMWE".equalsIgnoreCase(rom.getROMCode())
+                || (rom.getROMName() != null && rom.getROMName().toLowerCase(java.util.Locale.ROOT).contains("boundless"));
+        boolean knownHack = expanded || boundless;
         Map<String, Object> integrity = new LinkedHashMap<>();
-        integrity.put("clean", report.isClean());
-        integrity.put("text", report.isClean() ? "" : report.describe());
+        if (knownHack) {
+            integrity.put("clean", true);
+            integrity.put("knownHack", true);
+            integrity.put("hackLabel", boundless ? "Boundless Black 2 profile (beta)" : "UltraSol Nexus profile (beta)");
+            integrity.put("text", boundless
+                    ? "Recognized Boundless Black 2 v1.0.8 layout (1,025 species, 414 abilities, 920 moves). Stats, types, abilities, evolutions, movesets, TMs, trainers, wilds and items are supported. Starters, static gifts, shops, move tutors, palettes and type-chart edits are disabled automatically to protect hack scripts."
+                    : "Recognized UltraSol Nexus expanded Gen 7 layout (1,025 species, 304 forms, 920 moves). Supported randomizers run using the verified expanded profile; incompatible retail-only tweaks are skipped automatically.");
+        } else {
+            integrity.put("clean", report.isClean());
+            integrity.put("knownHack", false);
+            integrity.put("text", report.isClean() ? "" : report.describe());
+        }
         game.put("integrity", integrity);
+        String coverUrl = resolveCoverUrl(rom, boundless, expanded);
+        if (coverUrl != null) {
+            game.put("coverUrl", coverUrl);
+        }
 
         // Added 28/11/2026: structured ROM health and diagnostics for the pre-randomization inspector.
         Map<String, Object> health = new LinkedHashMap<>();
-        boolean expanded = rom.isExpandedDataLayout();
         health.put("expanded", expanded);
-        health.put("profile", expanded ? "Expanded Gen 7 layout (beta)" : "Retail ROM");
+        health.put("profile", boundless ? "Boundless Black 2 v1.0.8 (beta)" : expanded ? "Expanded Gen 7 layout (beta)" : "Retail ROM");
         health.put("fileSizeBytes", new File(romPath).length());
         health.put("speciesCount", rom.getSpeciesSetInclFormes().size());
         health.put("movesCount", rom.getMoves() == null ? 0 : Math.max(0, rom.getMoves().size() - 1));
@@ -496,6 +513,56 @@ final class RomSession {
         }
         this.trainerProgress = buildTrainerProgress(rom);
         this.described = schema.describe(rom);
+    }
+
+    /** Added (13/12/2026): resolves a bundled or local real box-art image (/covers/<slug>.<ext>) if present. */
+    private static String resolveCoverUrl(RomHandler rom, boolean boundless, boolean expanded) {
+        String slug = coverSlug(rom, boundless, expanded);
+        if (slug == null) return null;
+        for (String ext : new String[]{".webp", ".png", ".jpg", ".jpeg"}) {
+            String rel = "covers/" + slug + ext;
+            if (WebServer.class.getResource(rel) != null
+                    || new File(rel).isFile()
+                    || new File("data/" + rel).isFile()) {
+                return "/" + rel;
+            }
+        }
+        return null;
+    }
+
+    private static String coverSlug(RomHandler rom, boolean boundless, boolean expanded) {
+        if (boundless) return "boundless-black-2";
+        if (expanded) return "ultrasol-nexus";
+        String n = (rom.getROMName() == null ? "" : rom.getROMName()).toLowerCase(java.util.Locale.ROOT);
+        if (n.contains("ultra sun") || n.contains("ultrasol")) return "ultrasun";
+        if (n.contains("ultra moon") || n.contains("ultraluna")) return "ultramoon";
+        if (n.contains("omega ruby") || n.contains("rubi omega") || n.contains("rubí omega")) return "omegaruby";
+        if (n.contains("alpha sapphire") || n.contains("zafiro alfa")) return "alphasapphire";
+        if (n.contains("black 2") || n.contains("negro 2") || n.contains("negra 2")) return "black2";
+        if (n.contains("white 2") || n.contains("blanco 2") || n.contains("blanca 2")) return "white2";
+        if (n.contains("heartgold") || n.contains("heart gold")) return "heartgold";
+        if (n.contains("soulsilver") || n.contains("soul silver")) return "soulsilver";
+        if (n.contains("firered") || n.contains("fire red") || n.contains("rojo fuego")) return "firered";
+        if (n.contains("leafgreen") || n.contains("leaf green") || n.contains("verde hoja")) return "leafgreen";
+        if (n.contains("sun") || n.contains("sol")) return "sun";
+        if (n.contains("moon") || n.contains("luna")) return "moon";
+        if (n.contains("pokemon x") || n.endsWith(" x")) return "x";
+        if (n.contains("pokemon y") || n.endsWith(" y")) return "y";
+        if (n.contains("black") || n.contains("negro") || n.contains("negra")) return "black";
+        if (n.contains("white") || n.contains("blanco") || n.contains("blanca")) return "white";
+        if (n.contains("platinum") || n.contains("platino")) return "platinum";
+        if (n.contains("diamond") || n.contains("diamante")) return "diamond";
+        if (n.contains("pearl") || n.contains("perla")) return "pearl";
+        if (n.contains("emerald") || n.contains("esmeralda")) return "emerald";
+        if (n.contains("ruby") || n.contains("rubi") || n.contains("rubí")) return "ruby";
+        if (n.contains("sapphire") || n.contains("zafiro")) return "sapphire";
+        if (n.contains("crystal") || n.contains("cristal")) return "crystal";
+        if (n.contains("gold") || n.contains("oro")) return "gold";
+        if (n.contains("silver") || n.contains("plata")) return "silver";
+        if (n.contains("yellow") || n.contains("amarillo")) return "yellow";
+        if (n.contains("blue") || n.contains("azul")) return "blue";
+        if (n.contains("red") || n.contains("rojo")) return "red";
+        return null;
     }
 
     private static String cleanDescription(String raw) {

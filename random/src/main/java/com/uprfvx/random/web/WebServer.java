@@ -149,23 +149,43 @@ public final class WebServer {
 
     private void staticFile(HttpExchange ex, String path) throws IOException {
         String name = path.equals("/") ? "index.html" : path.substring(1);
-        if (name.contains("..") || name.contains("/") || name.contains("\\")) {
+        boolean isCover = name.startsWith("covers/");
+        String coverFile = isCover ? name.substring("covers/".length()) : null;
+        if (isCover) {
+            if (coverFile.isEmpty() || coverFile.contains("..") || !coverFile.matches("[a-z0-9._-]+")) {
+                send(ex, 404, "text/plain; charset=utf-8", "Not found".getBytes(StandardCharsets.UTF_8));
+                return;
+            }
+        } else if (name.contains("..") || name.contains("/") || name.contains("\\")) {
             send(ex, 404, "text/plain; charset=utf-8", "Not found".getBytes(StandardCharsets.UTF_8));
             return;
         }
         // development only: -Dyao.web.dir=<folder> serves the page files from disk, so they can be edited without a rebuild
         String devDir = System.getProperty("yao.web.dir");
-        File devFile = devDir == null ? null : new File(devDir, name);
-        try (InputStream in = devFile != null && devFile.isFile() ? new FileInputStream(devFile)
+        File diskFile = devDir == null ? null : new File(devDir, name);
+        if ((diskFile == null || !diskFile.isFile()) && isCover) {
+            File localCover = new File("covers", coverFile);
+            File dataCover = new File("data/covers", coverFile);
+            if (localCover.isFile()) {
+                diskFile = localCover;
+            } else if (dataCover.isFile()) {
+                diskFile = dataCover;
+            }
+        }
+        try (InputStream in = diskFile != null && diskFile.isFile() ? new FileInputStream(diskFile)
                 : WebServer.class.getResourceAsStream(name)) {
             if (in == null || name.equals("settings-meta.json")) {
                 send(ex, 404, "text/plain; charset=utf-8", "Not found".getBytes(StandardCharsets.UTF_8));
                 return;
             }
-            String type = name.endsWith(".html") ? "text/html; charset=utf-8"
-                    : name.endsWith(".js") ? "text/javascript; charset=utf-8"
-                    : name.endsWith(".css") ? "text/css; charset=utf-8"
-                    : name.endsWith(".svg") ? "image/svg+xml"
+            String lower = name.toLowerCase(java.util.Locale.ROOT);
+            String type = lower.endsWith(".html") ? "text/html; charset=utf-8"
+                    : lower.endsWith(".js") ? "text/javascript; charset=utf-8"
+                    : lower.endsWith(".css") ? "text/css; charset=utf-8"
+                    : lower.endsWith(".svg") ? "image/svg+xml"
+                    : lower.endsWith(".webp") ? "image/webp"
+                    : lower.endsWith(".png") ? "image/png"
+                    : (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) ? "image/jpeg"
                     : "application/octet-stream";
             send(ex, 200, type, in.readAllBytes());
         }
