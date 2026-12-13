@@ -59,8 +59,24 @@ public abstract class Abstract3DSRomHandler extends AbstractRomHandler {
         }
     }
 
+    @Override
+    public List<EarlyMegaMilestone> getEarlyPlayerMegaMilestones() {
+        if (!checkEarlyPlayerMega().available()) {
+            return List.of();
+        }
+        return List.of(
+                new EarlyMegaMilestone("start", "From the start"),
+                new EarlyMegaMilestone("disabled", "Disable player Mega Evolution")
+        );
+    }
+
     protected PatchResult applyEarlyPlayerMega(String battlePath, byte[] currentCode, int expectedCalls) {
+        return applyEarlyPlayerMega(battlePath, currentCode, expectedCalls, "start");
+    }
+
+    protected PatchResult applyEarlyPlayerMega(String battlePath, byte[] currentCode, int expectedCalls, String milestoneId) {
         if (earlyPlayerMegaApplied) return PatchResult.applied("Early player Mega access was already applied.");
+        boolean disable = "disabled".equalsIgnoreCase(milestoneId);
         byte[] before;
         CtrEarlyMegaPatch.Plan plan;
         try {
@@ -72,16 +88,20 @@ public abstract class Abstract3DSRomHandler extends AbstractRomHandler {
         }
         if (plan == null) return PatchResult.notApplied("The battle module's Mega-unlock checks do not match a verified layout.");
         try {
-            writeFile(battlePath, plan.apply(before));
+            writeFile(battlePath, plan.apply(before, !disable));
         } catch (IOException | RuntimeException failure) {
             try { writeFile(battlePath, before); }
             catch (IOException | RuntimeException rollback) {
                 failure.addSuppressed(rollback);
                 throw new com.uprfvx.romio.exceptions.RomIOException(failure);
             }
-            return PatchResult.notApplied("Early Mega patch was rolled back: " + failure.getMessage());
+            return PatchResult.notApplied("Player Mega patch was rolled back: " + failure.getMessage());
         }
         earlyPlayerMegaApplied = true;
+        if (disable) {
+            return PatchResult.applied("Player Mega Evolution disabled: " + plan.calls().size()
+                    + " battle checks forced to false. Story flags and gifts are preserved.");
+        }
         return PatchResult.applied("Early player Mega access: " + plan.calls().size()
                 + " battle checks changed. A matching Mega Stone is still required. Story flags and gifts are preserved.");
     }

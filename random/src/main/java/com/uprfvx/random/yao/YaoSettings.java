@@ -140,8 +140,11 @@ public class YaoSettings {
     public void setHardLevelCaps(boolean value) { hardLevelCaps = value; }
     private boolean earlyPlayerMega = false;
     private String earlyPlayerMegaMilestone = "start";
+    private boolean disableEnemyMegas = false;
     public boolean isEarlyPlayerMega() { return earlyPlayerMega; }
     public void setEarlyPlayerMega(boolean value) { earlyPlayerMega = value; }
+    public boolean isDisableEnemyMegas() { return disableEnemyMegas; }
+    public void setDisableEnemyMegas(boolean value) { disableEnemyMegas = value; }
     public String getEarlyPlayerMegaMilestone() { return earlyPlayerMegaMilestone; }
     public void setEarlyPlayerMegaMilestone(String value) {
         if (value == null || value.isBlank()) {
@@ -1164,7 +1167,7 @@ public class YaoSettings {
                 && tmScope == TmScope.FOLLOW_ITEMS && healingMovePp == 0 && boostingMovePp == 0 && !tradeAnyPokemon
                 && !staticNoLegendaries && !staticNoUltraBeasts && !tradeNoLegendaries && !tradeNoUltraBeasts
                 && gauntletMode == GauntletMode.CAP && gauntletCap == GauntletRules.DEFAULT_CAP
-                && !stoneEvolutionLearnsets && !earlyPlayerMega && !hardLevelCaps && !megaNormalPoint && !spoilerFreeAbilityCapsule
+                && !stoneEvolutionLearnsets && !earlyPlayerMega && !disableEnemyMegas && !hardLevelCaps && !megaNormalPoint && !spoilerFreeAbilityCapsule
                 && excludedAbilities.isEmpty() && excludedMovesAll.isEmpty() && excludedMovesTms.isEmpty()
                 && excludedMovesTutors.isEmpty() && excludedMovesLearnsets.isEmpty()
                 && independentSectionSeeds && starterReroll == 0
@@ -1204,6 +1207,7 @@ public class YaoSettings {
         copy.stoneEvolutionLearnsets = stoneEvolutionLearnsets;
         copy.earlyPlayerMega = earlyPlayerMega;
         copy.earlyPlayerMegaMilestone = earlyPlayerMegaMilestone;
+        copy.disableEnemyMegas = disableEnemyMegas;
         copy.spoilerFreeAbilityCapsule = spoilerFreeAbilityCapsule;
         copy.excludedAbilities.addAll(excludedAbilities);
         copy.excludedMovesAll.addAll(excludedMovesAll);
@@ -1289,6 +1293,7 @@ public class YaoSettings {
             sb.append("stonelevel=1\n");
         }
         if (stoneEvolutionLearnsets) sb.append("stonelearnsets=1\n");
+        if (disableEnemyMegas) sb.append("megafinale.disable=1\n");
         if (earlyPlayerMega) {
             sb.append("megaplayer.early=1\n");
             if (!"start".equals(earlyPlayerMegaMilestone)) {
@@ -1524,6 +1529,8 @@ public class YaoSettings {
                 settings.movesetsDropWeakLate = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
             } else if (key.equals("moves.allowstatus")) {
                 settings.movesetsAllowStatus = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
+            } else if (key.equals("megafinale.disable")) {
+                settings.disableEnemyMegas = value.equals("1") || value.equalsIgnoreCase("true");
             } else if (key.equals("megaplayer.early")) {
                 settings.earlyPlayerMega = value.equals("1") || value.equalsIgnoreCase("true");
             } else if (key.equals("megaplayer.milestone")) {

@@ -96,8 +96,13 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
 
     @Override
     public PatchResult applyEarlyPlayerMega() {
+        return applyEarlyPlayerMega("start");
+    }
+
+    @Override
+    public PatchResult applyEarlyPlayerMega(String milestoneId) {
         return applyEarlyPlayerMega(romEntry.getFile("Battle"), code,
-                romEntry.getRomType() == Gen6Constants.Type_XY ? 1 : 2);
+                romEntry.getRomType() == Gen6Constants.Type_XY ? 1 : 2, milestoneId);
     }
     private List<String> abilityNames;
     private boolean loadedWildMapNames;

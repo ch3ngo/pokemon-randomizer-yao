@@ -267,12 +267,25 @@ public final class SettingsSummary {
             }
             if (o.bool("earlyPlayerMega", false)) {
                 String ms = o.string("earlyPlayerMegaMilestone", "start");
-                String msNote = switch (ms) {
-                    case "gym1" -> "after Gym 1 (Cheren)";
-                    case "gym2" -> "after Gym 2 (Roxie)";
-                    default -> "from the start";
-                };
-                lines.add("Early player Mega access: " + msNote + " (matching Mega Stone still required)");
+                if ("disabled".equals(ms)) {
+                    lines.add("Player Mega Evolution: disabled completely");
+                } else {
+                    String msNote = switch (ms) {
+                        case "gym1" -> "after Gym 1 (Cheren)";
+                        case "gym2" -> "after Gym 2 (Roxie)";
+                        case "gym3" -> "after Gym 3 (Burgh)";
+                        case "gym4" -> "after Gym 4 (Elesa)";
+                        case "gym5" -> "after Gym 5 (Clay)";
+                        case "gym6" -> "after Gym 6 (Skyla)";
+                        case "gym7" -> "after Gym 7 (Drayden)";
+                        case "gym8" -> "after Gym 8 (Marlon)";
+                        default -> "from the start";
+                    };
+                    lines.add("Player Mega access: " + msNote + " (matching Mega Stone still required)");
+                }
+            }
+            if (o.bool("disableEnemyMegas", false)) {
+                lines.add("Enemy Mega Evolutions: disabled (all trainer Mega Stones stripped)");
             }
             if (o.bool("hardLevelCaps", false)) {
                 lines.add("Strict in-game EXP level caps (blocks EXP, Rare Candy and Daycare from passing the active boss cap)");

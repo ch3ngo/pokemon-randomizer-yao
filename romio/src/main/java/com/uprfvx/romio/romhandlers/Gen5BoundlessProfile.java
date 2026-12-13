@@ -245,14 +245,35 @@ final class Gen5BoundlessProfile {
         return (common >= 4 && common >= lim - 2) ? common * 4 : 0;
     }
 
-    // Added (13/12/2026): Early player Mega access for Boundless Black 2 via non-shifting jump hook in story scripts.
-    // Grants Key Stone (item 1001 / 0x03E9) and sets Work 0x5003 = 1 at the chosen verified milestone.
-    private record MegaHookTarget(String id, String label, int scriptFile, int hookOffset, int origItem) {}
+    // Added (13/12/2026): Player Mega Evolution timing / disable patch for Boundless Black 2.
+    // Supports all 8 Gyms + start via non-shifting script trampolines, plus skipping vanilla Route 4 Colress
+    // (script 652 at 0x3C0..0x3E6) for later milestones (Gym 3..8) or full player Mega disable.
+    private record MegaHookTarget(String id, String label, int scriptFile, int hookOffset, int origItem, boolean skipColress) {}
+
+    private static final int COLRESS_SCRIPT_FILE = 652;
+    private static final int COLRESS_SKIP_START = 0x3C0;
+    private static final int COLRESS_SKIP_END = 0x3E6;
+    private static final byte[] COLRESS_EXPECTED = new byte[]{
+            0x09, 0x00, 0x00, (byte) 0x80,                         // PushVar(0x8000)
+            0x09, 0x00, 0x01, (byte) 0x80,                         // PushVar(0x8001)
+            0x2A, 0x00, 0x00, (byte) 0x80, (byte) 0xE9, 0x03,      // SetVar(0x8000, 1001)
+            0x2A, 0x00, 0x01, (byte) 0x80, 0x01, 0x00,             // SetVar(0x8001, 1)
+            0x1C, 0x00, (byte) 0xF5, 0x0A,                         // CallStd(0x0AF5)
+            0x0A, 0x00, 0x01, (byte) 0x80,                         // PopVar(0x8001)
+            0x0A, 0x00, 0x00, (byte) 0x80,                         // PopVar(0x8000)
+            0x28, 0x00, 0x03, 0x50, 0x01, 0x00                     // SetWork(0x5003, 1)
+    };
 
     private static final List<MegaHookTarget> MEGA_HOOK_TARGETS = List.of(
-            new MegaHookTarget("start", "From the start (Aspertia City)", 854, 0xFD4, 442),
-            new MegaHookTarget("gym1", "After Gym 1 (Cheren)", 978, 0x458, 410),
-            new MegaHookTarget("gym2", "After Gym 2 (Roxie)", 1004, 0x334, 336)
+            new MegaHookTarget("start", "From the start (Aspertia City)", 854, 0xFD4, 442, false),
+            new MegaHookTarget("gym1", "After Gym 1 (Cheren)", 978, 0x458, 410, false),
+            new MegaHookTarget("gym2", "After Gym 2 (Roxie)", 1004, 0x334, 336, false),
+            new MegaHookTarget("gym3", "After Gym 3 (Burgh)", 976, 0x24C, 403, true),
+            new MegaHookTarget("gym4", "After Gym 4 (Elesa)", 126, 0x410, 399, true),
+            new MegaHookTarget("gym5", "After Gym 5 (Clay)", 194, 0x1B9, 405, true),
+            new MegaHookTarget("gym6", "After Gym 6 (Skyla)", 216, 0x1C6, 389, true),
+            new MegaHookTarget("gym7", "After Gym 7 (Drayden)", 242, 0x6E0, 409, true),
+            new MegaHookTarget("gym8", "After Gym 8 (Marlon)", 946, 0x16C, 382, true)
     );
 
     private static byte[] expectedGiveItemBytes(int item) {
@@ -263,7 +284,41 @@ final class Gen5BoundlessProfile {
         };
     }
 
+    private static boolean matchesColress(com.uprfvx.romio.newnds.NARCArchive scriptNarc) {
+        if (scriptNarc == null || scriptNarc.files == null || scriptNarc.files.size() <= COLRESS_SCRIPT_FILE) {
+            return false;
+        }
+        byte[] s = scriptNarc.files.get(COLRESS_SCRIPT_FILE);
+        if (s == null || s.length < COLRESS_SKIP_START + COLRESS_EXPECTED.length) {
+            return false;
+        }
+        for (int i = 0; i < COLRESS_EXPECTED.length; i++) {
+            if (s[COLRESS_SKIP_START + i] != COLRESS_EXPECTED[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean patchSkipColress(com.uprfvx.romio.newnds.NARCArchive scriptNarc) {
+        if (!matchesColress(scriptNarc)) {
+            return false;
+        }
+        byte[] orig = scriptNarc.files.get(COLRESS_SCRIPT_FILE);
+        byte[] out = Arrays.copyOf(orig, orig.length);
+        // 6-byte relative Jump at 0x3C0 -> 0x3E6 (skips balanced PushVar/GiveItem/PopVar/SetWork(0x5003,1))
+        int rel = COLRESS_SKIP_END - (COLRESS_SKIP_START + 6);
+        out[COLRESS_SKIP_START] = 0x1E;
+        out[COLRESS_SKIP_START + 1] = 0x00;
+        writeI32LE(out, COLRESS_SKIP_START + 2, rel);
+        scriptNarc.files.set(COLRESS_SCRIPT_FILE, out);
+        return true;
+    }
+
     private static boolean matchesTarget(com.uprfvx.romio.newnds.NARCArchive scriptNarc, MegaHookTarget t) {
+        if (t.skipColress && !matchesColress(scriptNarc)) {
+            return false;
+        }
         if (scriptNarc == null || scriptNarc.files == null || scriptNarc.files.size() <= t.scriptFile) {
             return false;
         }
@@ -288,6 +343,9 @@ final class Gen5BoundlessProfile {
                 out.add(new RomHandler.EarlyMegaMilestone(t.id, t.label));
             }
         }
+        if (matchesColress(scriptNarc)) {
+            out.add(new RomHandler.EarlyMegaMilestone("disabled", "Disable player Mega Evolution"));
+        }
         return out;
     }
 
@@ -297,6 +355,12 @@ final class Gen5BoundlessProfile {
 
     static String applyEarlyPlayerMega(com.uprfvx.romio.newnds.NARCArchive scriptNarc, String milestoneId) {
         String wanted = (milestoneId == null || milestoneId.isBlank()) ? "start" : milestoneId.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("disabled".equals(wanted)) {
+            if (!patchSkipColress(scriptNarc)) {
+                return null;
+            }
+            return "Player Mega Evolution disabled (Boundless Black 2): skipped Route 4 Colress Key Stone gift and Mega unlock work 0x5003 in script 652.";
+        }
         MegaHookTarget chosen = null;
         for (MegaHookTarget t : MEGA_HOOK_TARGETS) {
             if (t.id.equals(wanted) && matchesTarget(scriptNarc, t)) {
@@ -313,6 +377,9 @@ final class Gen5BoundlessProfile {
             }
         }
         if (chosen == null) {
+            return null;
+        }
+        if (chosen.skipColress && !patchSkipColress(scriptNarc)) {
             return null;
         }
         byte[] orig = scriptNarc.files.get(chosen.scriptFile);
@@ -346,8 +413,9 @@ final class Gen5BoundlessProfile {
         writeI32LE(out, p + 2, relBack);
 
         scriptNarc.files.set(chosen.scriptFile, out);
-        return "Early player Mega access (Boundless Black 2, " + chosen.label + "): hooked script " + chosen.scriptFile
-                + " to grant Key Stone (item 1001) and Mega unlock work 0x5003.";
+        return "Player Mega access (Boundless Black 2, " + chosen.label + "): hooked script " + chosen.scriptFile
+                + " to grant Key Stone (item 1001) and Mega unlock work 0x5003"
+                + (chosen.skipColress ? " and skipped vanilla Route 4 Colress unlock (script 652)." : ".");
     }
 
     private static void writeI32LE(byte[] buf, int off, int val) {

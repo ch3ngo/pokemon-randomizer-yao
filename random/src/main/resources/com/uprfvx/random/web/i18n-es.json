@@ -1250,5 +1250,15 @@
   "From the start": "Desde el principio",
   "From the start (Aspertia City)": "Desde el principio (Ciudad Engobe)",
   "After Gym 1 (Cheren)": "Tras el Gimnasio 1 (Cheren)",
-  "After Gym 2 (Roxie)": "Tras el Gimnasio 2 (Hiedra)"
+  "After Gym 2 (Roxie)": "Tras el Gimnasio 2 (Hiedra)",
+  "After Gym 3 (Burgh)": "Tras el Gimnasio 3 (Camus)",
+  "After Gym 4 (Elesa)": "Tras el Gimnasio 4 (Camila)",
+  "After Gym 5 (Clay)": "Tras el Gimnasio 5 (Yakón)",
+  "After Gym 6 (Skyla)": "Tras el Gimnasio 6 (Gerania)",
+  "After Gym 7 (Drayden)": "Tras el Gimnasio 7 (Lirio)",
+  "After Gym 8 (Marlon)": "Tras el Gimnasio 8 (Ciprián)",
+  "Disable player Mega Evolution": "Desactivar la Megaevolución del jugador",
+  "Disable Mega Evolutions for enemy trainers (rivals, gyms, bosses)": "Desactivar Megaevoluciones para entrenadores rivales (rivales, gimnasios, jefes)",
+  "Strips all Mega Stones from enemy trainers and overrides Mega Finale so no opponent can Mega Evolve.": "Quita todas las Megapiedras de los entrenadores enemigos y anula Mega Finale para que ningún rival pueda megaevolucionar.",
+  "Blocked because enemy Mega Evolutions are disabled. All Mega Stones are stripped from enemy trainers.": "Bloqueado porque las Megaevoluciones de enemigos están desactivadas. Se quitan todas las Megapiedras a los entrenadores enemigos."
 }

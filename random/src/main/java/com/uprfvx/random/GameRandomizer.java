@@ -367,6 +367,7 @@ public class GameRandomizer {
         maybeRandomizeTrainerHeldItems();
         maybeApplyMegaFinale();
         maybeApplyTrainerBattleItemRules();
+        maybeDisableEnemyMegas();
         maybeRandomizeTrainerNames();
 
         // Apply metronome only mode now that trainers have been dealt with
@@ -1314,6 +1315,12 @@ public class GameRandomizer {
     /** Modified from YAO (10/10/2026): the last Pokemon of trainers is a Mega, see {@link com.uprfvx.random.yao.MegaFinaleApplier}. */
     private void maybeApplyMegaFinale() {
         com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
+        if (yao.isDisableEnemyMegas()) {
+            if (yao.isMegaFinaleOn()) {
+                yao.addRunNote("Mega finale: skipped because enemy Mega Evolutions are disabled.");
+            }
+            return;
+        }
         if (!yao.isMegaFinaleOn()) {
             return;
         }
@@ -1342,6 +1349,20 @@ public class GameRandomizer {
             }
         } catch (RuntimeException e) {
             yao.addRunNote("Mega finale could not be applied (" + e + ").");
+        }
+    }
+
+    /** Added (13/12/2026): strips all Mega Stones from enemy trainers when disableEnemyMegas is enabled. */
+    private void maybeDisableEnemyMegas() {
+        com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
+        if (!yao.isDisableEnemyMegas() || !romHandler.hasMegaEvolutions()) {
+            return;
+        }
+        try {
+            yao.addRunNote(com.uprfvx.random.yao.MegaFinaleApplier.disableAll(
+                    romHandler.getTrainers(), romHandler.getMegaEvolutions()));
+        } catch (RuntimeException e) {
+            yao.addRunNote("Could not disable enemy Mega Evolutions (" + e + ").");
         }
     }
 

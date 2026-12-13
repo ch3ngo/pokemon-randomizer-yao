@@ -152,7 +152,12 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
 
     @Override
     public PatchResult applyEarlyPlayerMega() {
-        return applyEarlyPlayerMega(romEntry.getFile("Battle"), code, 2);
+        return applyEarlyPlayerMega("start");
+    }
+
+    @Override
+    public PatchResult applyEarlyPlayerMega(String milestoneId) {
+        return applyEarlyPlayerMega(romEntry.getFile("Battle"), code, 2, milestoneId);
     }
     private List<String> shopNames;
     private List<String> abilityNames;

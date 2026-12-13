@@ -152,7 +152,7 @@ function defaultYao() {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
     boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
     incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
-    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0, levelModifier: 0, tmScope: 'follow',
+    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0, levelModifier: 0, tmScope: 'follow',
     excludedAbilities: [], excludedMovesAll: [], excludedMovesTms: [], excludedMovesTutors: [], excludedMovesLearnsets: [],
     independentSectionSeeds: true, starterReroll: 0,
     eggBox: { count: 0, legendary: 'any', stages: [], basicOnly: false, duplicates: false },
@@ -258,7 +258,7 @@ function yaoCount() {
   if ((y.excludedMovesAll && y.excludedMovesAll.length) || (y.excludedMovesTms && y.excludedMovesTms.length) || (y.excludedMovesTutors && y.excludedMovesTutors.length) || (y.excludedMovesLearnsets && y.excludedMovesLearnsets.length)) n++;
   if (y.eggBox.count > 0) n++;
   if (y.incrementalMovesets === false || y.movesetsMatchStats === false || y.movesetsDropWeakLate === false || y.movesetsAllowStatus === false || y.trainerItems === 'unchanged' || y.regularTrainersKeepItems) n++;
-  if (megaAny(y.megaFinale) && S.rom.features.megas) n++;
+  if ((megaAny(y.megaFinale) || y.disableEnemyMegas) && S.rom.features.megas) n++;
   if (y.battleStyleRules.length && S.rom.features.battleStyles && S.rom.features.battleStyles.length) n++;
   if ((y.playerSprites.male || y.playerSprites.female) && S.rom.features.playerSprites.available) n++;
   return n;
@@ -1849,7 +1849,21 @@ function buildYaoCards() {
           const lvl = scaledLevel(it.level);
           return h('button', { class: 'chip' + (!m.normalPoint && m.fromLevel === lvl ? ' on' : ''), type: 'button', title: it.name, 'data-no-i18n': true, text: it.name + ' (Lv ' + lvl + ')', onclick: () => { m.normalPoint = false; m.fromLevel = lvl; save(); draw(); } });
         }));
+      const disableSwitch = h('input', { type: 'checkbox', 'aria-label': 'Disable Mega Evolutions for enemy trainers (rivals, gyms, bosses)' });
+      disableSwitch.checked = !!y.disableEnemyMegas;
+      disableSwitch.addEventListener('change', () => { y.disableEnemyMegas = disableSwitch.checked; save(); draw(); });
+      const disableRow = h('div', { class: 'opt' },
+        h('div', { class: 'name' }, h('span', { class: 't', text: 'Disable Mega Evolutions for enemy trainers (rivals, gyms, bosses)' }),
+          infoButton('Strips all Mega Stones from enemy trainers and overrides Mega Finale so no opponent can Mega Evolve.')),
+        h('label', { class: 'switch' }, disableSwitch, h('span', { class: 'track' }), h('span', { class: 'thumb' })));
+      if (y.disableEnemyMegas) {
+        box.replaceChildren(
+          disableRow,
+          h('div', { class: 'notice', text: 'Blocked because enemy Mega Evolutions are disabled. All Mega Stones are stripped from enemy trainers.' }));
+        return;
+      }
       box.replaceChildren(
+        disableRow,
         h('div', { class: 'row wrap' }, ...TIERS.map(([k, label]) => h('button', { class: 'chip' + (m[k] ? ' on' : ''), type: 'button', text: label, onclick: () => { m[k] = !m[k]; save(); draw(); } }))),
         h('div', { class: 'muted', style: { fontSize: '14px' }, text: on
           ? 'The last Pokemon of each chosen trainer holds a mega stone, so the fight ends with a Mega Evolution. A trainer that already has a Mega is left alone. You can combine any tiers.'

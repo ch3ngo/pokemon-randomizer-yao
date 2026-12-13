@@ -13,11 +13,17 @@ final class CtrEarlyMegaPatch {
     // Gen 6 MyStatus: object header (8) + savedata Mega-unlock flags (0x14A), bit 0.
     private static final byte[] GEN6_GETTER = HexFormat.of().parseHex("010c80e2b205d0e1010000e21eff2fe1");
     private static final int MOV_TRUE = 0xe3a00001;
+    private static final int MOV_FALSE = 0xe3a00000;
 
     record Plan(List<Integer> calls) {
         byte[] apply(byte[] battle) {
+            return apply(battle, true);
+        }
+
+        byte[] apply(byte[] battle, boolean allow) {
             byte[] result = battle.clone();
-            for (int offset : calls) put(result, offset, MOV_TRUE);
+            int insn = allow ? MOV_TRUE : MOV_FALSE;
+            for (int offset : calls) put(result, offset, insn);
             return result;
         }
     }

@@ -162,4 +162,48 @@ public final class MegaFinaleApplier {
                 + ".");
         return notes;
     }
+
+    /**
+     * Added (13/12/2026): Strips all Mega Stones from enemy trainers (rivals, gyms, bosses, regular trainers)
+     * and reverts any pre-Mega trainer Pokemon back to their base forme so no opponent can Mega Evolve.
+     */
+    public static String disableAll(List<Trainer> trainers, SpeciesSet megaForms) {
+        if (trainers == null || megaForms == null) {
+            return "Enemy Mega Evolutions disabled: no trainer Mega Stones found.";
+        }
+        java.util.Set<com.uprfvx.romio.gamedata.Item> megaStones = new java.util.HashSet<>();
+        for (Species mega : megaForms) {
+            if (mega != null && mega.isMegaEvolution() && mega.needsMegaEvolutionItem() && mega.getMegaEvolutionItem() != null) {
+                megaStones.add(mega.getMegaEvolutionItem());
+            }
+        }
+        int stripped = 0;
+        int trainersTouched = 0;
+        for (Trainer trainer : trainers) {
+            if (trainer == null || trainer.getPokemon() == null) {
+                continue;
+            }
+            boolean touched = false;
+            for (TrainerPokemon tp : trainer.getPokemon()) {
+                if (tp == null) continue;
+                boolean isMegaItem = tp.hasMegaStone() || (tp.getHeldItem() != null && megaStones.contains(tp.getHeldItem()));
+                if (isMegaItem) {
+                    tp.setHeldItem(null);
+                    tp.setHasMegaStone(false);
+                    stripped++;
+                    touched = true;
+                }
+                if (tp.getSpecies() != null && tp.getSpecies().isMegaEvolution() && tp.getSpecies().getBaseForme() != null) {
+                    tp.getSpeciesHolder().setSpecies(tp.getSpecies().getBaseForme());
+                    tp.setResetMoves(true);
+                    touched = true;
+                }
+            }
+            if (touched) {
+                trainersTouched++;
+            }
+        }
+        return "Enemy Mega Evolutions disabled: stripped " + stripped + " Mega Stone(s) across "
+                + trainersTouched + " trainer(s).";
+    }
 }
