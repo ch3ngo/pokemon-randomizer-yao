@@ -139,8 +139,23 @@ public class YaoSettings {
     public boolean isHardLevelCaps() { return hardLevelCaps; }
     public void setHardLevelCaps(boolean value) { hardLevelCaps = value; }
     private boolean earlyPlayerMega = false;
+    private String earlyPlayerMegaMilestone = "start";
     public boolean isEarlyPlayerMega() { return earlyPlayerMega; }
     public void setEarlyPlayerMega(boolean value) { earlyPlayerMega = value; }
+    public String getEarlyPlayerMegaMilestone() { return earlyPlayerMegaMilestone; }
+    public void setEarlyPlayerMegaMilestone(String value) {
+        if (value == null || value.isBlank()) {
+            earlyPlayerMegaMilestone = "start";
+            return;
+        }
+        String clean = value.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!clean.matches("[a-z0-9_-]{1,32}")) {
+            warnings.add("Invalid early Mega milestone \"" + value + "\"; using start instead.");
+            earlyPlayerMegaMilestone = "start";
+            return;
+        }
+        earlyPlayerMegaMilestone = clean;
+    }
     // Added 28/11/2026 (Phase 23): optional Gen 6/7 text patch hiding target ability name in Ability Capsule prompt.
     private boolean spoilerFreeAbilityCapsule = false;
     public boolean isSpoilerFreeAbilityCapsule() { return spoilerFreeAbilityCapsule; }
@@ -1188,6 +1203,7 @@ public class YaoSettings {
         copy.stoneEvolutionsAlsoLevel = stoneEvolutionsAlsoLevel;
         copy.stoneEvolutionLearnsets = stoneEvolutionLearnsets;
         copy.earlyPlayerMega = earlyPlayerMega;
+        copy.earlyPlayerMegaMilestone = earlyPlayerMegaMilestone;
         copy.spoilerFreeAbilityCapsule = spoilerFreeAbilityCapsule;
         copy.excludedAbilities.addAll(excludedAbilities);
         copy.excludedMovesAll.addAll(excludedMovesAll);
@@ -1273,7 +1289,12 @@ public class YaoSettings {
             sb.append("stonelevel=1\n");
         }
         if (stoneEvolutionLearnsets) sb.append("stonelearnsets=1\n");
-        if (earlyPlayerMega) sb.append("megaplayer.early=1\n");
+        if (earlyPlayerMega) {
+            sb.append("megaplayer.early=1\n");
+            if (!"start".equals(earlyPlayerMegaMilestone)) {
+                sb.append("megaplayer.milestone=").append(earlyPlayerMegaMilestone).append('\n');
+            }
+        }
         if (hardLevelCaps) sb.append("levels.hard=1\n");
         if (spoilerFreeAbilityCapsule) sb.append("capsule.spoilerfree=1\n");
         if (!excludedAbilities.isEmpty()) sb.append("exclude.abilities=").append(joinInts(excludedAbilities)).append('\n');
@@ -1505,6 +1526,8 @@ public class YaoSettings {
                 settings.movesetsAllowStatus = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
             } else if (key.equals("megaplayer.early")) {
                 settings.earlyPlayerMega = value.equals("1") || value.equalsIgnoreCase("true");
+            } else if (key.equals("megaplayer.milestone")) {
+                settings.setEarlyPlayerMegaMilestone(value);
             } else if (key.equals("capsule.spoilerfree")) {
                 settings.spoilerFreeAbilityCapsule = value.equals("1") || value.equalsIgnoreCase("true");
             } else if (key.equals("stonelearnsets")) {

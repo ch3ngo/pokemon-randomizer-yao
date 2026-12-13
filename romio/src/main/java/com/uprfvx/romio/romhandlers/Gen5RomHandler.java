@@ -3682,20 +3682,33 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         if (earlyPlayerMegaApplied || Gen5BoundlessProfile.canApplyEarlyPlayerMega(scriptNarc)) {
             return FeatureAvailability.yes();
         }
-        return FeatureAvailability.no("Boundless Black 2 starter script 854 did not match the expected Town Map hook.");
+        return FeatureAvailability.no("Boundless Black 2 story scripts did not match any expected Mega unlock hook.");
+    }
+
+    @Override
+    public List<EarlyMegaMilestone> getEarlyPlayerMegaMilestones() {
+        if (!boundlessProfile) {
+            return super.getEarlyPlayerMegaMilestones();
+        }
+        return Gen5BoundlessProfile.getEarlyPlayerMegaMilestones(scriptNarc);
     }
 
     @Override
     public PatchResult applyEarlyPlayerMega() {
+        return applyEarlyPlayerMega("start");
+    }
+
+    @Override
+    public PatchResult applyEarlyPlayerMega(String milestoneId) {
         if (!boundlessProfile) {
-            return super.applyEarlyPlayerMega();
+            return super.applyEarlyPlayerMega(milestoneId);
         }
         if (earlyPlayerMegaApplied) {
             return PatchResult.applied("Early player Mega access was already applied.");
         }
-        String note = Gen5BoundlessProfile.applyEarlyPlayerMega(scriptNarc);
+        String note = Gen5BoundlessProfile.applyEarlyPlayerMega(scriptNarc, milestoneId);
         if (note == null) {
-            return PatchResult.notApplied("Boundless Black 2 starter script 854 did not match the expected Town Map hook.");
+            return PatchResult.notApplied("Boundless Black 2 story scripts did not match any expected Mega unlock hook.");
         }
         earlyPlayerMegaApplied = true;
         return PatchResult.applied(note);

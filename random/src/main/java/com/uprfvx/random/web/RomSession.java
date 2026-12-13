@@ -240,6 +240,14 @@ final class RomSession {
         features.put("eggBox", availability(rom.checkEggBoxes()));
         features.put("tradeAnyPokemon", availability(rom.checkAnySpeciesInGameTrades()));
         features.put("earlyPlayerMega", availability(rom.checkEarlyPlayerMega()));
+        List<Map<String, Object>> megaMilestones = new ArrayList<>();
+        for (var m : rom.getEarlyPlayerMegaMilestones()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", m.id());
+            row.put("label", m.label());
+            megaMilestones.add(row);
+        }
+        features.put("earlyPlayerMegaMilestones", megaMilestones);
         features.put("hardLevelCaps", availability(rom.checkHardLevelCaps()));
         features.put("spoilerFreeAbilityCapsule", rom.supportsSpoilerFreeAbilityCapsule());
         features.put("normalMegaLevel", com.uprfvx.random.yao.NormalMegaPoint.baseLevel(rom.generationOfPokemon(),rom.getROMType()));

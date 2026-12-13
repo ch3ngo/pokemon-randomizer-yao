@@ -152,7 +152,7 @@ function defaultYao() {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
     boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
     incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
-    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0, levelModifier: 0, tmScope: 'follow',
+    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0, levelModifier: 0, tmScope: 'follow',
     excludedAbilities: [], excludedMovesAll: [], excludedMovesTms: [], excludedMovesTutors: [], excludedMovesLearnsets: [],
     independentSectionSeeds: true, starterReroll: 0,
     eggBox: { count: 0, legendary: 'any', stages: [], basicOnly: false, duplicates: false },
@@ -1870,11 +1870,25 @@ function buildYaoCards() {
     return h('div', { class: 'card stack' + (f.megas ? '' : ' card-disabled') }, sectionHead('Mega finale', 'The last Pokemon of chosen trainers holds a mega stone, so the fight ends with a Mega Evolution.', f.megas ? h('span', { class: 'pill ok', text: 'Available for this game' }) : h('span', { class: 'pill bad', text: 'Not for this game' })), f.megas ? box : h('div', { class: 'notice', text: 'This game has no Mega Evolutions for trainers to use.' }));
   })();
 
-  // --- early player Mega access (separated card, 03/12/2026)
+  // --- early player Mega access (separated card, 03/12/2026; milestone selector 13/12/2026)
   const earlyPlayerMegaCard = (() => {
     const earlySupport = f.earlyPlayerMega || { available: false, reason: 'This game has no verified early player Mega patch.' };
+    const milestones = Array.isArray(f.earlyPlayerMegaMilestones) ? f.earlyPlayerMegaMilestones : [];
     const early = h('input', { type: 'checkbox', 'aria-label': 'Early player Mega access', disabled: !earlySupport.available });
     early.checked = !!y.earlyPlayerMega;
+    let msRow = null;
+    if (earlySupport.available && milestones.length > 1) {
+      const currentMs = milestones.some((m) => m.id === y.earlyPlayerMegaMilestone) ? y.earlyPlayerMegaMilestone : milestones[0].id;
+      const msSelect = h('select', { 'aria-label': 'Unlock point', disabled: !early.checked },
+        ...milestones.map((m) => h('option', { value: m.id, text: m.label })));
+      msSelect.value = currentMs;
+      msSelect.addEventListener('change', () => { y.earlyPlayerMegaMilestone = msSelect.value; save(); });
+      early.addEventListener('change', () => { msSelect.disabled = !early.checked; });
+      msRow = h('div', { class: 'opt' },
+        h('div', { class: 'name' }, h('span', { class: 't', text: 'Unlock point' }),
+          infoButton('Choose when the player receives Mega Evolution access.')),
+        msSelect);
+    }
     early.addEventListener('change', () => { y.earlyPlayerMega = early.checked; save(); });
     return h('div', { class: 'card stack' + (earlySupport.available ? '' : ' card-disabled') },
       sectionHead('Early player Mega access', 'Unlock player Mega Evolution before its story point (Gen 6, Gen 7 and Boundless Black 2).', availabilityPill(earlySupport)),
@@ -1882,6 +1896,7 @@ function buildYaoCards() {
         h('div', { class: 'name' }, h('span', { class: 't', text: 'Allow player Mega Evolution before story unlock' }),
           infoButton('Patches the battle Mega Ring check so you can Mega Evolve as soon as a Pokemon holds its Mega Stone. Story flags and gifts are preserved.')),
         h('label', { class: 'switch' }, early, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
+      msRow,
       h('div', { class: 'faint', style: { fontSize: '13px' }, text: earlySupport.available
         ? 'Independent of enemy Mega Finale settings. A matching Mega Stone is still required. Patches the game code (asks for confirmation before saving).'
         : earlySupport.reason }));

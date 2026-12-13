@@ -266,7 +266,13 @@ public final class SettingsSummary {
                 lines.add("Stone evolutions learn new random moves at pre-evolution learning levels");
             }
             if (o.bool("earlyPlayerMega", false)) {
-                lines.add("Early player Mega access (matching Mega Stone still required)");
+                String ms = o.string("earlyPlayerMegaMilestone", "start");
+                String msNote = switch (ms) {
+                    case "gym1" -> "after Gym 1 (Cheren)";
+                    case "gym2" -> "after Gym 2 (Roxie)";
+                    default -> "from the start";
+                };
+                lines.add("Early player Mega access: " + msNote + " (matching Mega Stone still required)");
             }
             if (o.bool("hardLevelCaps", false)) {
                 lines.add("Strict in-game EXP level caps (blocks EXP, Rare Candy and Daycare from passing the active boss cap)");

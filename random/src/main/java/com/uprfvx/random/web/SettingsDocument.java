@@ -40,6 +40,7 @@ public final class SettingsDocument {
         m.put("stoneEvolutionsAlsoLevel", new String[]{"pokemon", "evolutionTiming"});
         m.put("stoneEvolutionLearnsets", new String[]{"pokemon", "evolutionTiming"});
         m.put("earlyPlayerMega", new String[]{"pokemon", "megaEvolution"});
+        m.put("earlyPlayerMegaMilestone", new String[]{"pokemon", "megaEvolution"});
         // moves
         m.put("moveEdits", new String[]{"moves", "moveModifier"});
         m.put("healingMovePp", new String[]{"moves", "movePpCaps"});

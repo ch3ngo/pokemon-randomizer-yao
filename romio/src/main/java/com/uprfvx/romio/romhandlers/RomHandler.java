@@ -221,12 +221,24 @@ public interface RomHandler {
     default PatchResult applyHardLevelCaps() { return PatchResult.notApplied(checkHardLevelCaps().reason()); }
     default boolean isHardLevelCapsEnabled() { return false; }
 
+    record EarlyMegaMilestone(String id, String label) {}
+
     default FeatureAvailability checkEarlyPlayerMega() {
         return FeatureAvailability.no("This game has no verified early player Mega patch.");
     }
 
+    default List<EarlyMegaMilestone> getEarlyPlayerMegaMilestones() {
+        return checkEarlyPlayerMega().available()
+                ? List.of(new EarlyMegaMilestone("start", "From the start"))
+                : List.of();
+    }
+
     default PatchResult applyEarlyPlayerMega() {
         return PatchResult.notApplied(checkEarlyPlayerMega().reason());
+    }
+
+    default PatchResult applyEarlyPlayerMega(String milestoneId) {
+        return applyEarlyPlayerMega();
     }
 
     /** Applies only after reward randomization. Unsupported layouts remain unchanged. */

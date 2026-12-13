@@ -42,6 +42,9 @@ final class YaoJson {
         }
         yao.setStoneEvolutionLearnsets(in.bool("stoneEvolutionLearnsets", false));
         yao.setEarlyPlayerMega(in.bool("earlyPlayerMega", false));
+        if (in.has("earlyPlayerMegaMilestone")) {
+            yao.setEarlyPlayerMegaMilestone(in.string("earlyPlayerMegaMilestone", "start"));
+        }
         yao.setHardLevelCaps(in.bool("hardLevelCaps", false));
         yao.setSpoilerFreeAbilityCapsule(in.bool("spoilerFreeAbilityCapsule", false));
         yao.setBoostingMovePp(in.integer("boostingMovePp", 0));
@@ -254,6 +257,7 @@ final class YaoJson {
         out.put("gauntletCap", yao.getGauntletCap());
         out.put("stoneEvolutionLearnsets", yao.isStoneEvolutionLearnsets());
         out.put("earlyPlayerMega", yao.isEarlyPlayerMega());
+        out.put("earlyPlayerMegaMilestone", yao.getEarlyPlayerMegaMilestone());
         out.put("hardLevelCaps", yao.isHardLevelCaps());
         out.put("spoilerFreeAbilityCapsule", yao.isSpoilerFreeAbilityCapsule());
         out.put("boostingMovePp", yao.getBoostingMovePp());

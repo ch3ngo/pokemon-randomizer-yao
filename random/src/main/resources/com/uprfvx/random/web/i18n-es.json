@@ -1244,5 +1244,11 @@
   "Stat boost": "Subir stats",
   "Stat drop": "Bajar stats",
   "Trapping": "Atrapar",
-  "All abilities in this category are excluded.": "Todas las habilidades de esta categoría ya están excluidas."
+  "All abilities in this category are excluded.": "Todas las habilidades de esta categoría ya están excluidas.",
+  "Unlock point": "Punto de desbloqueo",
+  "Choose when the player receives Mega Evolution access.": "Elige en qué momento de la historia recibe el jugador acceso a la Megaevolución.",
+  "From the start": "Desde el principio",
+  "From the start (Aspertia City)": "Desde el principio (Ciudad Engobe)",
+  "After Gym 1 (Cheren)": "Tras el Gimnasio 1 (Cheren)",
+  "After Gym 2 (Roxie)": "Tras el Gimnasio 2 (Hiedra)"
 }

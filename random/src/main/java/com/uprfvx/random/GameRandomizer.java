@@ -396,7 +396,7 @@ public class GameRandomizer {
         // Modified from FVX (23/10/2026): player Mega access is independent of NPC stone allocation.
         if (settings.getYaoSettings().isEarlyPlayerMega()) {
             var patch = settings.getYaoSettings().isCodePatchesAccepted()
-                    ? romHandler.applyEarlyPlayerMega()
+                    ? romHandler.applyEarlyPlayerMega(settings.getYaoSettings().getEarlyPlayerMegaMilestone())
                     : com.uprfvx.romio.romhandlers.PatchResult.notApplied("Code patches were not accepted.");
             settings.getYaoSettings().addRunNote("Early player Mega: "
                     + (patch.applied() ? "applied. " : "NOT applied. ") + patch.message());
