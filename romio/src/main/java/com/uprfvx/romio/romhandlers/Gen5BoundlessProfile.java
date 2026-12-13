@@ -154,4 +154,94 @@ final class Gen5BoundlessProfile {
     private static void set(TypeTable tt, Type atk, Effectiveness eff, Type... defs) {
         for (Type d : defs) tt.setEffectiveness(atk, d, eff);
     }
+
+    /**
+     * Added (13/12/2026): links Boundless Black 2 Mega Stone items (IDs >= 639, EN "-ite" / ES "-ita")
+     * to their corresponding Mega Evolution altFormes so Mega Finale and mega-aware randomizers work natively.
+     */
+    static int linkMegaEvolutions(com.uprfvx.romio.gamedata.Species[] pokes,
+                                  List<com.uprfvx.romio.gamedata.Item> items) {
+        if (pokes == null || items == null) return 0;
+        // Group candidate Mega altFormes by base species number (altFormes with BST >= base BST + 60)
+        Map<Integer, List<com.uprfvx.romio.gamedata.Species>> megaCandidates = new LinkedHashMap<>();
+        for (com.uprfvx.romio.gamedata.Species sp : pokes) {
+            if (sp == null || sp.isBaseForme() || sp.getBaseForme() == null) continue;
+            int baseBst = bstOf(sp.getBaseForme());
+            int formBst = bstOf(sp);
+            if (formBst >= baseBst + 60) {
+                megaCandidates.computeIfAbsent(sp.getBaseNumber(), k -> new ArrayList<>()).add(sp);
+            }
+        }
+        // Index base species that have at least one Mega candidate by normalized name
+        List<com.uprfvx.romio.gamedata.Species> bases = new ArrayList<>();
+        for (int baseId : megaCandidates.keySet()) {
+            if (baseId > 0 && baseId < pokes.length && pokes[baseId] != null) {
+                bases.add(pokes[baseId]);
+            }
+        }
+        int linked = 0;
+        for (com.uprfvx.romio.gamedata.Item it : items) {
+            if (it == null || it.getId() < 639 || it.getName() == null) continue;
+            String raw = it.getName().trim();
+            String variant = "";
+            String lower = raw.toLowerCase(Locale.ROOT);
+            if (lower.endsWith(" x")) { variant = "x"; raw = raw.substring(0, raw.length() - 2).trim(); }
+            else if (lower.endsWith(" y")) { variant = "y"; raw = raw.substring(0, raw.length() - 2).trim(); }
+            else if (lower.endsWith(" g")) { continue; } // Gigantamax stone, not standard Mega
+            String norm = normalizeName(raw);
+            if (!norm.endsWith("ite") && !norm.endsWith("ita")) continue;
+            String stem = norm.substring(0, norm.length() - 3);
+            if (stem.length() < 3) continue;
+
+            com.uprfvx.romio.gamedata.Species bestBase = null;
+            int bestScore = 0;
+            for (com.uprfvx.romio.gamedata.Species b : bases) {
+                String bn = normalizeName(b.getName());
+                int score = matchScore(stem, bn);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestBase = b;
+                }
+            }
+            if (bestBase == null || bestScore < 4) continue;
+            List<com.uprfvx.romio.gamedata.Species> formes = megaCandidates.get(bestBase.getNumber());
+            if (formes == null || formes.isEmpty()) continue;
+            com.uprfvx.romio.gamedata.Species target = null;
+            if ("y".equals(variant) && formes.size() >= 2) {
+                target = formes.get(1);
+            } else {
+                for (com.uprfvx.romio.gamedata.Species cand : formes) {
+                    if (!cand.isMegaEvolution()) { target = cand; break; }
+                }
+            }
+            if (target != null && !target.isMegaEvolution()) {
+                target.setMegaEvolution(it);
+                linked++;
+            }
+        }
+        return linked;
+    }
+
+    private static int bstOf(com.uprfvx.romio.gamedata.Species sp) {
+        if (sp == null || sp.getBaseStats() == null) return 0;
+        var b = sp.getBaseStats();
+        return b.getHp() + b.getAttack() + b.getDefense() + b.getSpatk() + b.getSpdef() + b.getSpeed();
+    }
+
+    private static String normalizeName(String s) {
+        if (s == null) return "";
+        String n = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        return n.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+    }
+
+    private static int matchScore(String stem, String speciesName) {
+        if (stem.equals(speciesName)) return 100;
+        if (speciesName.startsWith(stem) && stem.length() >= 4) return 50 + stem.length();
+        if (stem.startsWith(speciesName) && speciesName.length() >= 4) return 40 + speciesName.length();
+        int common = 0;
+        int lim = Math.min(stem.length(), speciesName.length());
+        while (common < lim && stem.charAt(common) == speciesName.charAt(common)) common++;
+        return (common >= 4 && common >= lim - 2) ? common * 4 : 0;
+    }
 }

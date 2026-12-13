@@ -175,6 +175,9 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         }
         loadItems();
         loadSpeciesStats();
+        if (boundlessProfile) {
+            Gen5BoundlessProfile.linkMegaEvolutions(pokes, items);
+        }
         loadMoves();
         loadTrainerClasses();
         loadTrainers();
@@ -3666,7 +3669,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
     @Override
     public boolean hasMegaEvolutions() {
-        return false;
+        return boundlessProfile && !getMegaEvolutions().isEmpty();
     }
 
     private List<Integer> getFieldItemIds() {

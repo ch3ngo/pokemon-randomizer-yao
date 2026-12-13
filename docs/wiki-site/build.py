@@ -265,15 +265,35 @@ YAO_SECTION_OPTIONS = {
             "es_desc": "Parchea la probabilidad shiny real del juego para salvajes, estaticos, regalos, huevos y entrenadores.",
         },
     ],
+    "starters": [
+        {
+            "key": "previewStarters",
+            "en_label": "Preview & reroll starters before randomizing",
+            "es_label": "Ver y rerollear iniciales antes de randomizar",
+            "default": "true (On in Run tab)",
+            "type": "boolean (Run screen toggle)",
+            "en_desc": "When starters are randomized, rolls and displays your 3 starter candidates (with types and BST) in an instant modal before writing the ROM. Reroll as many times as you want, lock in the trio, or skip to randomize blind.",
+            "es_desc": "Cuando los iniciales estan randomizados, muestra al instante los 3 iniciales generados (con tipos y BST) antes de guardar la ROM. Permite rerollear todas las veces que quieras, fijar el trio o omitir para ir a ciegas.",
+        },
+    ],
     "items": [
         {
             "key": "shopItemCount",
-            "en_label": "Secondary shop stock size",
-            "es_label": "Tamano de stock en tiendas secundarias",
+            "en_label": "Secondary item shop stock size",
+            "es_label": "Tamano de stock en tiendas secundarias de objetos",
             "default": "0 (Vanilla)",
-            "type": "int",
-            "en_desc": "Configure how many items appear in secondary shops, department store floors, and market stalls.",
-            "es_desc": "Configura cuantos objetos aparecen en tiendas secundarias y puestos especiales.",
+            "type": "int (0 to 30)",
+            "en_desc": "Configure how many items appear in non-TM secondary shops (department store floors, market stalls, secondary Poke Mart clerks). Regular Poke Marts keep their stock size.",
+            "es_desc": "Configura cuantos objetos aparecen en tiendas secundarias que no venden MT (centros comerciales, puestos y dependientes secundarios). Las tiendas normales conservan su tamano.",
+        },
+        {
+            "key": "tmShopItemCount",
+            "en_label": "TM shop stock size",
+            "es_label": "Tamano de stock en tiendas de MT",
+            "default": "0 (Vanilla)",
+            "type": "int (0 to 30)",
+            "en_desc": "Configure how many TMs dedicated TM clerks sell, independently from regular secondary item shops.",
+            "es_desc": "Configura cuantas MT venden los dependientes dedicados a MT, de forma independiente a las tiendas secundarias de objetos.",
         },
         {
             "key": "shopItems",
@@ -674,6 +694,79 @@ NATIVE_OPT_DESCS = {
     ),
 }
 
+# Deep-dive wiki notes appended to native options that have an "i" wiki link in the web UI,
+# giving concrete mechanics, edge cases, and interactions beyond the short tooltip.
+WIKI_DEEP_NOTES = {
+    "changeImpossibleEvolutions": (
+        "Details & interactions: Trade evolutions (Machoke, Kadabra, Haunter, Graveler, Boldore, Gurdurr, Phantump, Pumpkaboo) become level-up (usually Lv 37) or level-up while holding their evolution item (Scyther + Metal Coat, Onix + Metal Coat, Seadra + Dragon Scale, Slowpoke + King's Rock, Electabuzz + Electirizer, Magmar + Magmarizer, etc.). Karrablast and Shelmet evolve by leveling with the other in the party. Does not remove time, weather, or friendship checks (use Make Evolutions Easier or Remove Time Based Evolutions for those).",
+        "Detalles e interacciones: Las evoluciones por intercambio (Machoke, Kadabra, Haunter, Graveler, Boldore, Gurdurr, etc.) pasan a ser por nivel (normalmente Nv 37) o subiendo de nivel llevando su objeto (Scyther + Revestimiento Metalico, Seadra + Escamadragon, etc.). No elimina restricciones de hora, clima o amistad (usa Make Evolutions Easier o Remove Time Based Evolutions para eso).",
+    ),
+    "makeEvolutionsEasier": (
+        "Details & interactions: Removes weather (Goodra), location (Magnezone, Probopass, Leafeon, Glaceon, Crabominable, Vikavolt), known-move, party-species (Mantyke, Pancham), beauty (Milotic), and affection (Sylveon) requirements. Friendship thresholds are lowered where supported. Runs BEFORE YAO's 'Earlier level evolutions' and 'Evolution level scale', so those stack on top of the levels produced here.",
+        "Detalles e interacciones: Elimina requisitos de clima (Goodra), ubicacion (Magnezone, Probopass, Leafeon, Glaceon, Vikavolt), movimiento conocido, especie en el equipo (Mantyke, Pancham), belleza (Milotic) y afecto (Sylveon). Se ejecuta ANTES de 'Earlier level evolutions' y 'Evolution level scale' de YAO.",
+    ),
+    "makeEvolutionsEasierLvl": (
+        "Details & interactions: Default is 40. Any level-based evolution above this cap is lowered to this level (intermediate stages are scaled proportionally). Setting it to 100 keeps all vanilla level thresholds while still removing environmental/special requirements.",
+        "Detalles e interacciones: Por defecto es 40. Cualquier evolucion por nivel superior a este limite se reduce hasta ese nivel (las etapas intermedias se escalan proporcionalmente). Ponerlo a 100 conserva los niveles originales mientras elimina los requisitos especiales.",
+    ),
+    "removeTimeBasedEvolutions": (
+        "Details & interactions: Affects Day/Night friendship evolutions (Espeon -> Sun Stone / level, Umbreon -> Moon Stone / level, Budew, Chingling, Riolu), Day/Night item evolutions (Gligar, Sneasel, Happiny), and Gen 6/7 time-gated evolutions (Tyrunt, Amaura, Yungoos, Rockruff). Safe to combine with Change Impossible Evolutions and Make Evolutions Easier.",
+        "Detalles e interacciones: Afecta a evoluciones por amistad de dia/noche (Espeon, Umbreon, Budew, Chingling, Riolu), por objeto y hora (Gligar, Sneasel, Happiny) y evoluciones horarias de Gen 6/7 (Tyrunt, Amaura, Yungoos, Rockruff). Se puede combinar con Change Impossible Evolutions y Make Evolutions Easier.",
+    ),
+    "baseStatsFollowEvolutions": (
+        "Details & interactions: Randomizes the base stage's stat distribution first, then carries that profile forward when evolving so a fast physical attacker stays a fast physical attacker through its evolution line instead of flipping roles.",
+        "Detalles e interacciones: Randomiza primero la distribucion de la etapa base y hereda ese perfil al evolucionar, evitando que un atacante fisico rapido se convierta en un muro especial al evolucionar.",
+    ),
+    "bstFollowEvolutions": (
+        "Details & interactions: Ensures evolved forms keep their relative BST step-up over their pre-evolutions rather than ending up weaker after evolution.",
+        "Detalles e interacciones: Garantiza que las evoluciones mantengan su mejora relativa de BST respecto a sus preevoluciones en lugar de volverse mas debiles al evolucionar.",
+    ),
+    "abilitiesFollowEvolutions": (
+        "Details & interactions: Gives an evolved species the same randomized abilities as its pre-evolution whenever possible (respecting single-ability vs dual-ability slots and Hidden Abilities).",
+        "Detalles e interacciones: Mantiene las mismas habilidades randomizadas de la preevolucion al evolucionar siempre que sea posible (respetando huecos normales y Habilidad Oculta).",
+    ),
+    "evosSimilarStrength": (
+        "Details & interactions: Picks replacement evolutions whose Base Stat Total is close to the original evolution target, preventing a Caterpie from evolving directly into Mewtwo on route 1.",
+        "Detalles e interacciones: Elige evoluciones de reemplazo con un BST cercano al original, evitando que un Pokemon debil evolucione directamente en un legendario en la Ruta 1.",
+    ),
+    "tmsFollowEvolutions": (
+        "Details & interactions: If a pre-evolution can learn a randomized TM, its evolutions automatically inherit compatibility for that TM as well.",
+        "Detalles e interacciones: Si una preevolucion puede aprender una MT randomizada, sus evoluciones heredan automaticamente esa compatibilidad.",
+    ),
+    "tutorFollowEvolutions": (
+        "Details & interactions: Same inheritance rule as TMs Follow Evolutions, applied to Move Tutor compatibility flags across all evolutions.",
+        "Detalles e interacciones: Misma regla de herencia que MT siguen evoluciones, aplicada a la compatibilidad con Tutores de movimientos.",
+    ),
+    "movesetsForceGoodDamaging": (
+        "Details & interactions: Guarantees that the configured percentage of every Pokemon's randomized level-up moveset consists of reliable damaging attacks (excluding OHKO, self-destruct, multi-turn recharge, and weak gimmick moves).",
+        "Detalles e interacciones: Garantiza que el porcentaje configurado del learnset por nivel consista en ataques de dano fiables (excluyendo ataques fulminantes, autodestruccion y movimientos trampa).",
+    ),
+    "trainersUsePokemonOfSimilarStrength": (
+        "Details & interactions: Replaces each trainer Pokemon with a species within a tight BST window of the original, keeping early routes fair and late bosses threatening without wild power spikes.",
+        "Detalles e interacciones: Sustituye cada Pokemon de entrenador por una especie con BST similar al original, manteniendo rutas iniciales justas y jefes finales exigentes.",
+    ),
+    "similarStrengthEncounters": (
+        "Details & interactions: Matches each wild encounter slot to a replacement species with a similar Base Stat Total, so early grass does not flood with 600+ BST Pokemon.",
+        "Detalles e interacciones: Empareja cada hueco salvaje con una especie de BST similar al original para que la hierba inicial no se llene de Pokemon de 600+ BST.",
+    ),
+    "useMinimumCatchRate": (
+        "Details & interactions: Raises low catch rates (such as legendaries at catch rate 3 or Beldum) up to the chosen tier floor so early-game Poke Balls can realistically catch randomized encounters.",
+        "Detalles e interacciones: Sube los ratios de captura muy bajos (como legendarios con ratio 3 o Beldum) hasta el minimo del nivel elegido para poder capturarlos con Poke Balls normales.",
+    ),
+    "banBadRandomFieldItems": (
+        "Details & interactions: Removes Mail, Flutes, Shoal Salt/Shell, Mulch, and other non-useful or junk items from randomized overworld item balls.",
+        "Detalles e interacciones: Elimina Cartas, Flautas, Abonos y objetos inutiles del pool de objetos del suelo randomizados.",
+    ),
+    "banBadRandomShopItems": (
+        "Details & interactions: Removes junk/non-functional items from randomized shops while keeping Pokeballs, healing, battle items, evolution items, and TMs.",
+        "Detalles e interacciones: Elimina objetos inutiles de las tiendas randomizadas conservando Balls, curacion, objetos de combate, evolucion y MT.",
+    ),
+    "typeEffectivenessMod": (
+        "Details & interactions: Completely randomizes or inverts the type chart (e.g. Reverse/Inverse Battle mode). Read-only on Boundless Black 2 (custom 18-type engine hook).",
+        "Detalles e interacciones: Randomiza o invierte por completo la tabla de tipos (modo Combate Inverso). Desactivado en Boundless Black 2 por usar tabla personalizada de 18 tipos.",
+    ),
+}
+
 def render_option_card(key: str, label: str, desc: str, default_str: str, type_str: str,
                        depends_on: str, choices: list, lang: str) -> str:
     is_es = lang == "es"
@@ -835,6 +928,9 @@ def build():
                     dsc = translate(raw_tip, i18n_es, lang)
                     if not dsc and fk in NATIVE_OPT_DESCS:
                         dsc = NATIVE_OPT_DESCS[fk][1] if is_es else NATIVE_OPT_DESCS[fk][0]
+                    if fk in WIKI_DEEP_NOTES:
+                        extra = WIKI_DEEP_NOTES[fk][1] if is_es else WIKI_DEEP_NOTES[fk][0]
+                        dsc = (dsc + "\n\n" + extra) if dsc else extra
                     jd = java_defaults.get(fk, {"type": "option", "default": "false / unchanged"})
                     def_val = DEFAULT_OVERRIDES.get(jd["default"], jd["default"])
                     ftype = jd["type"]
