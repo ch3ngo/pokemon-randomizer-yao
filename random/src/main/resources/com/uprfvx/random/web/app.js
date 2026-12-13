@@ -301,6 +301,21 @@ const WIKI = (() => {
   return m;
 })();
 
+function wikiForKey(key) {
+  if (!key) return '';
+  if (WIKI[key]) return WIKI[key];
+  if (S.schema && Array.isArray(S.schema.sections)) {
+    for (const sec of S.schema.sections) {
+      for (const g of (sec.groups || [])) {
+        if ((g.main && g.main.key === key) || (g.fields || []).some((f) => f.key === key)) {
+          return 'options/' + sec.id + '.html#' + key;
+        }
+      }
+    }
+  }
+  return '';
+}
+
 function wikiUrl(rel) {
   if (!rel) return '';
   if (/^https?:\/\//.test(rel)) return rel;
@@ -813,7 +828,7 @@ function fieldLabel(f, q) {
   const title = h('span', { class: 't' }, hl(f.label || f.key, q));
   const label = globalOverridesField(f) ? h('div', null, title,
     h('div', { class: 'faint', style: { color: 'var(--warn, #f59e0b)', fontSize: '12.5px' }, text: 'Blocked because Overall level modifier is already set (in General).' })) : title;
-  return h('div', { class: 'name' }, label, infoButton(f.tooltip, WIKI[f.key]));
+  return h('div', { class: 'name' }, label, infoButton(f.tooltip, wikiForKey(f.key)));
 }
 
 function segControl(options, value, onChange, tipsOn, disabled) {
@@ -1031,7 +1046,7 @@ function renderSubgroups(g, rerender) {
         const input = h('input', { type: 'checkbox', 'aria-label': block.title + ' for ' + tierNames[i] + ' trainers' });
         input.checked = !!S.values[f.key];
         input.addEventListener('change', () => setVal(f.key, input.checked, rerender));
-        return h('div', { class: 'tier-cell' }, h('div', { class: 'name' }, h('span', { class: 't', text: tierNames[i] }), infoButton(f.tooltip, WIKI[f.key])), h('label', { class: 'switch' }, input, h('span', { class: 'track' }), h('span', { class: 'thumb' })));
+        return h('div', { class: 'tier-cell' }, h('div', { class: 'name' }, h('span', { class: 't', text: tierNames[i] }), infoButton(f.tooltip, wikiForKey(f.key))), h('label', { class: 'switch' }, input, h('span', { class: 'track' }), h('span', { class: 'thumb' })));
       });
       el.append(h('div', { class: 'tier-row' }, ...cells));
       const onFor = fields.map((f, i) => (f && S.values[f.key] ? tierNames[i] : null)).filter(Boolean);
@@ -1192,7 +1207,7 @@ function renderGroup(g, q) {
     if (q && !visibleFields.length && !mainMatches && !((g.title || '').toLowerCase().includes(q))) { card.classList.add('hidden'); return; }
     card.classList.remove('hidden');
     let mainHelp = null;
-    const head = h('div', { class: 'group-head' }, h('div', { class: 'row' }, h('h3', null, hl(g.title, q)), g.main && (g.main.tooltip || WIKI[g.main.key]) ? infoButton(g.main.tooltip, WIKI[g.main.key]) : null));
+    const head = h('div', { class: 'group-head' }, h('div', { class: 'row' }, h('h3', null, hl(g.title, q)), g.main && (g.main.tooltip || wikiForKey(g.main.key)) ? infoButton(g.main.tooltip, wikiForKey(g.main.key)) : null));
     if (g.main) {
       if (g.main.type === 'bool') {
         const input = h('input', { type: 'checkbox', 'aria-label': g.title }); input.checked = !!S.values[g.main.key];
@@ -2521,16 +2536,65 @@ function buildYaoCards() {
   const excludedAbilitiesCard = (() => {
     if (!S.abilities || !S.abilities.length) return h('div', { class: 'hidden' });
     if (!Array.isArray(y.excludedAbilities)) y.excludedAbilities = [];
-    const picker = makeExclusionPicker(
-      S.abilities,
-      () => y.excludedAbilities,
-      (next) => { y.excludedAbilities = next; },
-      'Search an ability to exclude from randomization…',
-      'No abilities excluded.'
-    );
+    // Added (13/12/2026): quick category filters by canonical ability ID (language-independent, filtered to loaded ROM).
+    const ABILITY_CATS = [
+      ['Broken / Power', [37, 74, 25, 23, 71, 141, 3, 168, 236, 185, 169, 246, 255, 234, 86, 126, 149, 259, 260, 267, 268]],
+      ['Weather', [2, 70, 45, 117, 189, 190, 191, 288, 289]],
+      ['Stat boost', [153, 224, 3, 172, 128, 126, 86, 88, 192, 220, 281, 282, 293, 226]],
+      ['Stat drop', [22, 183, 221, 238, 284, 285, 286, 287]],
+      ['Trapping', [23, 71, 42]],
+    ];
+    const byId = new Map(S.abilities.map((a) => [a.id, a]));
+    let activeCat = '';
+    const catBar = h('div', { class: 'row wrap', style: { gap: '6px' } });
+    const catBox = h('div', { class: 'stack', style: { gap: '6px' } });
+    const pickerHost = h('div');
+    const drawAll = () => {
+      catBar.replaceChildren(
+        h('span', { class: 'faint', style: { fontSize: '12.5px', alignSelf: 'center' }, text: 'Quick filters:' }),
+        ...ABILITY_CATS.map(([label, ids]) => {
+          const present = ids.filter((id) => byId.has(id));
+          if (!present.length) return null;
+          return h('button', { class: 'chip' + (activeCat === label ? ' on' : ''), type: 'button', text: label + ' (' + present.length + ')', onclick: () => {
+            activeCat = activeCat === label ? '' : label;
+            drawAll();
+          } });
+        }).filter(Boolean)
+      );
+      catBox.replaceChildren();
+      if (activeCat) {
+        const entry = ABILITY_CATS.find(([l]) => l === activeCat);
+        const present = entry ? entry[1].filter((id) => byId.has(id)) : [];
+        const selected = new Set(y.excludedAbilities);
+        const notYet = present.filter((id) => !selected.has(id));
+        catBox.append(
+          h('div', { class: 'row wrap', style: { gap: '6px', padding: '8px', border: '1px dashed var(--line)', borderRadius: '8px' } },
+            notYet.length ? h('button', { class: 'btn small', type: 'button', text: 'Exclude all (' + notYet.length + ')', onclick: () => {
+              y.excludedAbilities = Array.from(new Set([...y.excludedAbilities, ...notYet])).sort((a, b) => a - b);
+              save(); drawAll();
+            } }) : h('span', { class: 'faint', style: { fontSize: '12.5px' }, text: 'All abilities in this category are excluded.' }),
+            ...present.map((id) => {
+              const ab = byId.get(id);
+              const on = selected.has(id);
+              return h('button', { class: 'chip' + (on ? ' on' : ''), type: 'button', 'data-no-i18n': true, text: (on ? '✓ ' : '+ ') + ab.name, onclick: () => {
+                y.excludedAbilities = on ? y.excludedAbilities.filter((v) => v !== id) : Array.from(new Set([...y.excludedAbilities, id])).sort((a, b) => a - b);
+                save(); drawAll();
+              } });
+            }))
+        );
+      }
+      pickerHost.replaceChildren(makeExclusionPicker(
+        S.abilities,
+        () => y.excludedAbilities,
+        (next) => { y.excludedAbilities = next; drawAll(); },
+        'Search an ability to exclude from randomization…',
+        'No abilities excluded.'
+      ));
+    };
+    drawAll();
     return h('div', { class: 'card stack' },
       sectionHead('Excluded abilities', 'Ban specific abilities from the randomizer pool (in addition to Wonder Guard and negative-ability toggles).'),
-      picker);
+      catBar, catBox, pickerHost);
   })();
 
   // Redesigned (13/12/2026): search a move first, then toggle which pools (All, Level-up, TMs, Tutors) to exclude it from.
@@ -2716,15 +2780,18 @@ async function startRun(overwrite, skipStarterPreview) {
     const body = h('div', { class: 'stack', style: { gap: '10px' } }, h('div', { class: 'muted', text: 'Rolling starter trio…' }));
     let picked = [];
     const roll = async () => {
-      body.replaceChildren(h('div', { class: 'muted', text: 'Rolling starter trio…' }));
+      body.replaceChildren(h('div', { class: 'rolling-pulse', style: { padding: '22px 0', textAlign: 'center' }, text: 'Rolling starter trio…' }));
       try {
-        const r = await api('/api/preview-starters', { values: S.values, yao: cleanYao(), seed: S.run.seed, nonce });
+        const [r] = await Promise.all([
+          api('/api/preview-starters', { values: S.values, yao: cleanYao(), seed: S.run.seed, nonce }),
+          new Promise((res) => setTimeout(res, 220)),
+        ]);
         picked = r.starters || [];
         if (!picked.length) { body.replaceChildren(h('div', { class: 'muted', text: 'Starter preview is unavailable for this game.' })); return; }
         body.replaceChildren(
           h('div', { class: 'muted', style: { fontSize: '13.5px' }, text: 'Preview your randomized starter trio before saving the ROM. Reroll as many times as you like, or lock these three in.' }),
           h('div', { class: 'grid three' }, ...picked.map((st, idx) =>
-            h('div', { class: 'card stack', style: { gap: '4px', padding: '12px' } },
+            h('div', { class: 'card stack starter-card-roll', style: { gap: '4px', padding: '12px' } },
               h('div', { class: 'faint', style: { fontSize: '12px' }, text: 'Starter ' + (idx + 1) }),
               h('b', { 'data-no-i18n': true, text: st.name || ('#' + st.id) }),
               h('div', { class: 'faint', style: { fontSize: '12px' }, 'data-no-i18n': true, text: (st.types || []).join(' / ') + (st.bst ? ' · BST ' + st.bst : '') }),
@@ -2835,15 +2902,23 @@ function showResult(r, job) {
       };
       const startersSlot = h('div', { class: 'stack', style: { gap: '8px' } });
       const abilitiesSlot = h('div', { class: 'stack', style: { gap: '8px' } });
+      let startersOpen = false;
+      let abilitiesOpen = false;
       const revealStartersBtn = h('button', { class: 'btn', type: 'button', text: 'Step 1: Reveal starters' });
       const revealAbilitiesBtn = h('button', { class: 'btn', type: 'button', text: 'Step 2: Reveal standout abilities' });
 
       revealStartersBtn.onclick = async () => {
+        if (startersOpen) {
+          startersOpen = false;
+          startersSlot.replaceChildren();
+          revealStartersBtn.textContent = I18N.t('Step 1: Reveal starters');
+          return;
+        }
         try {
           const data = await loadSpoilers();
           const starters = data.starters || [];
           const grid = h('div', { class: 'grid three' }, ...starters.map((st, idx) =>
-            h('div', { class: 'card stack', style: { gap: '4px', padding: '12px' } },
+            h('div', { class: 'card stack starter-card-roll', style: { gap: '4px', padding: '12px' } },
               h('div', { class: 'faint', style: { fontSize: '12px' }, text: 'Starter ' + (idx + 1) }),
               h('b', { 'data-no-i18n': true, text: st.name || ('#' + st.id) }),
               h('div', { class: 'muted', style: { fontSize: '13px' }, 'data-no-i18n': true, text: (st.types || []).join(' / ') + (st.bst ? ' · BST ' + st.bst : '') }),
@@ -2852,7 +2927,7 @@ function showResult(r, job) {
             if (r.seed) S.run.seed = String(r.seed);
             S.yao.starterReroll = (S.yao.starterReroll || 0) + 1;
             persist();
-            startRun(true);
+            startRun(true, true);
           } });
           startersSlot.replaceChildren(
             starters.length ? grid : h('div', { class: 'muted', text: 'No starters recorded for this game.' }),
@@ -2860,11 +2935,18 @@ function showResult(r, job) {
               ? h('div', { class: 'row wrap', style: { alignItems: 'center', gap: '10px' } }, rerollStartersBtn,
                   h('span', { class: 'faint', style: { fontSize: '12.5px' }, text: 'Re-rolls only the starter trio with the same seed so wilds, trainers, abilities and TMs stay identical.' }))
               : null);
-          revealStartersBtn.remove();
+          startersOpen = true;
+          revealStartersBtn.textContent = I18N.t('Hide starters');
         } catch (e) { toast(e.message, 'bad'); }
       };
 
       revealAbilitiesBtn.onclick = async () => {
+        if (abilitiesOpen) {
+          abilitiesOpen = false;
+          abilitiesSlot.replaceChildren();
+          revealAbilitiesBtn.textContent = I18N.t('Step 2: Reveal standout abilities');
+          return;
+        }
         try {
           const data = await loadSpoilers();
           const list = data.standoutAbilities || [];
@@ -2876,7 +2958,8 @@ function showResult(r, job) {
                 h('b', { 'data-no-i18n': true, text: ab.name }),
                 h('div', { class: 'muted', style: { fontSize: '13px' }, 'data-no-i18n': true, text: (ab.species || []).join(', ') }))));
           }
-          revealAbilitiesBtn.remove();
+          abilitiesOpen = true;
+          revealAbilitiesBtn.textContent = I18N.t('Hide standout abilities');
         } catch (e) { toast(e.message, 'bad'); }
       };
 

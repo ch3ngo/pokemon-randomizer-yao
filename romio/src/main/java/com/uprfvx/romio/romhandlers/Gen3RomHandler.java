@@ -1611,7 +1611,7 @@ public class Gen3RomHandler extends AbstractGBRomHandler {
     public List<EncounterArea> getSortedEncounters(boolean useTimeOfDay) {
         List<String> locationTagsTraverseOrder = Gen3Constants.getLocationTagsTraverseOrder(getROMType());
         return getEncounters(useTimeOfDay).stream()
-                .sorted(Comparator.comparingInt(a -> locationTagsTraverseOrder.indexOf(a.getLocationTag())))
+                .sorted(Comparator.comparingInt(a -> a.getLocationTag() == null ? Integer.MAX_VALUE : locationTagsTraverseOrder.indexOf(a.getLocationTag())))
                 .collect(Collectors.toList());
     }
 

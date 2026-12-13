@@ -1999,7 +1999,7 @@ public class Gen4RomHandler extends AbstractDSRomHandler {
 	public List<EncounterArea> getSortedEncounters(boolean useTimeOfDay) {
 		List<String> locationTagsTraverseOrder = Gen4Constants.getLocationTagsTraverseOrder(getROMType());
 		return getEncounters(useTimeOfDay).stream()
-				.sorted(Comparator.comparingInt(a -> locationTagsTraverseOrder.indexOf(a.getLocationTag())))
+				.sorted(Comparator.comparingInt(a -> a.getLocationTag() == null ? Integer.MAX_VALUE : locationTagsTraverseOrder.indexOf(a.getLocationTag())))
 				.collect(Collectors.toList());
 	}
 

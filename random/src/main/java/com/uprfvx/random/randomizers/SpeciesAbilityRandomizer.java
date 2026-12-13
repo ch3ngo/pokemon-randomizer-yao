@@ -69,6 +69,15 @@ public class SpeciesAbilityRandomizer extends Randomizer {
         }
 
         final int maxAbility = romHandler.highestAbilityIndex();
+        // Added for YAO (13/12/2026): ban blank/placeholder ability slots (e.g. "--", "-----", "???")
+        // across all games and expanded ROM hacks so Pokemon never roll empty abilities.
+        for (int id = 1; id <= maxAbility; id++) {
+            String abName = romHandler.abilityName(id);
+            if (abName == null || abName.isBlank() || abName.equals("-") || abName.equals("--")
+                    || abName.equals("-----") || abName.equals("???")) {
+                bannedAbilities.add(id);
+            }
+        }
         // Modified for YAO (24/11/2026): when the ROM publishes an audited pool, every id in it is storable and
         // routable, so it is authoritative. Otherwise the retail range 1..highestAbilityIndex() is used.
         this.abilityPool = romHandler.getRandomizableAbilityIds();

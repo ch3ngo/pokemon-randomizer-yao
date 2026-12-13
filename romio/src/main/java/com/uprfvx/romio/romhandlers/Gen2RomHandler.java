@@ -1023,7 +1023,7 @@ public class Gen2RomHandler extends AbstractGBCRomHandler {
     @Override
     public List<EncounterArea> getSortedEncounters(boolean useTimeOfDay) {
         return getEncounters(useTimeOfDay).stream()
-                .sorted(Comparator.comparingInt(a -> Gen2Constants.locationTagsTraverseOrder.indexOf(a.getLocationTag())))
+                .sorted(Comparator.comparingInt(a -> a.getLocationTag() == null ? Integer.MAX_VALUE : Gen2Constants.locationTagsTraverseOrder.indexOf(a.getLocationTag())))
                 .collect(Collectors.toList());
     }
 

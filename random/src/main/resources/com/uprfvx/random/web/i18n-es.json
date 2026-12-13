@@ -1234,5 +1234,14 @@
   "Reroll starters": "Rerollear iniciales",
   "Keep these & Randomize": "Quedarse con estos y randomizar",
   "Turn on the switch above to adjust the threshold and percentage.": "Activa el interruptor de arriba para ajustar el nivel mínimo y el porcentaje.",
-  "Applied after \"Make Evolutions Easier\" and \"Earlier level evolutions\" (if either is on). Custom evolutions you set manually above are never lowered.": "Se aplica después de \"Make Evolutions Easier\" y \"Earlier level evolutions\" (si alguno está activo). Las evoluciones manuales que configures arriba nunca se bajan."
+  "Applied after \"Make Evolutions Easier\" and \"Earlier level evolutions\" (if either is on). Custom evolutions you set manually above are never lowered.": "Se aplica después de \"Make Evolutions Easier\" y \"Earlier level evolutions\" (si alguno está activo). Las evoluciones manuales que configures arriba nunca se bajan.",
+  "Hide starters": "Ocultar iniciales",
+  "Hide standout abilities": "Ocultar habilidades destacadas",
+  "Quick filters:": "Filtros rápidos:",
+  "Broken / Power": "Rotas / Potencia",
+  "Weather": "Clima",
+  "Stat boost": "Subir stats",
+  "Stat drop": "Bajar stats",
+  "Trapping": "Atrapar",
+  "All abilities in this category are excluded.": "Todas las habilidades de esta categoría ya están excluidas."
 }
