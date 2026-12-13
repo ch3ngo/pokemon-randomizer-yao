@@ -103,7 +103,8 @@ public class Settings {
     }
 
     private boolean standardizeEXPCurves;
-    private ExpCurve selectedEXPCurve;
+    // Modified from FVX (13/12/2026): default to MEDIUM_FAST so fresh Settings never NPE on serialization.
+    private ExpCurve selectedEXPCurve = ExpCurve.MEDIUM_FAST;
     private ExpCurveMod expCurveMod = ExpCurveMod.LEGENDARIES;
 
     public enum AbilitiesMod {
@@ -719,7 +720,7 @@ public class Settings {
         out.write(updateMovesToGeneration);
 
         // 48 Selected EXP curve
-        out.write(selectedEXPCurve.toByte());
+        out.write((selectedEXPCurve != null ? selectedEXPCurve : ExpCurve.MEDIUM_FAST).toByte());
 
         // 49 Static level modifier
         out.write(staticLevelModifier - 28); // Shift to int8 range: [-100, 155] --> [-128, 127]
@@ -820,7 +821,7 @@ public class Settings {
         // 68 base stat total, random buff/nerf max percentage
         out.write(bstBuffNerfMaxPercentage);
 
-        byte[] romName = this.romName.getBytes(StandardCharsets.US_ASCII);
+        byte[] romName = (this.romName != null ? this.romName : "").getBytes(StandardCharsets.US_ASCII);
         out.write(romName.length);
         out.write(romName, 0, romName.length);
 

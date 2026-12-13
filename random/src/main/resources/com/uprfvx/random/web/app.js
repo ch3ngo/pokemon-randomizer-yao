@@ -1877,7 +1877,7 @@ function buildYaoCards() {
     early.checked = !!y.earlyPlayerMega;
     early.addEventListener('change', () => { y.earlyPlayerMega = early.checked; save(); });
     return h('div', { class: 'card stack' + (earlySupport.available ? '' : ' card-disabled') },
-      sectionHead('Early player Mega access', 'Unlock player Mega Evolution before its story point (Gen 6 and 7).', availabilityPill(earlySupport)),
+      sectionHead('Early player Mega access', 'Unlock player Mega Evolution before its story point (Gen 6, Gen 7 and Boundless Black 2).', availabilityPill(earlySupport)),
       h('div', { class: 'opt' },
         h('div', { class: 'name' }, h('span', { class: 't', text: 'Allow player Mega Evolution before story unlock' }),
           infoButton('Patches the battle Mega Ring check so you can Mega Evolve as soon as a Pokemon holds its Mega Stone. Story flags and gifts are preserved.')),

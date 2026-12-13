@@ -244,4 +244,76 @@ final class Gen5BoundlessProfile {
         while (common < lim && stem.charAt(common) == speciesName.charAt(common)) common++;
         return (common >= 4 && common >= lim - 2) ? common * 4 : 0;
     }
+
+    // Added (13/12/2026): Early player Mega access for Boundless Black 2 via non-shifting jump hook in script 854
+    // (Aspertia City starter/Town Map gift). Grants Key Stone (item 1001 / 0x03E9) and sets Work 0x5003 = 1.
+    private static final int STARTER_SCRIPT_FILE = 854;
+    private static final int TOWN_MAP_HOOK_OFFSET = 0xFD4;
+    private static final byte[] TOWN_MAP_EXPECTED = new byte[]{
+            0x2A, 0x00, 0x00, (byte) 0x80, (byte) 0xBA, 0x01,
+            0x2A, 0x00, 0x01, (byte) 0x80, 0x01, 0x00,
+            0x1C, 0x00, (byte) 0xF5, 0x0A
+    };
+
+    static boolean canApplyEarlyPlayerMega(com.uprfvx.romio.newnds.NARCArchive scriptNarc) {
+        if (scriptNarc == null || scriptNarc.files == null || scriptNarc.files.size() <= STARTER_SCRIPT_FILE) {
+            return false;
+        }
+        byte[] s = scriptNarc.files.get(STARTER_SCRIPT_FILE);
+        if (s == null || s.length < TOWN_MAP_HOOK_OFFSET + TOWN_MAP_EXPECTED.length) {
+            return false;
+        }
+        for (int i = 0; i < TOWN_MAP_EXPECTED.length; i++) {
+            if (s[TOWN_MAP_HOOK_OFFSET + i] != TOWN_MAP_EXPECTED[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static String applyEarlyPlayerMega(com.uprfvx.romio.newnds.NARCArchive scriptNarc) {
+        if (!canApplyEarlyPlayerMega(scriptNarc)) {
+            return null;
+        }
+        byte[] orig = scriptNarc.files.get(STARTER_SCRIPT_FILE);
+        int oldLen = orig.length;
+        // Trampoline appended at oldLen (34 bytes):
+        //   SetVar(0x8000, 1001)  [6]  (Key Stone / Piedra Activadora)
+        //   SetVar(0x8001, 1)     [6]
+        //   CallStd(0x0AF5)       [4]  (GiveItem)
+        //   SetWork(0x5003, 1)    [6]  (Mega Evolution unlock flag)
+        //   SetVar(0x8000, 442)   [6]  (original Town Map SetVar)
+        //   Jump(back to 0xFDA)   [6]
+        byte[] out = Arrays.copyOf(orig, oldLen + 34);
+        // Patch 6-byte Jump at 0xFD4 -> oldLen
+        int relFwd = oldLen - (TOWN_MAP_HOOK_OFFSET + 6);
+        out[TOWN_MAP_HOOK_OFFSET] = 0x1E;
+        out[TOWN_MAP_HOOK_OFFSET + 1] = 0x00;
+        writeI32LE(out, TOWN_MAP_HOOK_OFFSET + 2, relFwd);
+
+        int p = oldLen;
+        byte[] payload = new byte[]{
+                0x2A, 0x00, 0x00, (byte) 0x80, (byte) 0xE9, 0x03, // SetVar(0x8000, 1001)
+                0x2A, 0x00, 0x01, (byte) 0x80, 0x01, 0x00,        // SetVar(0x8001, 1)
+                0x1C, 0x00, (byte) 0xF5, 0x0A,                    // CallStd(0x0AF5)
+                0x28, 0x00, 0x03, 0x50, 0x01, 0x00,               // SetWork(0x5003, 1)
+                0x2A, 0x00, 0x00, (byte) 0x80, (byte) 0xBA, 0x01  // Original SetVar(0x8000, 442)
+        };
+        System.arraycopy(payload, 0, out, p, payload.length);
+        p += payload.length;
+        int relBack = (TOWN_MAP_HOOK_OFFSET + 6) - (p + 6);
+        out[p] = 0x1E;
+        out[p + 1] = 0x00;
+        writeI32LE(out, p + 2, relBack);
+
+        scriptNarc.files.set(STARTER_SCRIPT_FILE, out);
+        return "Early player Mega access (Boundless Black 2): hooked Aspertia City starter script to grant Key Stone (item 1001) and Mega unlock work 0x5003 from the start.";
+    }
+
+    private static void writeI32LE(byte[] buf, int off, int val) {
+        buf[off] = (byte) (val & 0xFF);
+        buf[off + 1] = (byte) ((val >>> 8) & 0xFF);
+        buf[off + 2] = (byte) ((val >>> 16) & 0xFF);
+        buf[off + 3] = (byte) ((val >>> 24) & 0xFF);
+    }
 }

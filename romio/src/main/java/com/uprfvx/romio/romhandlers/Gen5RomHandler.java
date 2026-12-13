@@ -3672,6 +3672,35 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         return boundlessProfile && !getMegaEvolutions().isEmpty();
     }
 
+    private boolean earlyPlayerMegaApplied = false;
+
+    @Override
+    public FeatureAvailability checkEarlyPlayerMega() {
+        if (!boundlessProfile) {
+            return super.checkEarlyPlayerMega();
+        }
+        if (earlyPlayerMegaApplied || Gen5BoundlessProfile.canApplyEarlyPlayerMega(scriptNarc)) {
+            return FeatureAvailability.yes();
+        }
+        return FeatureAvailability.no("Boundless Black 2 starter script 854 did not match the expected Town Map hook.");
+    }
+
+    @Override
+    public PatchResult applyEarlyPlayerMega() {
+        if (!boundlessProfile) {
+            return super.applyEarlyPlayerMega();
+        }
+        if (earlyPlayerMegaApplied) {
+            return PatchResult.applied("Early player Mega access was already applied.");
+        }
+        String note = Gen5BoundlessProfile.applyEarlyPlayerMega(scriptNarc);
+        if (note == null) {
+            return PatchResult.notApplied("Boundless Black 2 starter script 854 did not match the expected Town Map hook.");
+        }
+        earlyPlayerMegaApplied = true;
+        return PatchResult.applied(note);
+    }
+
     private List<Integer> getFieldItemIds() {
         List<Integer> fieldItems = new ArrayList<>();
         // normal items
