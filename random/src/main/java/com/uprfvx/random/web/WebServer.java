@@ -307,7 +307,7 @@ public final class WebServer {
                 m.put("guide", job.guide != null && new File(job.guide).isFile() ? job.guide : null);
                 m.put("log", job.logFile != null && new File(job.logFile).isFile() ? job.logFile : null);
                 m.put("sidecar", job.sidecarFile != null && new File(job.sidecarFile).isFile() ? job.sidecarFile : null);
-                m.put("spoilers", job.spoilersFile != null && new File(job.spoilersFile).isFile());
+                m.put("spoilers", job.spoilersJson != null || (job.spoilersFile != null && new File(job.spoilersFile).isFile()));
                 m.put("seed", job.seed);
                 m.put("seconds", (System.currentTimeMillis() - job.startedAt) / 1000);
                 sendJson(ex, 200, m);
@@ -371,12 +371,44 @@ public final class WebServer {
             }
             case "/api/job/spoilers" -> {
                 JobRunner.Job job = jobs.get(query.get("id"));
+                if (job != null && job.spoilersJson != null) {
+                    send(ex, 200, "application/json; charset=utf-8", job.spoilersJson.getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
                 File sp = job == null || job.spoilersFile == null ? null : new File(job.spoilersFile);
                 if (sp == null || !sp.isFile()) {
                     sendJson(ex, 404, error("No spoiler summary is available for this run."));
                     return;
                 }
                 send(ex, 200, "application/json; charset=utf-8", Files.readAllBytes(sp.toPath()));
+            }
+            case "/api/preview-starters" -> {
+                if (!method.equals("POST")) {
+                    sendJson(ex, 405, error("Use POST."));
+                    return;
+                }
+                if (!session.isLoaded()) {
+                    sendJson(ex, 400, error("Load a game first."));
+                    return;
+                }
+                Json.Obj body = new Json.Obj(Json.parseObject(readBody(ex)));
+                Settings settings = schema.build(body.object("values").raw(), session.miscTweaksAvailable(), session.romName());
+                long previewSeed;
+                String rawSeed = body.string("seed", "").trim();
+                try {
+                    previewSeed = rawSeed.isEmpty()
+                            ? java.util.concurrent.ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE)
+                            : Long.parseLong(rawSeed);
+                } catch (NumberFormatException e) {
+                    previewSeed = java.util.concurrent.ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE);
+                }
+                int nonce = body.integer("nonce", 0);
+                List<Map<String, Object>> starters = session.previewStarters(settings, previewSeed + (nonce * 0x9E3779B97F4A7C15L));
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("ok", true);
+                m.put("seed", String.valueOf(previewSeed));
+                m.put("starters", starters);
+                sendJson(ex, 200, m);
             }
             default -> sendJson(ex, 404, error("Unknown request " + path + "."));
         }
@@ -652,15 +684,21 @@ public final class WebServer {
         File cliLog = new File(target.cliOutput + ".log");
         File finalLog = new File(companionBase + ".log");
         File cliSpoilers = new File(target.cliOutput + ".yao.spoilers.json");
-        File finalSpoilers = new File(companionBase + ".yao.spoilers.json");
         File sidecarFile = new File(companionBase + ".yao.json");
         final long finalSeed = numericSeed;
+        final JobRunner.Job[] jobRef = new JobRunner.Job[1];
         Runnable afterSuccess = () -> {
             if (log && !cliLog.equals(finalLog)) {
                 JobRunner.moveFile(cliLog, finalLog);
             }
-            if (cliSpoilers.isFile() && !cliSpoilers.equals(finalSpoilers)) {
-                JobRunner.moveFile(cliSpoilers, finalSpoilers);
+            // Modified (13/12/2026): keep spoiler summary in memory for the web UI and remove the raw JSON file from disk.
+            if (cliSpoilers.isFile()) {
+                try {
+                    if (jobRef[0] != null) {
+                        jobRef[0].spoilersJson = Files.readString(cliSpoilers.toPath(), StandardCharsets.UTF_8);
+                    }
+                } catch (IOException ignored) {}
+                cliSpoilers.delete();
             }
             try {
                 String hash = fastRomHash(rom);
@@ -671,8 +709,9 @@ public final class WebServer {
             }
         };
         JobRunner.Job job = jobs.start(command, new File(RootPath.path), expected, guide, log ? finalLog.getPath() : null, afterSuccess);
+        jobRef[0] = job;
         job.sidecarFile = sidecarFile.getPath();
-        job.spoilersFile = finalSpoilers.getPath();
+        job.spoilersFile = null;
         job.seed = seed;
         List<String> warnings = new ArrayList<>(yao.getWarnings());
         warnings.addAll(target.warnings);

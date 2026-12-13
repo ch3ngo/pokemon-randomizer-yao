@@ -120,8 +120,17 @@ YAO_SECTION_OPTIONS = {
             "es_label": "Movimientos por nivel para evoluciones por piedra",
             "default": "false (Off)",
             "type": "boolean",
-            "en_desc": "Grants stone-evolved Pokemon new random moves at their pre-evolution's missing learning levels while preserving their own moves.",
-            "es_desc": "Otorga nuevos movimientos randomizados a evoluciones por piedra en los niveles de aprendizaje que les faltaban respecto a su preevolucion.",
+            "en_desc": "Grants stone-evolved Pokemon new random moves at their pre-evolution's missing learning levels while preserving their own moves. Separate trainer learnsets get their own draw; Metronome-only mode takes priority.",
+            "es_desc": "Otorga nuevos movimientos randomizados a evoluciones por piedra en los niveles de aprendizaje que les faltaban respecto a su preevolucion, conservando sus propios ataques. Los learnsets de entrenadores tiran aparte y el modo solo Metronomo tiene prioridad.",
+        },
+        {
+            "key": "evolutionScale",
+            "en_label": "Evolution level scale",
+            "es_label": "Escala de niveles de evolucion",
+            "default": "Off (from Lv 30, -20%)",
+            "type": "toggle + minLevel (2-60) + percent (5-90%)",
+            "en_desc": "Lowers every level-up evolution at or above the chosen threshold by a percentage (floored at level 2). Applied after 'Make Evolutions Easier' and 'Earlier level evolutions' if either is on; custom manual evolutions are never lowered.",
+            "es_desc": "Reduce por porcentaje toda evolucion por nivel a partir del umbral elegido (minimo nivel 2). Se aplica despues de 'Make Evolutions Easier' y 'Earlier level evolutions' si estan activos; las evoluciones manuales nunca se bajan.",
         },
     ],
     "moves": [
@@ -564,6 +573,107 @@ def build_sidebar(lang: str, active_slug: str, sections: list, rel_prefix: str) 
     return "".join(out)
 
 
+# Added (13/12/2026): complete EN/ES descriptions for every native option that lacks a short tooltip in settings-meta.json,
+# plus human-readable default overrides.
+DEFAULT_OVERRIDES = {
+    "MAKE_EVOLUTIONS_EASIER_DEFAULT_LVL": "40",
+}
+
+NATIVE_OPT_DESCS = {
+    "removeTimeBasedEvolutions": (
+        "Converts time-of-day evolutions (such as Espeon, Umbreon, Gligar, Sneasel, Riolu, Chingling, Budew and Happiny) into non-time-based methods (for example Sun/Moon Stones or plain level-up/friendship) so you never have to wait for morning, day or night.",
+        "Convierte las evoluciones dependientes de la hora del dia (como Espeon, Umbreon, Gligar, Sneasel, Riolu, Chingling, Budew o Happiny) en metodos sin restriccion horaria (por ejemplo Piedra Solar/Lunar o subida de nivel/amistad normal) para no tener que esperar al dia o la noche.",
+    ),
+    "sensibleItemsOnlyForTrainerPokemon": (
+        "Restricts randomized trainer held items to battle-useful items that fit the Pokemon's species, typing, or moveset instead of random junk or unusable items.",
+        "Limita los objetos equipados de los entrenadores a objetos utiles en combate acordes a la especie, tipos o movimientos del Pokemon en lugar de objetos inutiles.",
+    ),
+    "highestLevelOnlyGetsItemsForTrainerPokemon": (
+        "Only gives a randomized held item to each trainer's ace (highest-level Pokemon) instead of every member of the team.",
+        "Solo entrega un objeto equipado al Pokemon de mayor nivel de cada entrenador en lugar de a todo su equipo.",
+    ),
+    "guaranteeXItems": (
+        "Guarantees that X Attack, X Defense, X Speed, X Sp. Atk, X Sp. Def, X Accuracy, Dire Hit and Guard Spec appear in randomized shops.",
+        "Garantiza que los objetos de combate (Ataque X, Defensa X, Velocidad X, Especial X, etc.) aparezcan en las tiendas randomizadas.",
+    ),
+    "updateMovesToGeneration": (
+        "Target generation whose move power, accuracy, PP, type and category balance changes are backported into the loaded ROM.",
+        "Generacion objetivo cuyos cambios de potencia, precision, PP, tipo y categoria de movimientos se aplican a la ROM cargada.",
+    ),
+    "assignEvoStatsRandomly": (
+        "When Base Stats Follow Evolutions is active, distributes the extra base stat points gained upon evolving randomly across the six stats instead of keeping the pre-evolution's ratios.",
+        "Cuando las estadisticas siguen evoluciones, reparte los puntos base extra al evolucionar de forma aleatoria entre las seis stats en vez de mantener la proporcion anterior.",
+    ),
+    "bstBuffNerfMaxPercentage": (
+        "Maximum percentage by which a Pokemon's base stat total can be buffed or nerfed when using percentage-based BST randomization.",
+        "Porcentaje maximo que puede subir o bajar el total de estadisticas base (BST) al usar la randomizacion porcentual de BST.",
+    ),
+    "updateBaseStatsToGeneration": (
+        "Target generation whose official species base stat buffs/nerfs (e.g. Gen 6/7/8/9 stat updates) are backported into the loaded ROM.",
+        "Generacion objetivo cuyos cambios oficiales de estadisticas base (por ejemplo mejoras de Gen 6/7/8/9) se aplican a la ROM cargada.",
+    ),
+    "selectedEXPCurve": (
+        "Growth rate curve assigned to every Pokemon when Standardized EXP Curves is enabled (Medium Fast is the standard balanced curve).",
+        "Curva de experiencia asignada a todos los Pokemon cuando se estandarizan las curvas (Medium Fast es la curva equilibrada estandar).",
+    ),
+    "dualTypeOnly": (
+        "Forces every randomized Pokemon to have two distinct types rather than allowing single-type Pokemon.",
+        "Fuerza a que todos los Pokemon randomizados tengan dos tipos distintos en lugar de permitir Pokemon monotipo.",
+    ),
+    "startersNoDualTypes": (
+        "Restricts randomized starter choices to pure single-type Pokemon.",
+        "Limita los iniciales randomizados a Pokemon de un solo tipo.",
+    ),
+    "startersNoLegendaries": (
+        "Excludes legendary and mythical Pokemon from the randomized starter pool.",
+        "Excluye Pokemon legendarios y singulares del pool de iniciales randomizados.",
+    ),
+    "startersBSTMinimum": (
+        "Minimum Base Stat Total required for a Pokemon to be eligible as a randomized starter.",
+        "Total minimo de estadisticas base (BST) que debe tener un Pokemon para poder salir como inicial.",
+    ),
+    "trainersBlockLegendaries": (
+        "Prevents legendary and mythical Pokemon from appearing on randomized trainer teams.",
+        "Evita que aparezcan Pokemon legendarios y singulares en los equipos de entrenadores randomizados.",
+    ),
+    "trainersUseLocalPokemon": (
+        "Restricts trainer teams to species native to the game's regional Pokedex rather than the full National Dex.",
+        "Limita los equipos de entrenadores a especies de la Pokedex regional del juego en lugar de toda la Pokedex Nacional.",
+    ),
+    "trainersEnforceDistribution": (
+        "Ensures every type appears evenly across themed/typed trainers instead of clustering on a few common types.",
+        "Garantiza una distribucion equilibrada de tipos entre entrenadores tematicos en lugar de concentrarse en unos pocos.",
+    ),
+    "trainersEnforceMainPlaythrough": (
+        "Applies the type-distribution rule specifically across main-story Gym Leaders and Elite Four members.",
+        "Aplica la distribucion equilibrada de tipos especificamente a Lideres de Gimnasio y Alto Mando de la historia principal.",
+    ),
+    "keepWildEvolutionFamilies": (
+        "Keeps Pokemon from the same evolutionary line grouped together when mapping wild encounters.",
+        "Mantiene agrupados a los Pokemon de la misma linea evolutiva al mapear encuentros salvajes.",
+    ),
+    "blockWildLegendaries": (
+        "Excludes legendary and mythical Pokemon from randomized wild grass, cave, surf and fishing encounters.",
+        "Excluye Pokemon legendarios y singulares de los encuentros salvajes randomizados.",
+    ),
+    "staticLevelModified": (
+        "Enables scaling the levels of static overworld encounters and gift Pokemon by a percentage (blocked if Overall Level Modifier in General is on).",
+        "Activa el escalado porcentual de niveles para encuentros estaticos y regalos (bloqueado si el Modificador de nivel global esta activo).",
+    ),
+    "staticLevelModifier": (
+        "Percentage change applied to static and gift Pokemon levels (from -50% to +50%).",
+        "Porcentaje aplicado a los niveles de Pokemon estaticos y regalos (de -50% a +50%).",
+    ),
+    "correctStaticMusic": (
+        "Patches static legendary encounters so they keep their special legendary battle music even after their species is randomized (retail ROMs with verified patch only).",
+        "Parchea encuentros estaticos legendarios para conservar su musica de combate especial tras randomizar la especie (solo en ROMs retail con parche verificado).",
+    ),
+    "totemLevelModifier": (
+        "Percentage change applied to Totem Pokemon levels in Gen 7 (Sun, Moon, Ultra Sun, Ultra Moon).",
+        "Porcentaje aplicado a los niveles de los Pokemon Dominantes en Gen 7 (Sol, Luna, UltraSol, UltraLuna).",
+    ),
+}
+
 def render_option_card(key: str, label: str, desc: str, default_str: str, type_str: str,
                        depends_on: str, choices: list, lang: str) -> str:
     is_es = lang == "es"
@@ -719,11 +829,14 @@ def build():
                 all_keys = ([grp["main"]] if grp.get("main") else []) + list(grp.get("fields", []))
                 for fk in all_keys:
                     fm = fields_meta.get(fk, {})
-                    raw_label = fm.get("label") or fk
+                    raw_label = fm.get("label") or (grp.get("title") if fk == grp.get("main") else fk)
                     lbl = translate(raw_label, i18n_es, lang)
                     raw_tip = fm.get("tooltip") or ""
                     dsc = translate(raw_tip, i18n_es, lang)
+                    if not dsc and fk in NATIVE_OPT_DESCS:
+                        dsc = NATIVE_OPT_DESCS[fk][1] if is_es else NATIVE_OPT_DESCS[fk][0]
                     jd = java_defaults.get(fk, {"type": "option", "default": "false / unchanged"})
+                    def_val = DEFAULT_OVERRIDES.get(jd["default"], jd["default"])
                     ftype = jd["type"]
                     if "min" in fm or "max" in fm:
                         ftype = f"int ({fm.get('min', 0)} to {fm.get('max', 100)})"
@@ -737,14 +850,14 @@ def build():
                             "label": translate(cl, i18n_es, lang),
                             "tooltip": translate(opt_choice.get("tooltip") or "", i18n_es, lang),
                         })
-                    blocks.append(render_option_card(fk, lbl, dsc, jd["default"], ftype, dep, choices, lang))
+                    blocks.append(render_option_card(fk, lbl, dsc, def_val, ftype, dep, choices, lang))
                     search_index[lang].append({
                         "title": lbl,
                         "key": fk,
                         "url": f"options/{sid}.html#{fk}",
                         "section": sec_title,
-                        "snippet": f"{'Por defecto' if is_es else 'Default'}: {jd['default']} - {(dsc or gtitle)[:115]}",
-                        "text": f"{fk} {lbl} {jd['default']} {dsc}",
+                        "snippet": f"{'Por defecto' if is_es else 'Default'}: {def_val} - {(dsc or gtitle)[:115]}",
+                        "text": f"{fk} {lbl} {def_val} {dsc}",
                     })
 
             rel_root = "../../" if is_es else "../"

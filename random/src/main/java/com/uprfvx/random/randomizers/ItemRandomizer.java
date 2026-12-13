@@ -313,11 +313,12 @@ public class ItemRandomizer extends Randomizer {
         List<Shop> shops = deepCopy(romHandler.getShops());
         List<Shop> shopsBeforeResize = deepCopy(shops);
 
-        // Added for YAO (15/10/2026, v1.1.0): every fully randomized shop can hold a number of items chosen by the user.
+        // Added for YAO (15/10/2026, v1.1.0; split TM shops 13/12/2026): independent stock sizes for secondary item shops and TM shops.
         shopCountNotes.clear();
         int wantedCount = settings.getYaoSettings().getShopItemCount();
-        if (wantedCount > 0) {
-            resizeRandomizableShops(shops, wantedCount);
+        int wantedTmCount = settings.getYaoSettings().getTmShopItemCount();
+        if (wantedCount > 0 || wantedTmCount > 0) {
+            resizeRandomizableShops(shops, wantedCount, wantedTmCount);
         }
 
         List<Item> newItems = setupNewItems(possible, guaranteed, shops);
@@ -333,7 +334,7 @@ public class ItemRandomizer extends Randomizer {
         try {
             romHandler.setShops(shops);
         } catch (RuntimeException e) {
-            if (wantedCount <= 0) {
+            if (wantedCount <= 0 && wantedTmCount <= 0) {
                 throw e;
             }
             // the game rejected the new shop sizes: undo the resize and randomize the shops at their original size
@@ -356,17 +357,35 @@ public class ItemRandomizer extends Randomizer {
 
     private final List<String> shopCountNotes = new ArrayList<>();
 
+    private static boolean isTmShop(Shop shop) {
+        if (shop == null || shop.getItems() == null || shop.getItems().isEmpty()) {
+            return false;
+        }
+        boolean any = false;
+        for (Item item : shop.getItems()) {
+            if (item == null) continue;
+            any = true;
+            if (!item.isTM()) return false;
+        }
+        return any;
+    }
+
     /**
-     * Gives every randomizable shop exactly {@code wanted} slots when the game allows it: longer shops are cut,
-     * shorter ones grow when the game can enlarge shops (placeholder slots, filled by the randomization right
-     * after). Games that cannot enlarge shops keep their size for the shops that would have to grow.
+     * Gives every secondary item shop {@code wanted} slots and every TM shop {@code wantedTm} slots when the game
+     * allows it (0 leaves that category at its original stock size).
      */
-    private void resizeRandomizableShops(List<Shop> shops, int wanted) {
+    private void resizeRandomizableShops(List<Shop> shops, int wanted, int wantedTm) {
         int limit=romHandler.getRandomShopSizeLimit();
         boolean canGrow=limit>0;
-        if(canGrow && wanted>limit) {
+        if (canGrow && wanted > limit) {
             shopCountNotes.add("Shop item count: requested " + wanted + "; using " + limit + " to fit this game's shop storage.");
-            wanted=limit;settings.getYaoSettings().setShopItemCount(limit);
+            wanted = limit;
+            settings.getYaoSettings().setShopItemCount(limit);
+        }
+        if (canGrow && wantedTm > limit) {
+            shopCountNotes.add("TM shop item count: requested " + wantedTm + "; using " + limit + " to fit this game's shop storage.");
+            wantedTm = limit;
+            settings.getYaoSettings().setTmShopItemCount(limit);
         }
         if (!canGrow) {
             // Unknown layouts retain their original stock sizes.
@@ -376,20 +395,31 @@ public class ItemRandomizer extends Randomizer {
         }
         int cut = 0, grown = 0, kept = 0, shopsTouched = 0;
         for (Shop shop : shops) {
-            if (!isRandomizableShop(shop) || shop.getItems() == null || shop.getItems().isEmpty()) {
+            if (shop.getItems() == null || shop.getItems().isEmpty()) {
+                continue;
+            }
+            boolean tmShop = isTmShop(shop);
+            int shopTargetWanted = tmShop ? wantedTm : (isRandomizableShop(shop) ? wanted : 0);
+            if (shopTargetWanted <= 0) {
                 continue;
             }
             int protectedCount=(int)shop.getItems().stream().filter(Objects::nonNull)
                     .filter(item->settings.getYaoSettings().effectiveProtectedShopItems().contains(item.getId()))
                     .map(Item::getId).distinct().count();
-            int target=Math.max(wanted,protectedCount);
-            if(target>wanted)shopCountNotes.add("Shop item count: " + shop.getName() + " keeps " + target + " slots to retain protected items.");
+            int target=Math.max(shopTargetWanted,protectedCount);
+            if(target>shopTargetWanted)shopCountNotes.add("Shop item count: " + shop.getName() + " keeps " + target + " slots to retain protected items.");
             shopsTouched++;
             List<Item> items = shop.getItems();
             if (items.size() > target) {
-                // never cut away a TM slot (those slots are handled by the TM scope, not the shop count)
-                while (items.size() > target && !(items.get(items.size() - 1) != null && items.get(items.size() - 1).isTM())) {
-                    items.remove(items.size() - 1);
+                if (tmShop) {
+                    while (items.size() > target) {
+                        items.remove(items.size() - 1);
+                    }
+                } else {
+                    // never cut away a TM slot from a mixed shop (those slots are handled by TM scope)
+                    while (items.size() > target && !(items.get(items.size() - 1) != null && items.get(items.size() - 1).isTM())) {
+                        items.remove(items.size() - 1);
+                    }
                 }
                 cut++;
             } else if (items.size() < target) {
@@ -404,10 +434,9 @@ public class ItemRandomizer extends Randomizer {
                 }
             }
         }
-        shopCountNotes.add("Shop item count: " + shopsTouched + " randomized shop(s) set to " + wanted + " item(s): "
+        shopCountNotes.add("Shop item count: " + shopsTouched + " randomized shop(s) resized ("
                 + cut + " shortened, " + grown + " enlarged"
-                + (kept > 0 ? ", " + kept + " could not be enlarged (this game cannot make shops bigger) and kept "
-                + "their size" : "") + ".");
+                + (kept > 0 ? ", " + kept + " could not be enlarged and kept their size" : "") + ").");
     }
 
     /**

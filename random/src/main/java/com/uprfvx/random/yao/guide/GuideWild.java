@@ -375,6 +375,9 @@ public final class GuideWild {
         Map<Integer, Mon> here = new LinkedHashMap<>();
         for (int i = 0; i < slice.size(); i++) {
             Encounter e = slice.get(i);
+            if (e == null || e.getSpecies() == null) {
+                continue;
+            }
             int id = e.getSpecies().getNumber();
             Mon m = here.computeIfAbsent(id, k -> {
                 Mon x = new Mon();

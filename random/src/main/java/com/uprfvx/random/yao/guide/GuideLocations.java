@@ -255,7 +255,7 @@ public final class GuideLocations {
         if (n.startsWith("diamond") || n.startsWith("pearl")) {
             return "dp";
         }
-        if (n.startsWith("black 2") || n.startsWith("white 2")) {
+        if (n.startsWith("black 2") || n.startsWith("white 2") || n.contains("boundless black 2")) {
             return "bw2";
         }
         if (n.startsWith("black") || n.startsWith("white")) {
@@ -273,7 +273,7 @@ public final class GuideLocations {
         if (n.startsWith("omega ruby") || n.startsWith("alpha sapphire")) {
             return "oras";
         }
-        if (n.startsWith("ultra sun") || n.startsWith("ultra moon")) {
+        if (n.startsWith("ultra sun") || n.startsWith("ultra moon") || n.contains("ultrasol") || n.contains("nexus")) {
             return "usum";
         }
         if (n.startsWith("sun") || n.startsWith("moon")) {

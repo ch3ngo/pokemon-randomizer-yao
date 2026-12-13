@@ -870,8 +870,11 @@ public class YaoSettings {
 
     public static final int MAX_SHOP_ITEM_COUNT = 64;
 
-    /** How many items every fully randomized shop holds. 0 leaves the number of items of each shop as it is. */
+    /** How many items every fully randomized secondary item shop holds. 0 leaves each shop as it is. */
     private int shopItemCount = 0;
+
+    /** How many items every TM shop holds. 0 leaves each TM shop as it is. */
+    private int tmShopItemCount = 0;
 
     public int getShopItemCount() {
         return shopItemCount;
@@ -883,6 +886,18 @@ public class YaoSettings {
             warnings.add("Shop item count " + count + " is not valid; using " + fixed + " instead.");
         }
         this.shopItemCount = fixed;
+    }
+
+    public int getTmShopItemCount() {
+        return tmShopItemCount;
+    }
+
+    public void setTmShopItemCount(int count) {
+        int fixed = Math.max(0, Math.min(MAX_SHOP_ITEM_COUNT, count));
+        if (fixed != count) {
+            warnings.add("TM shop item count " + count + " is not valid; using " + fixed + " instead.");
+        }
+        this.tmShopItemCount = fixed;
     }
 
     // ---------------- global level modifier (added 15/10/2026, v1.1.0) ----------------
@@ -1130,7 +1145,7 @@ public class YaoSettings {
                 && evolutionEdits.isEmpty() && evolutionRemovals.isEmpty() && evolutionScalePercent == 0
                 && statEdits.isEmpty() && incrementalMovesets && trainerItemMode == TrainerItemMode.TIERED
                 && !regularTrainersKeepItems
-                && typeEdits.isEmpty() && moveEdits.isEmpty() && shopItemCount == 0 && levelModifierPercent == 0
+                && typeEdits.isEmpty() && moveEdits.isEmpty() && shopItemCount == 0 && tmShopItemCount == 0 && levelModifierPercent == 0
                 && tmScope == TmScope.FOLLOW_ITEMS && healingMovePp == 0 && boostingMovePp == 0 && !tradeAnyPokemon
                 && !staticNoLegendaries && !staticNoUltraBeasts && !tradeNoLegendaries && !tradeNoUltraBeasts
                 && gauntletMode == GauntletMode.CAP && gauntletCap == GauntletRules.DEFAULT_CAP
@@ -1154,6 +1169,7 @@ public class YaoSettings {
         copy.typeEdits.putAll(typeEdits);
         copy.moveEdits.putAll(moveEdits);
         copy.shopItemCount = shopItemCount;
+        copy.tmShopItemCount = tmShopItemCount;
         copy.levelModifierPercent = levelModifierPercent;
         copy.tmScope = tmScope;
         copy.eggBoxCount = eggBoxCount;
@@ -1328,6 +1344,9 @@ public class YaoSettings {
         }
         if (shopItemCount != 0) {
             sb.append("shopcount=").append(shopItemCount).append('\n');
+        }
+        if (tmShopItemCount != 0) {
+            sb.append("tmshopcount=").append(tmShopItemCount).append('\n');
         }
         if (levelModifierPercent != 0) {
             sb.append("levelmod=").append(levelModifierPercent).append('\n');
@@ -1607,6 +1626,13 @@ public class YaoSettings {
                     settings.warnings.add("Unreadable shop item count skipped: \"" + abbreviate(line) + "\".");
                 } else {
                     settings.setShopItemCount(count);
+                }
+            } else if (key.equals("tmshopcount")) {
+                Integer count = parseInt(value);
+                if (count == null) {
+                    settings.warnings.add("Unreadable TM shop item count skipped: \"" + abbreviate(line) + "\".");
+                } else {
+                    settings.setTmShopItemCount(count);
                 }
             } else if (key.equals("levelmod")) {
                 Integer percent = parseInt(value);

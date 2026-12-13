@@ -3641,7 +3641,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
             try {
                 int offset = romEntry.getIntValue("AbilityNamesTextOffset");
                 List<String> cand = offset > 0 ? getStrings(false, offset + 1) : List.of();
-                abilityDescriptions = (abilityNames != null && cand.size() == abilityNames.size()) ? cand : List.of();
+                abilityDescriptions = (cand != null && cand.size() >= 100) ? cand : List.of();
             } catch (RuntimeException e) {
                 abilityDescriptions = List.of();
             }

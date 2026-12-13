@@ -163,6 +163,9 @@ final class YaoJson {
         if (in.has("shopItemCount")) {
             yao.setShopItemCount(in.integer("shopItemCount", 0));
         }
+        if (in.has("tmShopItemCount")) {
+            yao.setTmShopItemCount(in.integer("tmShopItemCount", 0));
+        }
         if (in.has("levelModifier")) {
             yao.setLevelModifierPercent(in.integer("levelModifier", 0));
         }
@@ -314,6 +317,7 @@ final class YaoJson {
         }
         out.put("moveEdits", moveEdits);
         out.put("shopItemCount", yao.getShopItemCount());
+        out.put("tmShopItemCount", yao.getTmShopItemCount());
         out.put("levelModifier", yao.getLevelModifierPercent());
         out.put("tmScope", yao.getTmScope().name().toLowerCase(Locale.ROOT));
         List<Object> evolutions = new ArrayList<>();

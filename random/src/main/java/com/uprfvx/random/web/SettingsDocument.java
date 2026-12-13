@@ -71,6 +71,7 @@ public final class SettingsDocument {
         m.put("shinyPercent", new String[]{"wild", "shiny"});
         // items
         m.put("shopItemCount", new String[]{"items", "shops"});
+        m.put("tmShopItemCount", new String[]{"items", "shops"});
         m.put("keepBasicShopItems", new String[]{"items", "customShops"});
         m.put("protectedItems", new String[]{"items", "customShops"});
         m.put("shopItems", new String[]{"items", "customShops"});

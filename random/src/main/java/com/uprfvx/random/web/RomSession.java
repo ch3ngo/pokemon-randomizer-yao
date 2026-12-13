@@ -354,7 +354,7 @@ final class RomSession {
         List<Item> romItems = rom.getItems();
         for (int id = 0; id < romItems.size(); id++) {
             Item item = romItems.get(id);
-            if (item != null && item.getName() != null && !item.getName().isBlank()) {
+            if (item != null && isUsableItemName(item.getName())) {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("id", id);
                 m.put("name", item.getName());
@@ -455,7 +455,8 @@ final class RomSession {
         }
         this.moves = moveList;
 
-        // Added (03/12/2026): localized ability names and descriptions from the loaded ROM for the ability exclusion picker.
+        // Added (03/12/2026; English descriptions added 13/12/2026): localized + English ability descriptions.
+        Map<Integer, String> enDescs = englishAbilityDescriptions();
         List<Object> abilityList = new ArrayList<>();
         if (rom.abilitiesPerSpecies() > 0) {
             List<Integer> pool = rom.getRandomizableAbilityIds();
@@ -463,10 +464,12 @@ final class RomSession {
                 for (int id : pool) {
                     String name = rom.abilityName(id);
                     if (name != null && !name.isBlank() && !name.equals("-")) {
+                        String romDesc = cleanDescription(rom.abilityDescription(id));
                         Map<String, Object> a = new LinkedHashMap<>();
                         a.put("id", id);
                         a.put("name", name);
-                        a.put("desc", cleanDescription(rom.abilityDescription(id)));
+                        a.put("desc", romDesc);
+                        a.put("descEn", enDescs.getOrDefault(id, romDesc));
                         abilityList.add(a);
                     }
                 }
@@ -475,10 +478,12 @@ final class RomSession {
                 for (int id = 1; id <= maxAb; id++) {
                     String name = rom.abilityName(id);
                     if (name != null && !name.isBlank() && !name.equals("-")) {
+                        String romDesc = cleanDescription(rom.abilityDescription(id));
                         Map<String, Object> a = new LinkedHashMap<>();
                         a.put("id", id);
                         a.put("name", name);
-                        a.put("desc", cleanDescription(rom.abilityDescription(id)));
+                        a.put("desc", romDesc);
+                        a.put("descEn", enDescs.getOrDefault(id, romDesc));
                         abilityList.add(a);
                     }
                 }
@@ -513,6 +518,84 @@ final class RomSession {
         }
         this.trainerProgress = buildTrainerProgress(rom);
         this.described = schema.describe(rom);
+    }
+
+    private static volatile Map<Integer, String> cachedEnAbilityDescs;
+
+    private static Map<Integer, String> englishAbilityDescriptions() {
+        if (cachedEnAbilityDescs != null) return cachedEnAbilityDescs;
+        Map<Integer, String> map = new LinkedHashMap<>();
+        try (var in = RomSession.class.getResourceAsStream("ability-desc-en.json")) {
+            if (in != null) {
+                String json = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                Map<String, Object> raw = Json.parseObject(json);
+                for (Map.Entry<String, Object> e : raw.entrySet()) {
+                    try {
+                        map.put(Integer.parseInt(e.getKey()), e.getValue() == null ? "" : String.valueOf(e.getValue()));
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        } catch (Exception ignored) {}
+        cachedEnAbilityDescs = map;
+        return map;
+    }
+
+    private static boolean isUsableItemName(String name) {
+        if (name == null) return false;
+        String t = name.trim();
+        if (t.isEmpty() || t.equals("-") || t.equals("--") || t.equals("-----") || t.equals("???")) return false;
+        String low = t.toLowerCase(java.util.Locale.ROOT);
+        return !low.startsWith("dummy") && !low.startsWith("unused");
+    }
+
+    /**
+     * Added (13/12/2026): rolls a fast, read-only preview of 3 starter Pokemon matching the selected starter mode
+     * from the cached species catalog without re-opening or modifying the ROM.
+     */
+    @SuppressWarnings("unchecked")
+    synchronized List<Map<String, Object>> previewStarters(com.uprfvx.random.Settings settings, long seed) {
+        if (!loaded || species.isEmpty()) return List.of();
+        int count = 3;
+        List<Map<String, Object>> pool = new ArrayList<>();
+        com.uprfvx.random.Settings.StartersMod mod = settings.getStartersMod();
+        boolean twoEvos = mod == com.uprfvx.random.Settings.StartersMod.RANDOM_WITH_TWO_EVOLUTIONS;
+        boolean basicOnly = mod == com.uprfvx.random.Settings.StartersMod.RANDOM_BASIC;
+        boolean noLeg = settings.isStartersNoLegendaries();
+        for (Object o : species) {
+            if (!(o instanceof Map<?, ?> raw)) continue;
+            Map<String, Object> sp = (Map<String, Object>) raw;
+            if (Boolean.TRUE.equals(sp.get("form"))) continue;
+            if (noLeg && Boolean.TRUE.equals(sp.get("legendary"))) continue;
+            int stages = sp.get("stages") instanceof Number n ? n.intValue() : 1;
+            if (twoEvos && stages < 3) continue;
+            if (basicOnly && !Boolean.TRUE.equals(sp.get("basic"))) continue;
+            pool.add(sp);
+        }
+        if (pool.size() < count) {
+            for (Object o : species) {
+                if (o instanceof Map<?, ?> raw && !Boolean.TRUE.equals(raw.get("form"))) {
+                    pool.add((Map<String, Object>) raw);
+                }
+            }
+        }
+        java.util.Random rng = new java.util.Random(seed ^ 0x5A7E4219B3C1L);
+        java.util.Collections.shuffle(pool, rng);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (int i = 0; i < Math.min(count, pool.size()); i++) {
+            Map<String, Object> sp = pool.get(i);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", sp.get("n"));
+            m.put("name", sp.get("name"));
+            m.put("bst", sp.getOrDefault("bst", 0));
+            List<String> types = new ArrayList<>();
+            String t1 = String.valueOf(sp.getOrDefault("type1", ""));
+            String t2 = String.valueOf(sp.getOrDefault("type2", ""));
+            if (!t1.isEmpty()) types.add(t1);
+            if (!t2.isEmpty() && !t2.equals(t1)) types.add(t2);
+            m.put("types", types);
+            out.add(m);
+        }
+        return out;
     }
 
     /** Added (13/12/2026): resolves a bundled or local real box-art image (/covers/<slug>.<ext>) if present. */
