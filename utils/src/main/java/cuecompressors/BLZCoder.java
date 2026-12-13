@@ -55,6 +55,8 @@ public class BLZCoder {
     private static final int BLZ_MAXIM = 0x01400000;
 
     private boolean arm9;
+    /** Modified from FVX (13/12/2026): when used as a library (args == null), throw instead of System.exit(0). */
+    private boolean internal;
 
     public BLZCoder(String[] args) {
 
@@ -62,6 +64,7 @@ public class BLZCoder {
 
         if (args == null) {
             // going to be used internally
+            this.internal = true;
             return;
         }
 
@@ -122,6 +125,9 @@ public class BLZCoder {
     }
 
     private void EXIT(String text) {
+        if (internal) {
+            throw new IllegalStateException("BLZ error: " + (text == null ? "unknown" : text.trim()));
+        }
         System.out.print(text);
         System.exit(0);
     }
@@ -195,7 +201,9 @@ public class BLZCoder {
                 return null;
             }
             hdr_len = pak_buffer[pak_len - 5];
-            if (hdr_len < 8 || hdr_len > 0xB) {
+            // Modified from FVX (13/12/2026): real NDS ARM9 BLZ allows header lengths up to 0xFF when tools
+            // pad ARM9 to 16/512-byte boundaries (e.g. hdr_len = 0x11 on patched Boundless Black 2 ROMs).
+            if (hdr_len < 8 || hdr_len > 0xFF) {
                 EXIT("\nBad header length\n");
                 return null;
             }
@@ -204,6 +212,10 @@ public class BLZCoder {
                 return null;
             }
             enc_len = readUnsigned(pak_buffer, pak_len - 8) & 0x00FFFFFF;
+            if (enc_len < hdr_len || enc_len > pak_len) {
+                EXIT("\nBad encoded length\n");
+                return null;
+            }
             dec_len = pak_len - enc_len;
             pak_len = enc_len - hdr_len;
             raw_len = dec_len + enc_len + inc_len;

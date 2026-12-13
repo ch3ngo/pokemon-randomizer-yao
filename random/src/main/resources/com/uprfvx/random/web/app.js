@@ -572,42 +572,85 @@ function renderGame() {
   const feature = (name, a, onText, offText) => h('div', { class: 'feature' }, h('span', { class: 'dot ' + (a.available ? 'on' : 'off') }),
     h('div', null, h('b', { text: name }), h('div', { class: 'muted', style: { fontSize: '13.5px' }, text: a.available ? onText : (a.reason || offText) })));
   const statPill = (label, value) => value ? h('span', { class: 'pill', text: label + ': ' + value }) : null;
-  const coverPalette = (() => {
+  const coverInfo = (() => {
     const n = (g.name || '').toLowerCase();
-    if (n.includes('ultra sun') || n.includes('ultrasol') || n.includes('nexus')) return ['#ff7a18', '#af002d'];
-    if (n.includes('ultra moon') || n.includes('ultraluna')) return ['#4e54c8', '#141e30'];
-    if (n.includes('sun') || n.includes('sol')) return ['#f7971e', '#d6412b'];
-    if (n.includes('moon') || n.includes('luna')) return ['#3a7bd5', '#1a237e'];
-    if (n.includes('boundless') || n.includes('black') || n.includes('negro')) return ['#232526', '#0f2027'];
-    if (n.includes('white') || n.includes('blanco')) return ['#536976', '#292e49'];
-    if (n.includes('emerald') || n.includes('esmeralda') || n.includes('leaf')) return ['#11998e', '#0f4c3a'];
-    if (n.includes('ruby') || n.includes('rub') || n.includes('fire') || n.includes('red') || n.includes('rojo') || n.includes('heart')) return ['#c31432', '#520816'];
-    if (n.includes('sapphire') || n.includes('zafir') || n.includes('blue') || n.includes('azul') || n.includes('alpha') || n.includes('diamond')) return ['#1e3c72', '#2a5298'];
-    if (n.includes('platinum') || n.includes('platino') || n.includes('silver') || n.includes('plata')) return ['#4b6cb7', '#182848'];
-    if (n.includes('gold') || n.includes('oro') || n.includes('yellow') || n.includes('amarillo')) return ['#c79016', '#5e4008'];
-    if (n.includes('pearl') || n.includes('perla')) return ['#b24592', '#4a1942'];
-    if (n.includes('crystal') || n.includes('cristal')) return ['#2193b0', '#1c4966'];
-    return ['#2b5876', '#4e4376'];
+    const ext = (g.extension || '').toLowerCase();
+    const platform = g.generation >= 6 || ext === '3ds' || ext === 'cxi' ? 'NINTENDO 3DS'
+      : g.generation >= 4 || ext === 'nds' ? 'NINTENDO DS'
+      : g.generation === 3 || ext === 'gba' ? 'GAME BOY ADVANCE'
+      : g.generation === 2 || ext === 'gbc' ? 'GAME BOY COLOR' : 'GAME BOY';
+    const spineBg = g.generation >= 6 ? '#f2f4f8' : g.generation >= 4 ? '#151926' : '#1b1f33';
+    const spineFg = g.generation >= 6 ? '#c81e2b' : '#e9edff';
+    let colors = ['#2b5876', '#4e4376', '#26e6ff'];
+    let emblem = 'pokeball';
+    if (n.includes('boundless')) { colors = ['#0d1324', '#060812', '#26e6ff']; emblem = 'prism'; }
+    else if (n.includes('nexus') || n.includes('ultra sun') || n.includes('ultrasol')) { colors = ['#ff6a00', '#7a0c2e', '#ffd166']; emblem = 'sun'; }
+    else if (n.includes('ultra moon') || n.includes('ultraluna')) { colors = ['#3a3fd8', '#0f1738', '#80d8ff']; emblem = 'moon'; }
+    else if (n.includes('sun') || n.includes('sol')) { colors = ['#f7971e', '#b33219', '#ffe082']; emblem = 'sun'; }
+    else if (n.includes('moon') || n.includes('luna')) { colors = ['#2b5fd9', '#141b4d', '#90caf9']; emblem = 'moon'; }
+    else if (n.includes('black') || n.includes('negro')) { colors = ['#181d2c', '#07090f', '#38bdf8']; emblem = 'prism'; }
+    else if (n.includes('white') || n.includes('blanco')) { colors = ['#475569', '#1e293b', '#f97316']; emblem = 'prism'; }
+    else if (n.includes('emerald') || n.includes('esmeralda') || n.includes('leaf')) { colors = ['#0f9b6e', '#063d2d', '#a7f3d0']; emblem = 'emerald'; }
+    else if (n.includes('ruby') || n.includes('rub') || n.includes('fire') || n.includes('red') || n.includes('rojo') || n.includes('heart')) { colors = ['#c81e3a', '#4a0714', '#fca5a5']; emblem = 'flame'; }
+    else if (n.includes('sapphire') || n.includes('zafir') || n.includes('blue') || n.includes('azul') || n.includes('alpha') || n.includes('diamond')) { colors = ['#1d4ed8', '#172554', '#7dd3fc']; emblem = 'wave'; }
+    else if (n.includes('platinum') || n.includes('platino') || n.includes('silver') || n.includes('plata')) { colors = ['#475569', '#0f172a', '#cbd5e1']; emblem = 'prism'; }
+    else if (n.includes('gold') || n.includes('oro') || n.includes('yellow') || n.includes('amarillo')) { colors = ['#d97706', '#451a03', '#fde68a']; emblem = 'sun'; }
+    else if (n.includes('pearl') || n.includes('perla')) { colors = ['#a21caf', '#3b0764', '#f0abfc']; emblem = 'prism'; }
+    else if (n.includes('crystal') || n.includes('cristal')) { colors = ['#0284c7', '#082f49', '#67e8f9']; emblem = 'prism'; }
+    const svgMap = {
+      sun: `<svg viewBox="0 0 80 80" width="76" height="76"><circle cx="40" cy="40" r="18" fill="${colors[2]}" opacity=".9"/><g stroke="${colors[2]}" stroke-width="3" stroke-linecap="round" opacity=".85"><line x1="40" y1="6" x2="40" y2="16"/><line x1="40" y1="64" x2="40" y2="74"/><line x1="6" y1="40" x2="16" y2="40"/><line x1="64" y1="40" x2="74" y2="40"/><line x1="16" y1="16" x2="23" y2="23"/><line x1="57" y1="57" x2="64" y2="64"/><line x1="64" y1="16" x2="57" y2="23"/><line x1="23" y1="57" x2="16" y2="64"/></g></svg>`,
+      moon: `<svg viewBox="0 0 80 80" width="76" height="76"><path d="M50 14a26 26 0 1 0 16 47A22 22 0 1 1 50 14z" fill="${colors[2]}" opacity=".92"/><circle cx="56" cy="24" r="3" fill="#fff" opacity=".8"/><circle cx="64" cy="36" r="2" fill="#fff" opacity=".7"/></svg>`,
+      prism: `<svg viewBox="0 0 80 80" width="76" height="76"><polygon points="40,8 68,40 40,72 12,40" fill="none" stroke="${colors[2]}" stroke-width="3.2" opacity=".9"/><polygon points="40,19 57,40 40,61 23,40" fill="${colors[2]}" opacity=".22"/><path d="M28 40h24M40 28v24" stroke="#fff" stroke-width="2" opacity=".6"/></svg>`,
+      emerald: `<svg viewBox="0 0 80 80" width="76" height="76"><polygon points="40,10 64,26 56,66 24,66 16,26" fill="${colors[2]}" opacity=".22" stroke="${colors[2]}" stroke-width="3"/><circle cx="40" cy="40" r="10" fill="${colors[2]}" opacity=".85"/></svg>`,
+      flame: `<svg viewBox="0 0 80 80" width="76" height="76"><path d="M40 10c10 14 20 22 20 36a20 20 0 1 1-40 0c0-10 6-18 11-24 1 6 4 9 7 10-2-8 0-16 2-22z" fill="${colors[2]}" opacity=".88"/></svg>`,
+      wave: `<svg viewBox="0 0 80 80" width="76" height="76"><circle cx="40" cy="40" r="26" fill="none" stroke="${colors[2]}" stroke-width="3" opacity=".8"/><path d="M16 44c8-10 16-10 24 0s16 10 24 0" fill="none" stroke="${colors[2]}" stroke-width="4" stroke-linecap="round"/><path d="M20 54c7-7 13-7 20 0s13 7 20 0" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".65"/></svg>`,
+      pokeball: `<svg viewBox="0 0 80 80" width="76" height="76"><circle cx="40" cy="40" r="28" fill="none" stroke="${colors[2]}" stroke-width="3.5" opacity=".85"/><line x1="12" y1="40" x2="68" y2="40" stroke="${colors[2]}" stroke-width="3.5" opacity=".85"/><circle cx="40" cy="40" r="9" fill="#0d1120" stroke="${colors[2]}" stroke-width="3.5"/></svg>`,
+    };
+    return { platform, spineBg, spineFg, colors, svg: svgMap[emblem] || svgMap.pokeball };
   })();
   const boxArt = h('div', {
+    class: 'game-box-cover',
     style: {
-      width: '124px', minWidth: '124px', height: '148px', borderRadius: '14px',
-      background: 'linear-gradient(145deg,' + coverPalette[0] + ',' + coverPalette[1] + ')',
-      border: '1px solid rgba(255,255,255,.18)', boxShadow: '0 10px 26px rgba(0,0,0,.35)',
-      padding: '10px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
-      position: 'relative', overflow: 'hidden', flexShrink: '0',
+      width: '150px', minWidth: '150px', height: '192px', borderRadius: '12px',
+      display: 'flex', overflow: 'hidden', flexShrink: '0',
+      border: '1px solid rgba(255,255,255,.22)',
+      boxShadow: '0 14px 32px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,255,255,.25)',
+      background: '#0b0e18', position: 'relative',
     },
   },
-    h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px', fontWeight: '700', letterSpacing: '.06em', color: 'rgba(255,255,255,.85)' } },
-      h('span', { text: 'GEN ' + g.generation }),
-      /^[A-Z0-9]{4}$/.test(g.code || '') ? h('span', { text: g.code }) : null),
-    h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'center', flex: '1' } },
-      g.iconDataUrl
-        ? h('img', { src: g.iconDataUrl, alt: g.name || 'ROM icon', style: { width: '56px', height: '56px', imageRendering: 'pixelated', borderRadius: '8px', background: 'rgba(0,0,0,.22)', padding: '4px' } })
-        : h('div', { style: { width: '48px', height: '48px', borderRadius: '50%', border: '3px solid rgba(255,255,255,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,.08)' } },
-            h('div', { style: { width: '14px', height: '14px', borderRadius: '50%', border: '3px solid rgba(255,255,255,.75)', background: 'rgba(255,255,255,.2)' } }))),
-    h('div', { style: { fontSize: '11px', fontWeight: '700', lineHeight: '1.2', color: '#fff', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' }, 'data-no-i18n': true, text: g.name || 'Pokemon' }),
-    !g.integrity.clean ? h('div', { style: { fontSize: '9px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '.05em', textAlign: 'center', color: '#ffd166', marginTop: '2px' }, text: 'ROM Hack / Mod' }) : null);
+    // Left platform spine strip (like a real DS / 3DS / GBA game box)
+    h('div', {
+      style: {
+        width: '22px', background: coverInfo.spineBg, color: coverInfo.spineFg,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        borderRight: '1px solid rgba(255,255,255,.14)', flexShrink: '0',
+      },
+    }, h('span', {
+      style: {
+        writingMode: 'vertical-rl', transform: 'rotate(180deg)',
+        fontSize: '8.5px', fontWeight: '800', letterSpacing: '.1em', whiteSpace: 'nowrap',
+      },
+      'data-no-i18n': true, text: coverInfo.platform,
+    })),
+    // Front cover art surface
+    h('div', {
+      style: {
+        flex: '1', position: 'relative', padding: '10px 9px',
+        background: 'linear-gradient(155deg,' + coverInfo.colors[0] + ' 0%,' + coverInfo.colors[1] + ' 100%)',
+        display: 'flex', flexDirection: 'column', justifyContent: 'space-between', overflow: 'hidden',
+      },
+    },
+      // Glossy diagonal case reflection
+      h('div', { style: { position: 'absolute', inset: '0', background: 'linear-gradient(125deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,0) 42%)', pointerEvents: 'none' } }),
+      h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '9.5px', fontWeight: '700', letterSpacing: '.06em', color: 'rgba(255,255,255,.88)', position: 'relative', zIndex: '1' } },
+        h('span', { text: 'GEN ' + g.generation }),
+        /^[A-Z0-9]{4}$/.test(g.code || '') ? h('span', { text: g.code }) : null),
+      h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'center', flex: '1', position: 'relative', zIndex: '1' } },
+        h('div', { html: coverInfo.svg, style: { display: 'flex', alignItems: 'center', justifyContent: 'center', filter: 'drop-shadow(0 4px 12px rgba(0,0,0,.4))' } }),
+        g.iconDataUrl ? h('img', { src: g.iconDataUrl, alt: g.name || 'ROM icon', style: { position: 'absolute', right: '0', bottom: '0', width: '34px', height: '34px', imageRendering: 'pixelated', borderRadius: '6px', background: 'rgba(0,0,0,.45)', border: '1px solid rgba(255,255,255,.3)', padding: '2px' } }) : null),
+      h('div', { style: { position: 'relative', zIndex: '1', textAlign: 'center' } },
+        h('div', { style: { fontSize: '11.5px', fontWeight: '800', lineHeight: '1.18', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,.6)', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' }, 'data-no-i18n': true, text: g.name || 'Pokemon' }),
+        !g.integrity.clean ? h('div', { style: { fontSize: '8.5px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '.06em', color: '#ffd166', marginTop: '3px', background: 'rgba(0,0,0,.35)', borderRadius: '4px', padding: '1px 4px', display: 'inline-block' }, text: 'ROM Hack / Mod' }) : null)));
   root.append(
     h('div', { class: 'row', style: { gap: '18px', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap' } },
       boxArt,
