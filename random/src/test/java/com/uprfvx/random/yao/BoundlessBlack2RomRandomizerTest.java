@@ -58,8 +58,12 @@ class BoundlessBlack2RomRandomizerTest {
             assertNull(rom.getSpecies().get(650));
             assertNull(rom.getSpecies().get(709));
 
+            // Supported expanded subsystems (13/12/2026)
+            assertTrue(rom.hasShopSupport());
+            assertTrue(rom.hasMoveTutors());
+            assertEquals(3, rom.getStarters().size());
+            assertEquals(95, rom.getTMMoves().size());
             // Safe disables on custom hack
-            assertFalse(rom.hasShopSupport());
             assertFalse(rom.hasTypeEffectivenessSupport());
             assertFalse(rom.hasPokemonPaletteSupport());
             assertFalse(rom.canChangeStaticPokemon());

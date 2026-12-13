@@ -535,16 +535,22 @@ public class NDSRom {
                 arm9 = newarm9;
             }
             // Compression?
+            // Modified from FVX (13/12/2026): allow padded BLZ trailers (hdrLen up to 0xFF, e.g. 0x11 in ROM hacks).
             arm9_compressed = false;
             arm9_szoffset = 0;
-            if (((int) arm9[arm9.length - 5]) >= 0x08 && ((int) arm9[arm9.length - 5]) <= 0x0B) {
+            int blzHdrLen = arm9[arm9.length - 5] & 0xFF;
+            if (blzHdrLen >= 0x08 && blzHdrLen <= 0xFF) {
                 int compSize = readFromByteArr(arm9, arm9.length - 8, 3);
-                if (compSize > (arm9.length * 9 / 10) && compSize < (arm9.length * 11 / 10)) {
+                int incLen = readFromByteArr(arm9, arm9.length - 4, 4);
+                if (compSize > (arm9.length * 9 / 10) && compSize < (arm9.length * 11 / 10)
+                        && incLen > 0 && incLen < 0x400000) {
                     arm9_compressed = true;
                     byte[] compLength = new byte[4];
                     writeToByteArr(compLength, 0, 4, arm9.length + arm9_ramoffset);
                     List<Integer> foundOffsets = RomFunctions.search(arm9, compLength);
                     if (foundOffsets.size() == 1) {
+                        arm9_szoffset = foundOffsets.get(0);
+                    } else if (foundOffsets.size() > 1) {
                         arm9_szoffset = foundOffsets.get(0);
                     } else {
                         throw new RomIOException("Could not read ARM9 size offset. May be a bad ROM.");

@@ -200,7 +200,7 @@ final class RomSession {
             integrity.put("knownHack", true);
             integrity.put("hackLabel", boundless ? "Boundless Black 2 profile (beta)" : "UltraSol Nexus profile (beta)");
             integrity.put("text", boundless
-                    ? "Recognized Boundless Black 2 v1.0.8 layout (1,025 species, 414 abilities, 920 moves). Stats, types, abilities, evolutions, movesets, TMs, trainers, wilds and items are supported. Starters, static gifts, shops, move tutors, palettes and type-chart edits are disabled automatically to protect hack scripts."
+                    ? "Recognized Boundless Black 2 v1.0.8 layout (1,025 species, 414 abilities, 920 moves). Stats, types, abilities, evolutions, movesets, egg moves, TMs, move tutors, starters, shops, in-game trades, field and pickup items, trainers and wilds are supported. Only static script gifts, Pokemon palettes, type-chart edits, trainer text and retail ARM9 code patches are disabled to protect custom hack scripts."
                     : "Recognized UltraSol Nexus expanded Gen 7 layout (1,025 species, 304 forms, 920 moves). Supported randomizers run using the verified expanded profile; incompatible retail-only tweaks are skipped automatically.");
         } else {
             integrity.put("clean", report.isClean());
