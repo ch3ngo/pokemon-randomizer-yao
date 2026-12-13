@@ -567,7 +567,7 @@ final class RomSession {
             if (Boolean.TRUE.equals(sp.get("form"))) continue;
             if (noLeg && Boolean.TRUE.equals(sp.get("legendary"))) continue;
             int stages = sp.get("stages") instanceof Number n ? n.intValue() : 1;
-            if (twoEvos && stages < 3) continue;
+            if (twoEvos && (!Boolean.TRUE.equals(sp.get("basic")) || stages < 3)) continue;
             if (basicOnly && !Boolean.TRUE.equals(sp.get("basic"))) continue;
             pool.add(sp);
         }
