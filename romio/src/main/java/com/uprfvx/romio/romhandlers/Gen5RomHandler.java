@@ -2137,7 +2137,8 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
     @Override
     public boolean hasStaticMusicFix() {
-        return romEntry.getTweakFile("NewIndexToMusicTweak") != null;
+        String tweak = romEntry.getTweakFile("NewIndexToMusicTweak");
+        return !boundlessProfile && tweak != null && !tweak.isEmpty();
     }
 
     @Override
@@ -3485,7 +3486,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
     @Override
     public boolean canChangeStaticPokemon() {
-        return !boundlessProfile && super.canChangeStaticPokemon();
+        return super.canChangeStaticPokemon();
     }
 
     @Override

@@ -61,12 +61,12 @@ class BoundlessBlack2RomRandomizerTest {
             // Supported expanded subsystems (13/12/2026)
             assertTrue(rom.hasShopSupport());
             assertTrue(rom.hasMoveTutors());
+            assertTrue(rom.canChangeStaticPokemon());
             assertEquals(3, rom.getStarters().size());
             assertEquals(95, rom.getTMMoves().size());
             // Safe disables on custom hack
             assertFalse(rom.hasTypeEffectivenessSupport());
             assertFalse(rom.hasPokemonPaletteSupport());
-            assertFalse(rom.canChangeStaticPokemon());
 
             // 2. Randomize core data (stats, types, abilities, wilds, trainers, movesets, TMs) and save
             var settings = new SettingsSchema().build(Map.of(
