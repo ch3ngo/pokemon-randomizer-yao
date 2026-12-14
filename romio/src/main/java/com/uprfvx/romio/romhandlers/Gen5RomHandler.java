@@ -4468,6 +4468,43 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         return DsHealPartyPatch.apply(arm9);
     }
 
+    @Override
+    public int replaceScriptedGiftItems(Set<Integer> targetItemIds, java.util.function.IntSupplier replacementSupplier) {
+        if (scriptNarc == null || scriptNarc.files == null || targetItemIds == null || targetItemIds.isEmpty() || replacementSupplier == null) {
+            return 0;
+        }
+        int replaced = 0;
+        for (int fi = 0; fi < scriptNarc.files.size(); fi++) {
+            byte[] b = scriptNarc.files.get(fi);
+            if (b == null || b.length < 16) continue;
+            boolean changed = false;
+            for (int off = 0; off + 16 <= b.length; off++) {
+                // Gen 5 GiveItem pattern: SetVar(0x8000, item) SetVar(0x8001, qty) CallStd(0x0AF5/0x07E4/0x07E5)
+                if (b[off] == 0x2A && b[off + 1] == 0x00 && b[off + 2] == 0x00 && b[off + 3] == (byte) 0x80
+                        && b[off + 6] == 0x2A && b[off + 7] == 0x00 && b[off + 8] == 0x01 && b[off + 9] == (byte) 0x80
+                        && b[off + 12] == 0x1C && b[off + 13] == 0x00) {
+                    int std = (b[off + 14] & 0xFF) | ((b[off + 15] & 0xFF) << 8);
+                    if (std == 0x0AF5 || std == 0x07E4 || std == 0x07E5) {
+                        int itemId = (b[off + 4] & 0xFF) | ((b[off + 5] & 0xFF) << 8);
+                        if (targetItemIds.contains(itemId)) {
+                            int nextId = replacementSupplier.getAsInt();
+                            if (nextId > 0) {
+                                b[off + 4] = (byte) (nextId & 0xFF);
+                                b[off + 5] = (byte) ((nextId >> 8) & 0xFF);
+                                replaced++;
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if (changed) {
+                scriptNarc.files.set(fi, b);
+            }
+        }
+        return replaced;
+    }
+
     /** Modified from FVX (10/10/2026): adjustable shiny chance, see {@link DsShinyPatch}. */
     @Override
     public FeatureAvailability checkShinyChance() {

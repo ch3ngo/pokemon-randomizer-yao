@@ -42,6 +42,7 @@ public final class SettingsDocument {
         m.put("earlyPlayerMega", new String[]{"pokemon", "megaEvolution"});
         m.put("earlyPlayerMegaMilestone", new String[]{"pokemon", "megaEvolution"});
         m.put("disableEnemyMegas", new String[]{"difficulty", "megaFinale"});
+        m.put("lockeReviveReplacements", new String[]{"gamemodes", "locke"});
         // moves
         m.put("moveEdits", new String[]{"moves", "moveModifier"});
         m.put("healingMovePp", new String[]{"moves", "movePpCaps"});

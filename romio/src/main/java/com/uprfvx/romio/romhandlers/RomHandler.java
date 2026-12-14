@@ -213,6 +213,15 @@ public interface RomHandler {
         return FeatureAvailability.no("Accepting any species in NPC trades is not supported for this game's layout yet.");
     }
 
+    /**
+     * Added (14/12/2026): Replaces scripted NPC gift items whose item ID is in {@code targetItemIds}
+     * in-place with an item ID supplied by {@code replacementSupplier}. Returns how many scripted gifts changed.
+     */
+    default int replaceScriptedGiftItems(java.util.Set<Integer> targetItemIds,
+                                         java.util.function.IntSupplier replacementSupplier) {
+        return 0;
+    }
+
     /** Modified from FVX (23/10/2026): player access is separate from adding NPC Mega stones. */
     /** Added 23/10/2026: strict progression caps, including EXP and Rare Candy. */
     default FeatureAvailability checkHardLevelCaps() {

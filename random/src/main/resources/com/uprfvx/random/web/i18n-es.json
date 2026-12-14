@@ -1265,5 +1265,15 @@
   "Static and trade Pokemon": "Pokémon estáticos e intercambios",
   "Filter legendaries and mythicals from static gifts and in-game trades, or allow offering any Pokemon.": "Filtra legendarios y singulares de regalos estáticos e intercambios, o permite ofrecer cualquier Pokémon.",
   "Static and gift encounters": "Encuentros estáticos y regalos",
-  "In-game trades": "Intercambios del juego"
+  "In-game trades": "Intercambios del juego",
+  "Like Soft-locke, and revival items are removed from shops, field items, pickup, and scripted NPC gifts (Gen 5).": "Como Soft-locke, y además elimina los objetos de revivir de tiendas, objetos del suelo, Recogida y regalos de NPC (Gen 5).",
+  "Random field items is active: revive items (including scripted NPC gifts) will be replaced with random items.": "Objetos del suelo en random está activo: los objetos de revivir (incluidos regalos de NPC) se sustituirán por objetos random.",
+  "Replace revive items with (pick 1 or more)": "Sustituir objetos de revivir por (elige 1 o más)",
+  "Hyper Potion": "Hiperpoción",
+  "Super Potion": "Superpoción",
+  "Max Potion": "Poción Máxima",
+  "Full Restore": "Restaurar Todo",
+  "Ultra Ball": "Ultra Ball",
+  "Rare Candy": "Carameloraro",
+  "In Gen 5 (BW/BW2/Boundless Black 2), scripted NPC revive gifts are also replaced. A fainted Pokemon left in a PC box is still restored when taken out, so a dead Pokemon must stay boxed.": "En Gen 5 (BW/BW2/Boundless Black 2) también se sustituyen los Revivir regalados por NPC. Un Pokémon debilitado en el PC sigue curándose al sacarlo, así que debe quedarse en la caja."
 }

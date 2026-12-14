@@ -152,7 +152,7 @@ function defaultYao() {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
     boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
     incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
-    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0, levelModifier: 0, tmScope: 'follow',
+    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, lockeReviveReplacements: [25], hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0, levelModifier: 0, tmScope: 'follow',
     excludedAbilities: [], excludedMovesAll: [], excludedMovesTms: [], excludedMovesTutors: [], excludedMovesLearnsets: [],
     independentSectionSeeds: true, starterReroll: 0,
     eggBox: { count: 0, legendary: 'any', stages: [], basicOnly: false, duplicates: false },
@@ -1562,12 +1562,29 @@ function buildYaoCards() {
   // --- locke
   const lockeCard = (() => {
     const box = h('div', { class: 'stack' });
+    const REPLACEMENTS = [
+      [25, 'Hyper Potion'], [26, 'Super Potion'], [24, 'Max Potion'],
+      [23, 'Full Restore'], [2, 'Ultra Ball'], [50, 'Rare Candy']
+    ];
     const draw = () => {
+      const randItems = S.values.fieldItemsMod && S.values.fieldItemsMod !== 'UNCHANGED';
+      const chosen = Array.isArray(y.lockeReviveReplacements) && y.lockeReviveReplacements.length ? y.lockeReviveReplacements : [25];
+      const repSection = y.locke === 'full' ? (randItems
+        ? h('div', { class: 'notice', text: 'Random field items is active: revive items (including scripted NPC gifts) will be replaced with random items.' })
+        : h('div', { class: 'stack' },
+            h('label', { class: 'field', text: 'Replace revive items with (pick 1 or more)' }),
+            h('div', { class: 'row wrap' }, ...REPLACEMENTS.map(([id, label]) =>
+              h('button', { class: 'chip' + (chosen.includes(id) ? ' on' : ''), type: 'button', text: label, onclick: () => {
+                const next = chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id];
+                y.lockeReviveReplacements = next.length ? next : [25];
+                save(); draw();
+              } }))))) : null;
       box.replaceChildren(
         segControl([{ value: 'none', label: 'Off' }, { value: 'soft', label: 'Soft-locke' }, { value: 'full', label: 'Locke' }], y.locke, (v) => { y.locke = v; save(); draw(); }, false),
-        h('div', { class: 'muted', style: { fontSize: '14px' }, text: y.locke === 'none' ? 'Normal rules.' : y.locke === 'soft' ? 'Pokemon Centers and whiting out no longer revive fainted Pokemon. Revive items stay.' : 'Like Soft-locke, and revival items are removed from shops, field items and pickup.' }),
+        h('div', { class: 'muted', style: { fontSize: '14px' }, text: y.locke === 'none' ? 'Normal rules.' : y.locke === 'soft' ? 'Pokemon Centers and whiting out no longer revive fainted Pokemon. Revive items stay.' : 'Like Soft-locke, and revival items are removed from shops, field items, pickup, and scripted NPC gifts (Gen 5).' }),
+        repSection,
         y.locke !== 'none' && !f.lockeCenters.available ? reasonNotice('Pokemon Center changes are unavailable for this game.', f.lockeCenters.reason, 'Only the item rules apply.') : null,
-        y.locke !== 'none' ? h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'Items given by story scripts cannot be changed, and a fainted Pokemon left in a PC box is restored when taken out, so a dead Pokemon must stay boxed.' }) : null);
+        y.locke !== 'none' ? h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'In Gen 5 (BW/BW2/Boundless Black 2), scripted NPC revive gifts are also replaced. A fainted Pokemon left in a PC box is still restored when taken out, so a dead Pokemon must stay boxed.' }) : null);
     };
     draw();
     const lockePill = f.lockeCenters.available ? availabilityPill(f.lockeCenters) : h('span', { class: 'pill warn', title: f.lockeCenters.reason, text: 'Items only for this game' });

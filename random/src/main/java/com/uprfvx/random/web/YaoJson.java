@@ -46,6 +46,11 @@ final class YaoJson {
             yao.setEarlyPlayerMegaMilestone(in.string("earlyPlayerMegaMilestone", "start"));
         }
         yao.setDisableEnemyMegas(in.bool("disableEnemyMegas", false));
+        for (Object id : in.list("lockeReviveReplacements")) {
+            if (id instanceof Number n) {
+                yao.addLockeReviveReplacement(n.intValue());
+            }
+        }
         yao.setHardLevelCaps(in.bool("hardLevelCaps", false));
         yao.setSpoilerFreeAbilityCapsule(in.bool("spoilerFreeAbilityCapsule", false));
         yao.setBoostingMovePp(in.integer("boostingMovePp", 0));
@@ -260,6 +265,7 @@ final class YaoJson {
         out.put("earlyPlayerMega", yao.isEarlyPlayerMega());
         out.put("earlyPlayerMegaMilestone", yao.getEarlyPlayerMegaMilestone());
         out.put("disableEnemyMegas", yao.isDisableEnemyMegas());
+        out.put("lockeReviveReplacements", new ArrayList<>(yao.getLockeReviveReplacements()));
         out.put("hardLevelCaps", yao.isHardLevelCaps());
         out.put("spoilerFreeAbilityCapsule", yao.isSpoilerFreeAbilityCapsule());
         out.put("boostingMovePp", yao.getBoostingMovePp());

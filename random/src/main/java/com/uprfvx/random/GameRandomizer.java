@@ -775,8 +775,10 @@ public class GameRandomizer {
             return;
         }
         try {
+            boolean randomItemsOn = settings.getFieldItemsMod() != Settings.FieldItemsMod.UNCHANGED;
             for (String note : com.uprfvx.random.yao.LockeModeApplier.apply(romHandler, yao.getLockeMode(),
-                    yao.isCodePatchesAccepted())) {
+                    yao.isCodePatchesAccepted(), randomItemsOn, yao.getLockeReviveReplacements(),
+                    randomSource.getNonCosmetic())) {
                 yao.addRunNote(note);
             }
         } catch (RuntimeException e) {

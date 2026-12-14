@@ -74,7 +74,8 @@ public class Settings {
     private boolean randomizeIntroMon;
     private boolean limitPokemon;
     private boolean banIrregularAltFormes;
-    private boolean banPrematureEvos;
+    // Modified from FVX (14/12/2026): default ON so low-level wild/trainer slots do not roll premature final evolutions unless opted out.
+    private boolean banPrematureEvos = true;
     private boolean dualTypeOnly;
 
     public enum BSTMod {

@@ -138,6 +138,15 @@ public class YaoSettings {
     private boolean hardLevelCaps = false;
     public boolean isHardLevelCaps() { return hardLevelCaps; }
     public void setHardLevelCaps(boolean value) { hardLevelCaps = value; }
+    private final List<Integer> lockeReviveReplacements = new ArrayList<>();
+    public List<Integer> getLockeReviveReplacements() { return Collections.unmodifiableList(lockeReviveReplacements); }
+    public void clearLockeReviveReplacements() { lockeReviveReplacements.clear(); }
+    public void addLockeReviveReplacement(int itemId) {
+        if (itemId > 0 && !lockeReviveReplacements.contains(itemId)) {
+            lockeReviveReplacements.add(itemId);
+        }
+    }
+
     private boolean earlyPlayerMega = false;
     private String earlyPlayerMegaMilestone = "start";
     private boolean disableEnemyMegas = false;
@@ -1205,6 +1214,7 @@ public class YaoSettings {
         copy.regularTrainersKeepItems = regularTrainersKeepItems;
         copy.stoneEvolutionsAlsoLevel = stoneEvolutionsAlsoLevel;
         copy.stoneEvolutionLearnsets = stoneEvolutionLearnsets;
+        copy.lockeReviveReplacements.addAll(lockeReviveReplacements);
         copy.earlyPlayerMega = earlyPlayerMega;
         copy.earlyPlayerMegaMilestone = earlyPlayerMegaMilestone;
         copy.disableEnemyMegas = disableEnemyMegas;
@@ -1293,6 +1303,7 @@ public class YaoSettings {
             sb.append("stonelevel=1\n");
         }
         if (stoneEvolutionLearnsets) sb.append("stonelearnsets=1\n");
+        if (!lockeReviveReplacements.isEmpty()) sb.append("locke.replace=").append(joinInts(lockeReviveReplacements)).append('\n');
         if (disableEnemyMegas) sb.append("megafinale.disable=1\n");
         if (earlyPlayerMega) {
             sb.append("megaplayer.early=1\n");
@@ -1529,6 +1540,10 @@ public class YaoSettings {
                 settings.movesetsDropWeakLate = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
             } else if (key.equals("moves.allowstatus")) {
                 settings.movesetsAllowStatus = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
+            } else if (key.equals("locke.replace")) {
+                for (int id : parseIntList(value)) {
+                    settings.addLockeReviveReplacement(id);
+                }
             } else if (key.equals("megafinale.disable")) {
                 settings.disableEnemyMegas = value.equals("1") || value.equalsIgnoreCase("true");
             } else if (key.equals("megaplayer.early")) {

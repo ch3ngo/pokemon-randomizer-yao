@@ -41,6 +41,11 @@ public final class LockeModeApplier {
             Set.of(ItemIDs.revive, ItemIDs.maxRevive, ItemIDs.revivalHerb, ItemIDs.sacredAsh);
 
     public static List<String> apply(RomHandler rom, YaoSettings.LockeMode mode, boolean codePatchesAccepted) {
+        return apply(rom, mode, codePatchesAccepted, false, List.of(), new java.util.Random(0L));
+    }
+
+    public static List<String> apply(RomHandler rom, YaoSettings.LockeMode mode, boolean codePatchesAccepted,
+                                     boolean randomItemsOn, List<Integer> chosenReplacementIds, java.util.Random rng) {
         List<String> notes = new ArrayList<>();
         if (mode == null || mode == YaoSettings.LockeMode.NONE) {
             return notes;
@@ -49,7 +54,7 @@ public final class LockeModeApplier {
 
         if (mode == YaoSettings.LockeMode.FULL) {
             try {
-                removeReviveItems(rom, notes);
+                removeReviveItems(rom, notes, randomItemsOn, chosenReplacementIds, rng == null ? new java.util.Random(0L) : rng);
             } catch (RuntimeException e) {
                 notes.add(label + ": the revive items could not be removed (" + e + ").");
             }
@@ -70,13 +75,41 @@ public final class LockeModeApplier {
         return notes;
     }
 
-    private static void removeReviveItems(RomHandler rom, List<String> notes) {
+    private static List<Item> buildReplacementPool(RomHandler rom, boolean randomItemsOn, List<Integer> chosenIds) {
         List<Item> allItems = rom.getItems();
-        Item replacement = ItemIDs.hyperPotion < allItems.size() ? allItems.get(ItemIDs.hyperPotion) : null;
-        if (replacement == null) {
+        List<Item> pool = new ArrayList<>();
+        if (randomItemsOn) {
+            for (Item it : rom.getAllowedItems()) {
+                if (it != null && it.getId() > 0 && !it.isTM() && !REVIVE_ITEMS.contains(it.getId())
+                        && it.getName() != null && !it.getName().isBlank() && !it.getName().equals("???")) {
+                    pool.add(it);
+                }
+            }
+        }
+        if (pool.isEmpty() && chosenIds != null) {
+            for (int id : chosenIds) {
+                if (id > 0 && id < allItems.size() && !REVIVE_ITEMS.contains(id)) {
+                    Item it = allItems.get(id);
+                    if (it != null && it.getName() != null && !it.getName().isBlank()) {
+                        pool.add(it);
+                    }
+                }
+            }
+        }
+        if (pool.isEmpty() && ItemIDs.hyperPotion < allItems.size() && allItems.get(ItemIDs.hyperPotion) != null) {
+            pool.add(allItems.get(ItemIDs.hyperPotion));
+        }
+        return pool;
+    }
+
+    private static void removeReviveItems(RomHandler rom, List<String> notes, boolean randomItemsOn,
+                                          List<Integer> chosenIds, java.util.Random rng) {
+        List<Item> pool = buildReplacementPool(rom, randomItemsOn, chosenIds);
+        if (pool.isEmpty()) {
             notes.add("Locke mode (experimental): no replacement item exists in this game, the revive items were left in place.");
             return;
         }
+        java.util.function.Supplier<Item> pick = () -> pool.size() == 1 ? pool.get(0) : pool.get(rng.nextInt(pool.size()));
 
         int shopsRemoved = 0;
         int shopsSwapped = 0;
@@ -92,7 +125,7 @@ public final class LockeModeApplier {
                             items.remove(i);
                             shopsRemoved++;
                         } else {
-                            items.set(i, replacement);
+                            items.set(i, pick.get());
                             shopsSwapped++;
                         }
                     }
@@ -108,7 +141,7 @@ public final class LockeModeApplier {
             List<Item> field = new ArrayList<>(rom.getFieldItems());
             for (int i = 0; i < field.size(); i++) {
                 if (field.get(i) != null && REVIVE_ITEMS.contains(field.get(i).getId())) {
-                    field.set(i, replacement);
+                    field.set(i, pick.get());
                     fieldReplaced++;
                 }
             }
@@ -125,7 +158,7 @@ public final class LockeModeApplier {
             List<PickupItem> updated = new ArrayList<>();
             for (PickupItem p : current) {
                 if (p.getItem() != null && REVIVE_ITEMS.contains(p.getItem().getId())) {
-                    PickupItem swapped = new PickupItem(replacement);
+                    PickupItem swapped = new PickupItem(pick.get());
                     for (int j = 0; j < PickupItem.PROBABILITY_SLOTS; j++) {
                         swapped.getProbabilities()[j] = p.getProbabilities()[j];
                     }
@@ -142,9 +175,18 @@ public final class LockeModeApplier {
             // no pickup table in this game
         }
 
-        notes.add("Locke mode (experimental): revive items removed from " + shopsRemoved + " shop slot(s), swapped for a "
-                + replacement.getName() + " in " + shopsSwapped + " more, replaced in " + fieldReplaced
-                + " field item(s) and " + pickupReplaced + " pickup slot(s). Items handed over by scripts "
-                + "(gifts) cannot be changed.");
+        int scriptReplaced = 0;
+        try {
+            scriptReplaced = rom.replaceScriptedGiftItems(REVIVE_ITEMS, () -> pick.get().getId());
+        } catch (RuntimeException e) {
+            // script gift replacement not supported or failed cleanly
+        }
+
+        String repLabel = randomItemsOn ? "random items"
+                : (pool.size() == 1 ? pool.get(0).getName() : pool.size() + " chosen replacement items");
+        notes.add("Locke mode (experimental): revive items removed from " + shopsRemoved + " shop slot(s), swapped for "
+                + repLabel + " in " + shopsSwapped + " more, replaced in " + fieldReplaced
+                + " field item(s), " + pickupReplaced + " pickup slot(s), and " + scriptReplaced
+                + " scripted NPC gift(s).");
     }
 }
