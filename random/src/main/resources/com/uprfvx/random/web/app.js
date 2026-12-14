@@ -1295,7 +1295,7 @@ function yaoCardsForSection(id, cards) {
     case 'general': return [cards.levelCard];
     case 'pokemon': return [cards.boostCard, cards.statEditCard, cards.excludedAbilitiesCard, cards.evoCard, cards.fullEvoCard, cards.stoneCard, cards.evoScaleCard];
     case 'moves': return [cards.moveEditCard, cards.movePpCard, cards.excludedMovesCard];
-    case 'wild': return [cards.staticNoLegendariesCard, cards.eggCard, cards.tradeRulesCard, cards.shinyCard];
+    case 'wild': return [cards.staticAndTradeCard, cards.eggCard, cards.shinyCard];
     case 'items': return [cards.shopCard, cards.tmScopeCard, cards.abilityCapsuleCard];
     case 'difficulty': return [cards.difficultyPresetCard, cards.gauntletCard, cards.itemsCard, cards.battleRulesCard, cards.megaCard, cards.earlyPlayerMegaCard, cards.hardLevelCapsCard];
     case 'gamemodes': return [cards.lockeCard];
@@ -1392,7 +1392,7 @@ function renderRandomizerContent() {
     if (!q && sec.id === 'pokemon' && yaoCards) {
       shown += renderPokemonSection(content, sec, byId, yaoCards);
     } else if (!q && sec.id === 'wild' && yaoCards) {
-      shown += renderSectionWithAttachments(content, sec, byId, { static: [yaoCards.staticNoLegendariesCard, yaoCards.eggCard], trades: [yaoCards.tradeRulesCard] }, [yaoCards.shinyCard]);
+      shown += renderSectionWithAttachments(content, sec, byId, { static: [yaoCards.staticAndTradeCard, yaoCards.eggCard] }, [yaoCards.shinyCard]);
     } else if (!q && sec.id === 'moves' && yaoCards) {
       shown += renderSectionWithAttachments(content, sec, byId, { movedata: [yaoCards.moveEditCard, yaoCards.movePpCard, yaoCards.excludedMovesCard] }, []);
     } else if (!q && sec.id === 'items' && yaoCards) {
@@ -2395,49 +2395,44 @@ function buildYaoCards() {
   // The underlying feature (DsPlayerSprites, the CLI's --player-sprite and --player-sprite-female flags,
   // /api/player-sprites/export) is untouched and still usable from the CLI. Do not expose spriteCard anywhere
   // in this interface without checking with the user first.
-  const staticNoLegendariesCard = (() => {
-    const leg = h('input', { type: 'checkbox', 'aria-label': 'Exclude legendaries and mythicals from static and gift Pokemon' });
-    leg.checked = !!y.staticNoLegendaries;
-    leg.addEventListener('change', () => { y.staticNoLegendaries = leg.checked; save(); });
+  // --- unified static and trade Pokemon card (merged 14/12/2026)
+  const staticAndTradeCard = (() => {
+    const sLeg = h('input', { type: 'checkbox', 'aria-label': 'Exclude legendaries and mythicals from static and gift Pokemon' });
+    sLeg.checked = !!y.staticNoLegendaries;
+    sLeg.addEventListener('change', () => { y.staticNoLegendaries = sLeg.checked; save(); });
+    const tLeg = h('input', { type: 'checkbox', 'aria-label': 'Exclude legendaries and mythicals from in-game trades' });
+    tLeg.checked = !!y.tradeNoLegendaries;
+    tLeg.addEventListener('change', () => { y.tradeNoLegendaries = tLeg.checked; save(); });
     const rows = [
+      h('div', { class: 'faint', style: { fontSize: '12px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '.06em' }, text: 'Static and gift encounters' }),
       h('div', { class: 'opt' },
         h('div', { class: 'name' }, h('span', { class: 't', text: 'Exclude legendaries and mythicals' }),
           infoButton('Removes legendaries and mythicals from the replacement pool for static and gift Pokemon. Falls back automatically if no eligible species remain.')),
-        h('label', { class: 'switch' }, leg, h('span', { class: 'track' }), h('span', { class: 'thumb' })))
+        h('label', { class: 'switch' }, sLeg, h('span', { class: 'track' }), h('span', { class: 'thumb' })))
     ];
     if (S.rom && S.rom.generation >= 7) {
-      const ub = h('input', { type: 'checkbox', 'aria-label': 'Exclude Ultra Beasts from static and gift Pokemon' });
-      ub.checked = !!y.staticNoUltraBeasts;
-      ub.addEventListener('change', () => { y.staticNoUltraBeasts = ub.checked; save(); });
+      const sUb = h('input', { type: 'checkbox', 'aria-label': 'Exclude Ultra Beasts from static and gift Pokemon' });
+      sUb.checked = !!y.staticNoUltraBeasts;
+      sUb.addEventListener('change', () => { y.staticNoUltraBeasts = sUb.checked; save(); });
       rows.push(h('div', { class: 'opt' },
         h('div', { class: 'name' }, h('span', { class: 't', text: 'Also exclude Ultra Beasts' }),
           infoButton('Also removes Ultra Beasts from the static and gift replacement pool in Gen 7.')),
-        h('label', { class: 'switch' }, ub, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
+        h('label', { class: 'switch' }, sUb, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
     }
-    return h('div', { class: 'card stack' },
-      sectionHead('Static and gift pool filters', 'Keep legendaries, mythicals or Ultra Beasts out of randomized static encounters and gifts.'),
-      ...rows);
-  })();
-
-  // --- unified in-game trade rules card (merged 13/12/2026)
-  const tradeRulesCard = (() => {
-    const leg = h('input', { type: 'checkbox', 'aria-label': 'Exclude legendaries and mythicals from in-game trades' });
-    leg.checked = !!y.tradeNoLegendaries;
-    leg.addEventListener('change', () => { y.tradeNoLegendaries = leg.checked; save(); });
-    const rows = [
+    rows.push(
+      h('div', { class: 'faint', style: { fontSize: '12px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '.06em', marginTop: '6px' }, text: 'In-game trades' }),
       h('div', { class: 'opt' },
         h('div', { class: 'name' }, h('span', { class: 't', text: 'Exclude legendaries and mythicals' }),
           infoButton('Removes legendaries and mythicals from randomized in-game trade rewards and requests. Falls back automatically if no eligible species remain.')),
-        h('label', { class: 'switch' }, leg, h('span', { class: 'track' }), h('span', { class: 'thumb' })))
-    ];
+        h('label', { class: 'switch' }, tLeg, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
     if (S.rom && S.rom.generation >= 7) {
-      const ub = h('input', { type: 'checkbox', 'aria-label': 'Exclude Ultra Beasts from in-game trades' });
-      ub.checked = !!y.tradeNoUltraBeasts;
-      ub.addEventListener('change', () => { y.tradeNoUltraBeasts = ub.checked; save(); });
+      const tUb = h('input', { type: 'checkbox', 'aria-label': 'Exclude Ultra Beasts from in-game trades' });
+      tUb.checked = !!y.tradeNoUltraBeasts;
+      tUb.addEventListener('change', () => { y.tradeNoUltraBeasts = tUb.checked; save(); });
       rows.push(h('div', { class: 'opt' },
         h('div', { class: 'name' }, h('span', { class: 't', text: 'Also exclude Ultra Beasts' }),
           infoButton('Also removes Ultra Beasts from randomized in-game trades in Gen 7.')),
-        h('label', { class: 'switch' }, ub, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
+        h('label', { class: 'switch' }, tUb, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
     }
     const support = f.tradeAnyPokemon || { available: false, reason: 'Support has not been checked for this game.' };
     const anyIn = h('input', { type: 'checkbox', 'aria-label': 'Offer any Pokemon in in-game trades', disabled: !support.available });
@@ -2448,7 +2443,7 @@ function buildYaoCards() {
         infoButton(support.available ? 'Let NPCs accept any Pokemon while keeping the configured trade reward. Other native restrictions, such as eggs, still apply.' : support.reason)),
       h('label', { class: 'switch' }, anyIn, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
     return h('div', { class: 'card stack' },
-      sectionHead('In-game trade rules', 'Filter randomized trade pools and optionally allow offering any Pokemon.'),
+      sectionHead('Static and trade Pokemon', 'Filter legendaries and mythicals from static gifts and in-game trades, or allow offering any Pokemon.'),
       ...rows);
   })();
 
@@ -2710,7 +2705,7 @@ function buildYaoCards() {
       search, results, listBox);
   })();
 
-  return { difficultyPresetCard, hardLevelCapsCard, abilityCapsuleCard, gauntletCard, staticNoLegendariesCard, tradeRulesCard, moveEditCard, movePpCard, excludedAbilitiesCard, excludedMovesCard, tmScopeCard, levelCard, shinyCard, lockeCard, eggCard, shopCard, boostCard, statEditCard, evoCard, fullEvoCard, stoneCard, evoScaleCard, megaCard, earlyPlayerMegaCard, battleRulesCard, itemsCard };
+  return { difficultyPresetCard, hardLevelCapsCard, abilityCapsuleCard, gauntletCard, staticAndTradeCard, moveEditCard, movePpCard, excludedAbilitiesCard, excludedMovesCard, tmScopeCard, levelCard, shinyCard, lockeCard, eggCard, shopCard, boostCard, statEditCard, evoCard, fullEvoCard, stoneCard, evoScaleCard, megaCard, earlyPlayerMegaCard, battleRulesCard, itemsCard };
 }
 
 // ------------------------------------------------------------------ view 4: run
