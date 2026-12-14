@@ -124,10 +124,11 @@ header.top {
 .brand small { display: block; color: var(--muted); font-weight: 500; letter-spacing: .08em; font-size: 10.5px; text-transform: none; }
 nav.steps { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
 nav.steps button {
-  position: relative; background: transparent; border: 1px solid transparent; border-radius: 999px; padding: 8px 18px;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  background: transparent; border: 1px solid transparent; border-radius: 999px; padding: 8px 18px;
   color: var(--muted); font-weight: 600; letter-spacing: .02em; transition: color .2s, background .2s, border-color .2s;
 }
-nav.steps button .n { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; border-radius: 50%; font-size: 11px; border: 1px solid var(--line-hi); }
+nav.steps button .n { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: none; border-radius: 50%; font-size: 11px; line-height: 1; letter-spacing: 0; padding: 0; border: 1px solid var(--line-hi); }
 nav.steps button:hover { color: var(--text); background: rgba(124, 146, 255, 0.08); }
 nav.steps button.active { color: var(--text); border-color: var(--line-hi); background: linear-gradient(120deg, rgba(255, 74, 61, 0.14), rgba(139, 107, 255, 0.14)); box-shadow: var(--glow); }
 nav.steps button.active .n { background: var(--accent); color: #1a0603; border-color: var(--accent); }
@@ -305,7 +306,7 @@ mark { background: rgba(255, 201, 74, 0.35); color: inherit; border-radius: 3px;
 /* Renamed from the generic ".info" (bug fix, 11/10/2026): it collided with toast(message, 'info'),
    whose toast div also carries a bare "info" class for its neutral/default kind, which made the
    bottom-right toast notification render as this tiny round button instead of a normal toast box. */
-.infobtn { width: 18px; height: 18px; flex: none; display: inline-grid; place-items: center; border-radius: 50%; font-size: 11px; font-weight: 800; border: 1px solid var(--line-hi); color: var(--faint); background: transparent; padding: 0; }
+.infobtn { width: 18px; height: 18px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 11px; line-height: 1; letter-spacing: 0; font-weight: 800; border: 1px solid var(--line-hi); color: var(--faint); background: transparent; padding: 0; }
 .infobtn:hover, .infobtn:focus-visible { color: var(--cyan); border-color: var(--cyan); }
 /* a wiki-linked info button (12/10/2026): clicking opens the wiki page, so it reads as a link */
 .infobtn.wiki { color: var(--cyan); border-color: var(--cyan); }

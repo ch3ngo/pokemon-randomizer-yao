@@ -2495,7 +2495,7 @@ function buildYaoCards() {
         h('div', { class: 'name' }, h('span', { class: 't', text: 'Spoiler-free Ability Capsule confirmation' }),
           infoButton('Removes the target ability name from the confirmation prompt in English and Spanish so you do not see the new ability before confirming.')),
         h('label', { class: 'switch' }, input, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
-      !supported ? h('p', { class: 'faint', text: 'The Ability Capsule only exists in Generation 6 and 7 games.' }) : null);
+      !supported ? h('p', { class: 'faint', text: 'Not supported for this game yet (currently verified for Generation 6 and 7 retail layouts; ROM hacks with backported Ability Capsules use custom text tables).' }) : null);
   })();
 
   const hardLevelCapsCard = (() => {

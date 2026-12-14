@@ -1260,5 +1260,6 @@
   "Disable player Mega Evolution": "Desactivar la Megaevolución del jugador",
   "Disable Mega Evolutions for enemy trainers (rivals, gyms, bosses)": "Desactivar Megaevoluciones para entrenadores rivales (rivales, gimnasios, jefes)",
   "Strips all Mega Stones from enemy trainers and overrides Mega Finale so no opponent can Mega Evolve.": "Quita todas las Megapiedras de los entrenadores enemigos y anula Mega Finale para que ningún rival pueda megaevolucionar.",
-  "Blocked because enemy Mega Evolutions are disabled. All Mega Stones are stripped from enemy trainers.": "Bloqueado porque las Megaevoluciones de enemigos están desactivadas. Se quitan todas las Megapiedras a los entrenadores enemigos."
+  "Blocked because enemy Mega Evolutions are disabled. All Mega Stones are stripped from enemy trainers.": "Bloqueado porque las Megaevoluciones de enemigos están desactivadas. Se quitan todas las Megapiedras a los entrenadores enemigos.",
+  "Not supported for this game yet (currently verified for Generation 6 and 7 retail layouts; ROM hacks with backported Ability Capsules use custom text tables).": "Aún no soportado en este juego (verificado en los textos originales de Gen 6 y 7; los hackroms con Cápsula Habilidad añadida usan tablas de texto propias)."
 }

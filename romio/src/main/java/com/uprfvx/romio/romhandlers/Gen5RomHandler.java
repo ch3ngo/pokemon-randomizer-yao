@@ -107,6 +107,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     private int moveCount = Gen5Constants.moveCount;
     private int[] personalIndexBySlot;
     private final Map<Integer, List<Gen5BoundlessProfile.RawEvolution>> preservedRawEvolutions = new HashMap<>();
+    private final Map<Evolution, Gen5BoundlessProfile.RawEvolution> boundlessRawByEvo = new IdentityHashMap<>();
     private final List<Integer> boundlessUnusedMoves = new ArrayList<>();
 
     private int personalIndexFor(int pokesIndex) {
@@ -3263,6 +3264,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
             }
         }
         preservedRawEvolutions.clear();
+        boundlessRawByEvo.clear();
 
         // Read NARC
         try {
@@ -3286,9 +3288,23 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                             pokes[species].getEvolutionsTo().add(evol);
                         }
                     } else if (boundlessProfile && method > Gen5Constants.evolutionMethodCount && species >= 1) {
-                        preservedRawEvolutions
-                                .computeIfAbsent(i, k -> new ArrayList<>())
-                                .add(new Gen5BoundlessProfile.RawEvolution(method, extraInfo, species));
+                        // Added (14/12/2026): load Boundless Black 2 Gen 6-9 custom evolution methods (32..45,
+                        // e.g. Sylveon, Espeon, Umbreon, Crobat, Blissey, Lucario, Lycanroc, Goodra, Ursaluna,
+                        // Toxtricity) as visible Evolution objects while keeping their exact raw bytes for save.
+                        int baseSp = (species < pokes.length && pokes[species] != null) ? species : (species & 0x7FF);
+                        EvolutionType mapped = mapBoundlessCustomEvolutionType(method);
+                        if (mapped != null && baseSp >= 1 && baseSp < pokes.length && pokes[baseSp] != null) {
+                            Evolution evol = new Evolution(pk, pokes[baseSp], mapped, extraInfo);
+                            if (!pk.getEvolutionsFrom().contains(evol)) {
+                                pk.getEvolutionsFrom().add(evol);
+                                pokes[baseSp].getEvolutionsTo().add(evol);
+                                boundlessRawByEvo.put(evol, new Gen5BoundlessProfile.RawEvolution(method, extraInfo, species));
+                            }
+                        } else {
+                            preservedRawEvolutions
+                                    .computeIfAbsent(i, k -> new ArrayList<>())
+                                    .add(new Gen5BoundlessProfile.RawEvolution(method, extraInfo, species));
+                        }
                     }
                 }
             }
@@ -3296,6 +3312,23 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
             throw new RomIOException(e);
         }
         addBurmyAltFormeEvolutions();
+    }
+
+    private static EvolutionType mapBoundlessCustomEvolutionType(int method) {
+        return switch (method) {
+            case 32 -> EvolutionType.LEVEL_DAY;
+            case 33 -> EvolutionType.LEVEL_NIGHT;
+            case 34 -> EvolutionType.LEVEL_WITH_DARK;
+            case 35 -> EvolutionType.LEVEL_RAIN;
+            case 36 -> EvolutionType.HAPPINESS_DAY;
+            case 37 -> EvolutionType.HAPPINESS_NIGHT;
+            case 38, 45 -> EvolutionType.LEVEL;
+            case 39 -> EvolutionType.HAPPINESS;
+            case 41, 44 -> EvolutionType.STONE;
+            case 42 -> EvolutionType.FAIRY_AFFECTION;
+            case 43 -> EvolutionType.LEVEL_DUSK;
+            default -> null;
+        };
     }
 
     private void writeEvolutions() {
@@ -3314,9 +3347,24 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                 for (Evolution evo : pk.getEvolutionsFrom()) {
                     if (evo.getType() == EvolutionType.NONE) continue;
 
-                    writeWord(evoEntry, evosWritten * 6, Gen5Constants.evolutionTypeToIndex(evo.getType()));
-                    writeWord(evoEntry, evosWritten * 6 + 2, evo.getExtraInfo());
-                    writeWord(evoEntry, evosWritten * 6 + 4, evo.getTo().getNumber());
+                    Gen5BoundlessProfile.RawEvolution raw = boundlessProfile ? boundlessRawByEvo.get(evo) : null;
+                    int typeIdx = Gen5Constants.evolutionTypeToIndex(evo.getType());
+                    if (raw != null && (typeIdx < 0
+                            || (evo.getExtraInfo() == raw.extraInfo()
+                                && (evo.getTo().getNumber() == raw.target()
+                                    || evo.getTo().getNumber() == (raw.target() & 0x7FF))))) {
+                        int targetWord = (evo.getTo().getNumber() == (raw.target() & 0x7FF))
+                                ? raw.target() : evo.getTo().getNumber();
+                        writeWord(evoEntry, evosWritten * 6, raw.method());
+                        writeWord(evoEntry, evosWritten * 6 + 2, evo.getExtraInfo());
+                        writeWord(evoEntry, evosWritten * 6 + 4, targetWord);
+                    } else if (typeIdx >= 0) {
+                        writeWord(evoEntry, evosWritten * 6, typeIdx);
+                        writeWord(evoEntry, evosWritten * 6 + 2, evo.getExtraInfo());
+                        writeWord(evoEntry, evosWritten * 6 + 4, evo.getTo().getNumber());
+                    } else {
+                        continue;
+                    }
                     evosWritten++;
                     if (evosWritten == 7) {
                         break;
