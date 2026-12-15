@@ -152,7 +152,7 @@ function defaultYao() {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
     boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
     incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
-    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, lockeReviveReplacements: [25], noPrematureEvosWild: true, noPrematureEvosRegularTrainers: true, noPrematureEvosBossTrainers: true, noPrematureEvosStatic: false, hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0, levelModifier: 0, tmScope: 'follow',
+    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, lockeReviveReplacements: [25], noPrematureEvosWild: true, noPrematureEvosRegularTrainers: true, noPrematureEvosBossTrainers: true, noPrematureEvosStatic: false, incrementalDifficulty: 'off', incrementalDifficultyWild: true, incrementalDifficultyRegularTrainers: true, incrementalDifficultyBossTrainers: true, incrementalDifficultyStatic: false, hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0, levelModifier: 0, tmScope: 'follow',
     excludedAbilities: [], excludedMovesAll: [], excludedMovesTms: [], excludedMovesTutors: [], excludedMovesLearnsets: [],
     independentSectionSeeds: true, starterReroll: 0,
     eggBox: { count: 0, legendary: 'any', stages: [], basicOnly: false, duplicates: false },
@@ -258,6 +258,7 @@ function yaoCount() {
   if ((y.excludedMovesAll && y.excludedMovesAll.length) || (y.excludedMovesTms && y.excludedMovesTms.length) || (y.excludedMovesTutors && y.excludedMovesTutors.length) || (y.excludedMovesLearnsets && y.excludedMovesLearnsets.length)) n++;
   if (y.eggBox.count > 0) n++;
   if (y.incrementalMovesets === false || y.movesetsMatchStats === false || y.movesetsDropWeakLate === false || y.movesetsAllowStatus === false || y.trainerItems === 'unchanged' || y.regularTrainersKeepItems) n++;
+  if (y.incrementalDifficulty && y.incrementalDifficulty !== 'off') n++;
   if ((megaAny(y.megaFinale) || y.disableEnemyMegas) && S.rom.features.megas) n++;
   if (y.battleStyleRules.length && S.rom.features.battleStyles && S.rom.features.battleStyles.length) n++;
   if ((y.playerSprites.male || y.playerSprites.female) && S.rom.features.playerSprites.available) n++;
@@ -1297,7 +1298,7 @@ function yaoCardsForSection(id, cards) {
     case 'moves': return [cards.moveEditCard, cards.movePpCard, cards.excludedMovesCard];
     case 'wild': return [cards.staticAndTradeCard, cards.eggCard, cards.shinyCard];
     case 'items': return [cards.shopCard, cards.tmScopeCard, cards.abilityCapsuleCard];
-    case 'difficulty': return [cards.difficultyPresetCard, cards.gauntletCard, cards.itemsCard, cards.battleRulesCard, cards.megaCard, cards.earlyPlayerMegaCard, cards.hardLevelCapsCard];
+    case 'difficulty': return [cards.difficultyPresetCard, cards.incrementalDifficultyCard, cards.gauntletCard, cards.itemsCard, cards.battleRulesCard, cards.megaCard, cards.earlyPlayerMegaCard, cards.hardLevelCapsCard];
     case 'gamemodes': return [cards.lockeCard];
     default: return [];
   }
@@ -1399,6 +1400,7 @@ function renderRandomizerContent() {
       shown += renderSectionWithAttachments(content, sec, byId, { shops: [yaoCards.shopCard] }, [yaoCards.tmScopeCard, yaoCards.abilityCapsuleCard]);
     } else if (!q && sec.id === 'difficulty' && yaoCards) {
       if (yaoCards.difficultyPresetCard) { content.append(yaoCards.difficultyPresetCard); shown++; }
+      if (yaoCards.incrementalDifficultyCard) { content.append(yaoCards.incrementalDifficultyCard); shown++; }
       shown += renderSectionWithAttachments(content, sec, byId, { trainerlevels: [yaoCards.gauntletCard], trainermoves: [yaoCards.itemsCard] }, [yaoCards.battleRulesCard, yaoCards.megaCard, yaoCards.earlyPlayerMegaCard, yaoCards.hardLevelCapsCard]);
     } else {
       cards.forEach((c) => content.append(c));
@@ -1967,6 +1969,43 @@ function buildYaoCards() {
       h('div', { class: 'faint', style: { fontSize: '13px' }, text: earlySupport.available
         ? 'Independent of enemy Mega Finale settings. A matching Mega Stone is still required. Patches the game code (asks for confirmation before saving).'
         : earlySupport.reason }));
+  })();
+
+  // --- incremental difficulty (15/12/2026)
+  const incrementalDifficultyCard = (() => {
+    const box = h('div', { class: 'stack' });
+    const MODES = [
+      { value: 'off', label: 'Off' },
+      { value: 'gentle', label: 'Gentle' },
+      { value: 'standard', label: 'Balanced' },
+      { value: 'hard', label: 'Challenging' },
+    ];
+    const SCOPES = [
+      ['incrementalDifficultyWild', 'Wild Pokemon'],
+      ['incrementalDifficultyRegularTrainers', 'Regular trainers'],
+      ['incrementalDifficultyBossTrainers', 'Boss & important trainers'],
+      ['incrementalDifficultyStatic', 'Static & gift Pokemon'],
+    ];
+    const DESC = {
+      off: 'Off: Pokemon strength is not gated by route or trainer level.',
+      gentle: 'Gentle: Smooth early-game ramp (max BST 370 up to Lv 12, 440 up to Lv 22, 510 up to Lv 34, 570 up to Lv 44). No early Legendaries, Mythicals, or strong single-stage monsters like Aerodactyl; Legendaries unlock at Lv 45+.',
+      standard: 'Balanced (recommended): Keeps early routes fair (max BST 400 up to Lv 12, 470 up to Lv 22, 535 up to Lv 32, 590 up to Lv 42) with no early Legendaries/Mythicals, ramping cleanly into full threats by mid-to-late game.',
+      hard: 'Challenging: Blocks early Legendaries/Mythicals and raises both the BST ceiling and minimum BST floor as levels climb (bosses Lv 31+ pull from 470+ BST, Lv 43+ pull from 510+ BST) so late fights stay tough.',
+    };
+    const draw = () => {
+      const mode = y.incrementalDifficulty || 'off';
+      box.replaceChildren(
+        segControl(MODES, mode, (v) => { y.incrementalDifficulty = v; save(); draw(); }, false),
+        h('div', { class: 'muted', style: { fontSize: '13.5px' }, text: DESC[mode] || DESC.off }),
+        mode !== 'off' ? h('div', { class: 'stack', style: { gap: '6px' } },
+          h('label', { class: 'field', text: 'Apply incremental progression to' }),
+          h('div', { class: 'row wrap' }, ...SCOPES.map(([k, label]) =>
+            h('button', { class: 'chip' + (y[k] ? ' on' : ''), type: 'button', text: label, onclick: () => { y[k] = !y[k]; save(); draw(); } })))) : null);
+    };
+    draw();
+    return h('div', { class: 'card stack' },
+      sectionHead('Make difficulty incremental', 'Scale Pokemon strength smoothly by level so early routes never roll Legendaries or high-BST single-stage monsters.'),
+      box);
   })();
 
   // --- difficulty quick presets (03/12/2026)
@@ -2758,7 +2797,7 @@ function buildYaoCards() {
       search, results, listBox);
   })();
 
-  return { prematureEvosCard, difficultyPresetCard, hardLevelCapsCard, abilityCapsuleCard, gauntletCard, staticAndTradeCard, moveEditCard, movePpCard, excludedAbilitiesCard, excludedMovesCard, tmScopeCard, levelCard, shinyCard, lockeCard, eggCard, shopCard, boostCard, statEditCard, evoCard, fullEvoCard, stoneCard, evoScaleCard, megaCard, earlyPlayerMegaCard, battleRulesCard, itemsCard };
+  return { prematureEvosCard, difficultyPresetCard, incrementalDifficultyCard, hardLevelCapsCard, abilityCapsuleCard, gauntletCard, staticAndTradeCard, moveEditCard, movePpCard, excludedAbilitiesCard, excludedMovesCard, tmScopeCard, levelCard, shinyCard, lockeCard, eggCard, shopCard, boostCard, statEditCard, evoCard, fullEvoCard, stoneCard, evoScaleCard, megaCard, earlyPlayerMegaCard, battleRulesCard, itemsCard };
 }
 
 // ------------------------------------------------------------------ view 4: run

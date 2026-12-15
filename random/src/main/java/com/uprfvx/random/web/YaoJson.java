@@ -46,6 +46,13 @@ final class YaoJson {
             yao.setEarlyPlayerMegaMilestone(in.string("earlyPlayerMegaMilestone", "start"));
         }
         yao.setDisableEnemyMegas(in.bool("disableEnemyMegas", false));
+        if (in.has("incrementalDifficulty")) {
+            yao.setIncrementalDifficulty(in.string("incrementalDifficulty", "off"));
+        }
+        if (in.has("incrementalDifficultyWild")) yao.setIncrementalDifficultyWild(in.bool("incrementalDifficultyWild", true));
+        if (in.has("incrementalDifficultyRegularTrainers")) yao.setIncrementalDifficultyRegularTrainers(in.bool("incrementalDifficultyRegularTrainers", true));
+        if (in.has("incrementalDifficultyBossTrainers")) yao.setIncrementalDifficultyBossTrainers(in.bool("incrementalDifficultyBossTrainers", true));
+        if (in.has("incrementalDifficultyStatic")) yao.setIncrementalDifficultyStatic(in.bool("incrementalDifficultyStatic", false));
         if (in.has("noPrematureEvosWild") || in.has("noPrematureEvosRegularTrainers")
                 || in.has("noPrematureEvosBossTrainers") || in.has("noPrematureEvosStatic")) {
             yao.setNoPrematureEvosWild(in.bool("noPrematureEvosWild", true));
@@ -272,6 +279,11 @@ final class YaoJson {
         out.put("earlyPlayerMega", yao.isEarlyPlayerMega());
         out.put("earlyPlayerMegaMilestone", yao.getEarlyPlayerMegaMilestone());
         out.put("disableEnemyMegas", yao.isDisableEnemyMegas());
+        out.put("incrementalDifficulty", yao.getIncrementalDifficulty().name().toLowerCase(Locale.ROOT));
+        out.put("incrementalDifficultyWild", yao.isIncrementalDifficultyWild());
+        out.put("incrementalDifficultyRegularTrainers", yao.isIncrementalDifficultyRegularTrainers());
+        out.put("incrementalDifficultyBossTrainers", yao.isIncrementalDifficultyBossTrainers());
+        out.put("incrementalDifficultyStatic", yao.isIncrementalDifficultyStatic());
         out.put("noPrematureEvosWild", yao.isNoPrematureEvosWild());
         out.put("noPrematureEvosRegularTrainers", yao.isNoPrematureEvosRegularTrainers());
         out.put("noPrematureEvosBossTrainers", yao.isNoPrematureEvosBossTrainers());

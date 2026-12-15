@@ -4,6 +4,7 @@ package com.uprfvx.romio.romhandlers;
 
 import com.uprfvx.romio.constants.Gen5Constants;
 import com.uprfvx.romio.gamedata.Effectiveness;
+import com.uprfvx.romio.gamedata.Species;
 import com.uprfvx.romio.gamedata.Type;
 import com.uprfvx.romio.gamedata.TypeTable;
 import com.uprfvx.romio.romhandlers.romentries.Gen5RomEntry;
@@ -416,6 +417,63 @@ final class Gen5BoundlessProfile {
         return "Player Mega access (Boundless Black 2, " + chosen.label + "): hooked script " + chosen.scriptFile
                 + " to grant Key Stone (item 1001) and Mega unlock work 0x5003"
                 + (chosen.skipColress ? " and skipped vanilla Route 4 Colress unlock (script 652)." : ".");
+    }
+
+    private static final Set<String> BOUNDLESS_LEGENDARY_NAMES = Set.of(
+            // Gen 6
+            "xerneas", "yveltal", "zygarde", "diancie", "hoopa", "volcanion",
+            // Gen 7
+            "typenull", "codigocero", "silvally", "tapukoko", "tapulele", "tapubulu", "tapufini",
+            "cosmog", "cosmoem", "solgaleo", "lunala", "necrozma", "magearna", "marshadow",
+            "zeraora", "meltan", "melmetal",
+            // Gen 8
+            "zacian", "zamazenta", "eternatus", "kubfu", "urshifu", "zarude", "regieleki",
+            "regidrago", "glastrier", "spectrier", "calyrex", "enamorus",
+            // Gen 9
+            "wochien", "chienpao", "tinglu", "chiyu", "koraidon", "miraidon",
+            "okidogi", "munkidori", "fezandipiti", "fezandipit", "ogerpon", "terapagos", "pecharunt"
+    );
+
+    private static final Set<String> BOUNDLESS_STRONG_LEGENDARY_NAMES = Set.of(
+            "xerneas", "yveltal", "zygarde", "cosmog", "cosmoem", "solgaleo", "lunala", "necrozma",
+            "zacian", "zamazenta", "eternatus", "calyrex", "koraidon", "miraidon", "terapagos"
+    );
+
+    private static final Set<String> BOUNDLESS_ULTRA_BEAST_NAMES = Set.of(
+            "nihilego", "buzzwole", "pheromosa", "xurkitree", "celesteela", "kartana",
+            "guzzlord", "poipole", "naganadel", "stakataka", "blacephalon", "blacephalo"
+    );
+
+    private static String normSpeciesName(String s) {
+        if (s == null) return "";
+        String n = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .toLowerCase(java.util.Locale.ROOT);
+        StringBuilder sb = new StringBuilder(n.length());
+        for (int i = 0; i < n.length(); i++) {
+            char c = n.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Added (15/12/2026): Tags Gen 6-9 Legendaries, Mythicals, Strong Legendaries, and Ultra Beasts by name
+     * on Boundless Black 2 (where internal species IDs > 649 do not match vanilla National Dex IDs).
+     */
+    static void tagBoundlessLegendaries(Species[] pokes) {
+        if (pokes == null) return;
+        for (int i = 650; i < pokes.length; i++) {
+            Species sp = pokes[i];
+            if (sp == null || !sp.isBaseForme()) continue;
+            String key = normSpeciesName(sp.getName());
+            boolean ub = BOUNDLESS_ULTRA_BEAST_NAMES.contains(key);
+            boolean leg = BOUNDLESS_LEGENDARY_NAMES.contains(key);
+            boolean strong = BOUNDLESS_STRONG_LEGENDARY_NAMES.contains(key);
+            sp.setUltraBeastOverride(ub);
+            sp.setLegendaryOverride(leg);
+            sp.setStrongLegendaryOverride(strong);
+        }
     }
 
     private static void writeI32LE(byte[] buf, int off, int val) {

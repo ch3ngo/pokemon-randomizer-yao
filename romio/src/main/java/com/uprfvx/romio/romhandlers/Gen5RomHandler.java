@@ -177,6 +177,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         loadItems();
         loadSpeciesStats();
         if (boundlessProfile) {
+            Gen5BoundlessProfile.tagBoundlessLegendaries(pokes);
             Gen5BoundlessProfile.linkMegaEvolutions(pokes, items);
         }
         loadMoves();

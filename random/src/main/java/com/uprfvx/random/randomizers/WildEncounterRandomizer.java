@@ -719,7 +719,10 @@ public class WildEncounterRandomizer extends Randomizer {
             }
 
             Type typeForReplacement = (theme != null) ? theme : info.getTheme(keepPrimaryType);
-            boolean needsInner = !info.bannedForReplacement.isEmpty() || keepEvolutions || sameEvoStage || noPrematureEvolutions;
+            boolean incWild = settings.getYaoSettings().getIncrementalDifficulty()
+                    != com.uprfvx.random.yao.YaoSettings.IncrementalDifficultyMode.OFF
+                    && settings.getYaoSettings().isIncrementalDifficultyWild();
+            boolean needsInner = !info.bannedForReplacement.isEmpty() || keepEvolutions || sameEvoStage || noPrematureEvolutions || incWild;
             //if none of these is true, the only restriction is the type
 
             SpeciesSet possiblyAllowed;
@@ -757,7 +760,10 @@ public class WildEncounterRandomizer extends Randomizer {
                     (keepPrimaryType ? current.getPrimaryType(true) : null);
 
             SpeciesSet banned = area.getBannedSpecies();
-            boolean needsInner = !banned.isEmpty() || keepEvolutions || sameEvoStage || noPrematureEvolutions;
+            boolean incWild = settings.getYaoSettings().getIncrementalDifficulty()
+                    != com.uprfvx.random.yao.YaoSettings.IncrementalDifficultyMode.OFF
+                    && settings.getYaoSettings().isIncrementalDifficultyWild();
+            boolean needsInner = !banned.isEmpty() || keepEvolutions || sameEvoStage || noPrematureEvolutions || incWild;
             //if none of these is true, the only restriction is the type
 
             SpeciesSet possiblyAllowed;
@@ -810,6 +816,10 @@ public class WildEncounterRandomizer extends Randomizer {
             if(noPrematureEvolutions) {
                 allowedForReplacement = allowedForReplacement.filter(sp -> sp.isLegalEvolutionAtLevel(level, 1));
             }
+            if (settings.getYaoSettings().isIncrementalDifficultyWild()) {
+                allowedForReplacement = com.uprfvx.random.yao.IncrementalDifficulty.filter(
+                        allowedForReplacement, level, false, settings.getYaoSettings().getIncrementalDifficulty());
+            }
             return allowedForReplacement;
         }
 
@@ -840,6 +850,10 @@ public class WildEncounterRandomizer extends Randomizer {
             }
             if(noPrematureEvolutions) {
                 allowedForReplacement = allowedForReplacement.filter(sp -> sp.isLegalEvolutionAtLevel(level, 1));
+            }
+            if (settings.getYaoSettings().isIncrementalDifficultyWild()) {
+                allowedForReplacement = com.uprfvx.random.yao.IncrementalDifficulty.filter(
+                        allowedForReplacement, level, false, settings.getYaoSettings().getIncrementalDifficulty());
             }
             return allowedForReplacement;
         }

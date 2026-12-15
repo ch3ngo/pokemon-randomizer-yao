@@ -287,6 +287,15 @@ public final class SettingsSummary {
             if (o.bool("disableEnemyMegas", false)) {
                 lines.add("Enemy Mega Evolutions: disabled (all trainer Mega Stones stripped)");
             }
+            String incDiff = o.string("incrementalDifficulty", "off");
+            if (!"off".equalsIgnoreCase(incDiff)) {
+                List<String> sc = new ArrayList<>();
+                if (o.bool("incrementalDifficultyWild", true)) sc.add("wild");
+                if (o.bool("incrementalDifficultyRegularTrainers", true)) sc.add("regular trainers");
+                if (o.bool("incrementalDifficultyBossTrainers", true)) sc.add("bosses");
+                if (o.bool("incrementalDifficultyStatic", false)) sc.add("static/gifts");
+                lines.add("Incremental difficulty: " + incDiff + (sc.isEmpty() ? "" : " (" + String.join(", ", sc) + ")"));
+            }
             if (o.has("noPrematureEvosWild") || o.has("noPrematureEvosRegularTrainers")
                     || o.has("noPrematureEvosBossTrainers") || o.has("noPrematureEvosStatic")) {
                 List<String> np = new ArrayList<>();

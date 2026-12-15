@@ -272,6 +272,7 @@ public class TrainerPokemonRandomizer extends Randomizer {
                             distributionSetting || (mainPlaythroughSetting && mainPlaythroughTrainers.contains(t.getIndex())),
                             swapThisMegaEvo,
                             cacheReplacement,
+                            t.isBoss() || t.isImportant(),
                             evolveAsFarAsLegal,
                             usedTypes,
                             bannedForReplacement);
@@ -493,6 +494,17 @@ public class TrainerPokemonRandomizer extends Randomizer {
                                                Type type, boolean usePlacementHistory, boolean swapMegaEvos,
                                                SpeciesSet useInsteadOfCached, boolean evolveAsFarAsLegal,
                                                Set<Type> bannedTypes, SpeciesSet bannedPokemon) {
+        return pickTrainerPokeReplacement(current, level, usePowerLevels, alreadyPlaced, doNotUsePrematureEvos,
+                type, usePlacementHistory, swapMegaEvos, useInsteadOfCached, false, evolveAsFarAsLegal,
+                bannedTypes, bannedPokemon);
+    }
+
+    private Species pickTrainerPokeReplacement(Species current, int level,
+                                               boolean usePowerLevels, SpeciesSet alreadyPlaced,
+                                               boolean doNotUsePrematureEvos,
+                                               Type type, boolean usePlacementHistory, boolean swapMegaEvos,
+                                               SpeciesSet useInsteadOfCached, boolean isBossOrImportant, boolean evolveAsFarAsLegal,
+                                               Set<Type> bannedTypes, SpeciesSet bannedPokemon) {
         SpeciesSet cacheOrReplacement;
         if(useInsteadOfCached == null) {
             cacheOrReplacement = cachedAll;
@@ -547,6 +559,15 @@ public class TrainerPokemonRandomizer extends Randomizer {
         double evoLvlModifier = 1 + settings.getTrainersEvolutionLevelModifier() / 100.0;
         if (doNotUsePrematureEvos) {
             pickFrom = pickFrom.filter(p -> p.isLegalEvolutionAtLevel(level, evoLvlModifier));
+        }
+        var incMode = settings.getYaoSettings().getIncrementalDifficulty();
+        if (incMode != com.uprfvx.random.yao.YaoSettings.IncrementalDifficultyMode.OFF) {
+            boolean incApplies = isBossOrImportant
+                    ? settings.getYaoSettings().isIncrementalDifficultyBossTrainers()
+                    : settings.getYaoSettings().isIncrementalDifficultyRegularTrainers();
+            if (incApplies) {
+                pickFrom = com.uprfvx.random.yao.IncrementalDifficulty.filter(pickFrom, level, isBossOrImportant, incMode);
+            }
         }
         if (evolveAsFarAsLegal) {
             pickFrom = pickFrom.filter(p -> !p.hasLegalEvolutionAtLevel(level, evoLvlModifier));

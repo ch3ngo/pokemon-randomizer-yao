@@ -209,6 +209,15 @@ YAO_SECTION_OPTIONS = {
             "es_desc": "Limita Pociones y Restaurar Todo segun la categoria del entrenador y la fase del juego (Gen 3 a 7). Elimina Revivir para todos.",
         },
         {
+            "key": "incrementalDifficulty",
+            "en_label": "Make difficulty incremental",
+            "es_label": "Hacer la dificultad progresiva",
+            "default": "off (Gentle / Balanced / Challenging)",
+            "type": "enum + 4 accumulative scopes (Wild, Regular trainers, Bosses, Static)",
+            "en_desc": "Scales randomized Pokemon strength smoothly by encounter/trainer level so early routes never roll Legendaries, Mythicals, or high-BST single-stage monsters (like Aerodactyl or Volcanion), while ramping up cleanly for mid- and late-game fights. Offers 3 curves: Gentle (smooth early ramp, Legendaries at Lv 45+), Balanced (fair early routes, full threats mid-to-late game), and Challenging (raises both ceiling and minimum BST floor, especially for late-game bosses). Accumulatively configurable for Wild Pokemon, Regular trainers, Boss & important trainers, and Static & gift Pokemon.",
+            "es_desc": "Escala la fuerza de los Pokemon randomizados segun el nivel para que al principio no salgan Legendarios, Singulares ni Pokemon de una sola fase con BST altisimo (como Aerodactyl o Volcanion), subiendo progresivamente hacia el final. Ofrece 3 curvas: Suave, Equilibrada y Desafiante (que tambien sube el BST minimo en jefes avanzados). Configurable por ambito para salvajes, entrenadores normales, jefes y estaticos.",
+        },
+        {
             "key": "megaFinale",
             "en_label": "Mega finale",
             "es_label": "Mega Finale",

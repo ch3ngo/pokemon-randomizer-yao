@@ -138,6 +138,41 @@ public class YaoSettings {
     private boolean hardLevelCaps = false;
     public boolean isHardLevelCaps() { return hardLevelCaps; }
     public void setHardLevelCaps(boolean value) { hardLevelCaps = value; }
+    public enum IncrementalDifficultyMode {
+        OFF, GENTLE, STANDARD, HARD
+    }
+
+    private IncrementalDifficultyMode incrementalDifficulty = IncrementalDifficultyMode.OFF;
+    private boolean incrementalDifficultyWild = true;
+    private boolean incrementalDifficultyRegularTrainers = true;
+    private boolean incrementalDifficultyBossTrainers = true;
+    private boolean incrementalDifficultyStatic = false;
+    public IncrementalDifficultyMode getIncrementalDifficulty() { return incrementalDifficulty; }
+    public void setIncrementalDifficulty(IncrementalDifficultyMode mode) {
+        incrementalDifficulty = mode == null ? IncrementalDifficultyMode.OFF : mode;
+    }
+    public void setIncrementalDifficulty(String mode) {
+        if (mode == null || mode.isBlank()) { incrementalDifficulty = IncrementalDifficultyMode.OFF; return; }
+        switch (mode.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "off", "none" -> incrementalDifficulty = IncrementalDifficultyMode.OFF;
+            case "gentle", "easy" -> incrementalDifficulty = IncrementalDifficultyMode.GENTLE;
+            case "standard", "balanced", "normal" -> incrementalDifficulty = IncrementalDifficultyMode.STANDARD;
+            case "hard", "challenging" -> incrementalDifficulty = IncrementalDifficultyMode.HARD;
+            default -> {
+                warnings.add("Invalid incremental difficulty \"" + mode + "\"; using off instead.");
+                incrementalDifficulty = IncrementalDifficultyMode.OFF;
+            }
+        }
+    }
+    public boolean isIncrementalDifficultyWild() { return incrementalDifficultyWild; }
+    public void setIncrementalDifficultyWild(boolean v) { incrementalDifficultyWild = v; }
+    public boolean isIncrementalDifficultyRegularTrainers() { return incrementalDifficultyRegularTrainers; }
+    public void setIncrementalDifficultyRegularTrainers(boolean v) { incrementalDifficultyRegularTrainers = v; }
+    public boolean isIncrementalDifficultyBossTrainers() { return incrementalDifficultyBossTrainers; }
+    public void setIncrementalDifficultyBossTrainers(boolean v) { incrementalDifficultyBossTrainers = v; }
+    public boolean isIncrementalDifficultyStatic() { return incrementalDifficultyStatic; }
+    public void setIncrementalDifficultyStatic(boolean v) { incrementalDifficultyStatic = v; }
+
     private boolean noPrematureEvosCustom = false;
     private boolean noPrematureEvosWild = true;
     private boolean noPrematureEvosRegularTrainers = true;
@@ -1233,6 +1268,11 @@ public class YaoSettings {
         copy.regularTrainersKeepItems = regularTrainersKeepItems;
         copy.stoneEvolutionsAlsoLevel = stoneEvolutionsAlsoLevel;
         copy.stoneEvolutionLearnsets = stoneEvolutionLearnsets;
+        copy.incrementalDifficulty = incrementalDifficulty;
+        copy.incrementalDifficultyWild = incrementalDifficultyWild;
+        copy.incrementalDifficultyRegularTrainers = incrementalDifficultyRegularTrainers;
+        copy.incrementalDifficultyBossTrainers = incrementalDifficultyBossTrainers;
+        copy.incrementalDifficultyStatic = incrementalDifficultyStatic;
         copy.noPrematureEvosCustom = noPrematureEvosCustom;
         copy.noPrematureEvosWild = noPrematureEvosWild;
         copy.noPrematureEvosRegularTrainers = noPrematureEvosRegularTrainers;
@@ -1327,6 +1367,13 @@ public class YaoSettings {
             sb.append("stonelevel=1\n");
         }
         if (stoneEvolutionLearnsets) sb.append("stonelearnsets=1\n");
+        if (incrementalDifficulty != IncrementalDifficultyMode.OFF) {
+            sb.append("incdiff=").append(incrementalDifficulty.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
+            sb.append("incdiff.wild=").append(incrementalDifficultyWild ? 1 : 0).append('\n');
+            sb.append("incdiff.weak=").append(incrementalDifficultyRegularTrainers ? 1 : 0).append('\n');
+            sb.append("incdiff.boss=").append(incrementalDifficultyBossTrainers ? 1 : 0).append('\n');
+            sb.append("incdiff.static=").append(incrementalDifficultyStatic ? 1 : 0).append('\n');
+        }
         if (noPrematureEvosCustom) {
             sb.append("nopremature.custom=1\n");
             sb.append("nopremature.wild=").append(noPrematureEvosWild ? 1 : 0).append('\n');
@@ -1571,6 +1618,16 @@ public class YaoSettings {
                 settings.movesetsDropWeakLate = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
             } else if (key.equals("moves.allowstatus")) {
                 settings.movesetsAllowStatus = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
+            } else if (key.equals("incdiff")) {
+                settings.setIncrementalDifficulty(value);
+            } else if (key.equals("incdiff.wild")) {
+                settings.setIncrementalDifficultyWild(value.equals("1") || value.equalsIgnoreCase("true"));
+            } else if (key.equals("incdiff.weak")) {
+                settings.setIncrementalDifficultyRegularTrainers(value.equals("1") || value.equalsIgnoreCase("true"));
+            } else if (key.equals("incdiff.boss")) {
+                settings.setIncrementalDifficultyBossTrainers(value.equals("1") || value.equalsIgnoreCase("true"));
+            } else if (key.equals("incdiff.static")) {
+                settings.setIncrementalDifficultyStatic(value.equals("1") || value.equalsIgnoreCase("true"));
             } else if (key.equals("nopremature.custom")) {
                 settings.noPrematureEvosCustom = value.equals("1") || value.equalsIgnoreCase("true");
             } else if (key.equals("nopremature.wild")) {

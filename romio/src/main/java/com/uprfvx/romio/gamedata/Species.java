@@ -592,12 +592,38 @@ public class Species implements Comparable<Species> {
             SpeciesIDs.xurkitree, SpeciesIDs.celesteela, SpeciesIDs.kartana, SpeciesIDs.guzzlord, SpeciesIDs.poipole, SpeciesIDs.naganadel,
             SpeciesIDs.stakataka, SpeciesIDs.blacephalon);
 
+    // Added (15/12/2026): per-species overrides for expanded ROM hacks (e.g. Boundless Black 2) whose
+    // Gen 6-9 internal species numbers differ from vanilla National Dex IDs.
+    private Boolean legendaryOverride;
+    private Boolean strongLegendaryOverride;
+    private Boolean ultraBeastOverride;
+
+    public void setLegendaryOverride(Boolean legendaryOverride) {
+        this.legendaryOverride = legendaryOverride;
+    }
+
+    public void setStrongLegendaryOverride(Boolean strongLegendaryOverride) {
+        this.strongLegendaryOverride = strongLegendaryOverride;
+    }
+
+    public void setUltraBeastOverride(Boolean ultraBeastOverride) {
+        this.ultraBeastOverride = ultraBeastOverride;
+    }
+
     public boolean isLegendary() {
-        return legendaries.contains(getBaseForme().number);
+        Species base = getBaseForme();
+        if (base.legendaryOverride != null) {
+            return base.legendaryOverride;
+        }
+        return legendaries.contains(base.number);
     }
 
     public boolean isStrongLegendary() {
-        return strongLegendaries.contains(getBaseForme().number);
+        Species base = getBaseForme();
+        if (base.strongLegendaryOverride != null) {
+            return base.strongLegendaryOverride;
+        }
+        return strongLegendaries.contains(base.number);
     }
 
     // This method can only be used in contexts where alt formes are NOT involved; otherwise, some alt formes
@@ -605,6 +631,10 @@ public class Species implements Comparable<Species> {
     // In contexts where formes are involved, use "if (ultraBeastList.contains(...))" instead,
     // assuming "checkSpeciesRestrictions" has been used at some point beforehand.
     public boolean isUltraBeast() {
+        Species base = getBaseForme();
+        if (base.ultraBeastOverride != null) {
+            return base.ultraBeastOverride;
+        }
         return ultraBeasts.contains(this.number);
     }
 
