@@ -152,7 +152,13 @@ function defaultYao() {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
     boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
     incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
-    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, lockeReviveReplacements: [25], noPrematureEvosWild: true, noPrematureEvosRegularTrainers: true, noPrematureEvosBossTrainers: true, noPrematureEvosStatic: false, incrementalDifficulty: 'off', incrementalDifficultyWild: true, incrementalDifficultyRegularTrainers: true, incrementalDifficultyBossTrainers: true, incrementalDifficultyStatic: false, hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0, levelModifier: 0, tmScope: 'follow',
+    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, lockeReviveReplacements: [25], noPrematureEvosWild: true, noPrematureEvosRegularTrainers: true, noPrematureEvosBossTrainers: true, noPrematureEvosStatic: false, incrementalDifficulty: 'off', incrementalDifficultyWild: true, incrementalDifficultyRegularTrainers: true, incrementalDifficultyBossTrainers: true, incrementalDifficultyStatic: false, incrementalDifficultyBands: [
+      { maxLevel: 12, minBst: 0, maxBst: 420, legendaries: 'none' },
+      { maxLevel: 22, minBst: 0, maxBst: 490, legendaries: 'none' },
+      { maxLevel: 32, minBst: 0, maxBst: 555, legendaries: 'none' },
+      { maxLevel: 42, minBst: 0, maxBst: 610, legendaries: 'no_strong' },
+      { maxLevel: 100, minBst: 0, maxBst: 9999, legendaries: 'all' },
+    ], hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0, levelModifier: 0, tmScope: 'follow',
     excludedAbilities: [], excludedMovesAll: [], excludedMovesTms: [], excludedMovesTutors: [], excludedMovesLearnsets: [],
     independentSectionSeeds: true, starterReroll: 0,
     eggBox: { count: 0, legendary: 'any', stages: [], basicOnly: false, duplicates: false },
@@ -1979,6 +1985,7 @@ function buildYaoCards() {
       { value: 'gentle', label: 'Gentle' },
       { value: 'standard', label: 'Balanced' },
       { value: 'hard', label: 'Challenging' },
+      { value: 'custom', label: 'Custom' },
     ];
     const SCOPES = [
       ['incrementalDifficultyWild', 'Wild Pokemon'],
@@ -1986,21 +1993,159 @@ function buildYaoCards() {
       ['incrementalDifficultyBossTrainers', 'Boss & important trainers'],
       ['incrementalDifficultyStatic', 'Static & gift Pokemon'],
     ];
+    const PRESET_BANDS = {
+      gentle: [
+        { maxLevel: 12, minBst: 0, maxBst: 370, legendaries: 'none' },
+        { maxLevel: 22, minBst: 0, maxBst: 440, legendaries: 'none' },
+        { maxLevel: 34, minBst: 0, maxBst: 510, legendaries: 'none' },
+        { maxLevel: 44, minBst: 0, maxBst: 570, legendaries: 'no_strong' },
+        { maxLevel: 100, minBst: 0, maxBst: 9999, legendaries: 'all' },
+      ],
+      standard: [
+        { maxLevel: 12, minBst: 0, maxBst: 420, legendaries: 'none' },
+        { maxLevel: 22, minBst: 0, maxBst: 490, legendaries: 'none' },
+        { maxLevel: 32, minBst: 0, maxBst: 555, legendaries: 'none' },
+        { maxLevel: 42, minBst: 0, maxBst: 610, legendaries: 'no_strong' },
+        { maxLevel: 100, minBst: 0, maxBst: 9999, legendaries: 'all' },
+      ],
+      hard: [
+        { maxLevel: 10, minBst: 280, maxBst: 460, legendaries: 'none' },
+        { maxLevel: 20, minBst: 350, maxBst: 525, legendaries: 'none' },
+        { maxLevel: 30, minBst: 420, maxBst: 585, legendaries: 'no_strong' },
+        { maxLevel: 42, minBst: 470, maxBst: 630, legendaries: 'no_strong' },
+        { maxLevel: 100, minBst: 500, maxBst: 9999, legendaries: 'all' },
+      ],
+    };
+    const cloneBands = (arr) => arr.map((b) => ({ maxLevel: b.maxLevel, minBst: b.minBst, maxBst: b.maxBst, legendaries: b.legendaries }));
+    const ensureBands = () => {
+      if (!Array.isArray(y.incrementalDifficultyBands) || !y.incrementalDifficultyBands.length) {
+        y.incrementalDifficultyBands = cloneBands(PRESET_BANDS.standard);
+      }
+      return y.incrementalDifficultyBands;
+    };
     const DESC = {
       off: 'Off: Pokemon strength is not gated by route or trainer level.',
       gentle: 'Gentle: Smooth early-game ramp (max BST 370 up to Lv 12, 440 up to Lv 22, 510 up to Lv 34, 570 up to Lv 44). No early Legendaries, Mythicals, or strong single-stage monsters like Aerodactyl; Legendaries unlock at Lv 45+.',
       standard: 'Balanced (recommended): Keeps early routes fair (max BST 420 up to Lv 12, 490 up to Lv 22, 555 up to Lv 32, 610 up to Lv 42) with no early Legendaries/Mythicals, ramping cleanly into full threats by mid-to-late game.',
       hard: 'Challenging: Blocks early Legendaries/Mythicals and raises both the BST ceiling (460 / 525 / 585 / 630 / uncapped) and minimum BST floor as levels climb (bosses Lv 31+ pull from 500+ BST, Lv 43+ pull from 535+ BST) so late fights stay tough.',
+      custom: 'Custom: Define your own level bands, minimum and maximum BST limits, and when Legendaries or Ultra Beasts unlock.',
     };
     const draw = () => {
       const mode = y.incrementalDifficulty || 'off';
-      box.replaceChildren(
-        segControl(MODES, mode, (v) => { y.incrementalDifficulty = v; save(); draw(); }, false),
+      const nodes = [
+        segControl(MODES, mode, (v) => {
+          y.incrementalDifficulty = v;
+          if (v === 'custom') ensureBands();
+          save();
+          draw();
+        }, false),
         h('div', { class: 'muted', style: { fontSize: '13.5px' }, text: DESC[mode] || DESC.off }),
-        mode !== 'off' ? h('div', { class: 'stack', style: { gap: '6px' } },
-          h('label', { class: 'field', text: 'Apply incremental progression to' }),
-          h('div', { class: 'row wrap' }, ...SCOPES.map(([k, label]) =>
-            h('button', { class: 'chip' + (y[k] ? ' on' : ''), type: 'button', text: label, onclick: () => { y[k] = !y[k]; save(); draw(); } })))) : null);
+      ];
+      if (mode === 'custom') {
+        const bands = ensureBands();
+        const headerRow = h('div', {
+          style: { display: 'grid', gridTemplateColumns: '84px 92px 104px 1fr 32px', gap: '8px', alignItems: 'center', fontSize: '12px', fontWeight: '600', color: 'var(--muted)' }
+        },
+          h('span', { text: 'Up to Lv' }),
+          h('span', { text: 'Min BST' }),
+          h('span', { text: 'Max BST' }),
+          h('span', { text: 'Legendaries' }),
+          h('span', { text: '' }),
+        );
+        const rows = bands.map((b, idx) => {
+          const lvlIn = h('input', {
+            type: 'number', min: 1, max: 100, value: b.maxLevel,
+            style: { width: '100%', padding: '6px 8px' },
+            onchange: (e) => {
+              b.maxLevel = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 1));
+              bands.sort((a, c) => a.maxLevel - c.maxLevel);
+              save();
+              draw();
+            },
+          });
+          const minIn = h('input', {
+            type: 'number', min: 0, max: 999, step: 5, value: b.minBst,
+            style: { width: '100%', padding: '6px 8px' },
+            onchange: (e) => {
+              b.minBst = Math.max(0, Math.min(999, parseInt(e.target.value, 10) || 0));
+              if (b.maxBst > 0 && b.maxBst < 9999 && b.maxBst < b.minBst) b.maxBst = b.minBst;
+              save();
+              draw();
+            },
+          });
+          const maxIn = h('input', {
+            type: 'number', min: 0, max: 9999, step: 5,
+            value: (b.maxBst > 0 && b.maxBst < 9999) ? b.maxBst : '',
+            placeholder: 'Uncapped',
+            style: { width: '100%', padding: '6px 8px' },
+            onchange: (e) => {
+              const raw = String(e.target.value || '').trim();
+              if (!raw) { b.maxBst = 9999; }
+              else {
+                const n = parseInt(raw, 10);
+                b.maxBst = (!n || n <= 0 || n >= 9999) ? 9999 : Math.max(b.minBst, n);
+              }
+              save();
+              draw();
+            },
+          });
+          const legSel = h('select', {
+            style: { width: '100%', padding: '6px 8px' },
+            onchange: (e) => { b.legendaries = e.target.value; save(); },
+          },
+            h('option', { value: 'none', text: 'Blocked' }),
+            h('option', { value: 'no_strong', text: 'No strong' }),
+            h('option', { value: 'all', text: 'All' }),
+          );
+          legSel.value = b.legendaries || 'none';
+          const rmBtn = h('button', {
+            type: 'button', class: 'btn', text: '×',
+            disabled: bands.length <= 1,
+            style: { padding: '4px 0', width: '32px', textAlign: 'center' },
+            onclick: () => { if (bands.length > 1) { bands.splice(idx, 1); save(); draw(); } },
+          });
+          return h('div', {
+            style: { display: 'grid', gridTemplateColumns: '84px 92px 104px 1fr 32px', gap: '8px', alignItems: 'center' }
+          }, lvlIn, minIn, maxIn, legSel, rmBtn);
+        });
+        const controlsRow = h('div', { class: 'row wrap', style: { gap: '6px', alignItems: 'center' } },
+          h('span', { class: 'muted', style: { fontSize: '12.5px' }, text: 'Start from preset:' }),
+          h('button', { type: 'button', class: 'chip', text: 'Gentle', onclick: () => { y.incrementalDifficultyBands = cloneBands(PRESET_BANDS.gentle); save(); draw(); } }),
+          h('button', { type: 'button', class: 'chip', text: 'Balanced', onclick: () => { y.incrementalDifficultyBands = cloneBands(PRESET_BANDS.standard); save(); draw(); } }),
+          h('button', { type: 'button', class: 'chip', text: 'Challenging', onclick: () => { y.incrementalDifficultyBands = cloneBands(PRESET_BANDS.hard); save(); draw(); } }),
+          h('button', {
+            type: 'button', class: 'btn', text: '+ Add level band',
+            disabled: bands.length >= 8,
+            style: { marginLeft: 'auto', padding: '5px 10px', fontSize: '12.5px' },
+            onclick: () => {
+              if (bands.length >= 8) return;
+              const prev = bands[bands.length - 1];
+              const newLvl = prev.maxLevel < 100 ? Math.min(100, prev.maxLevel + 10) : Math.max(1, prev.maxLevel - 10);
+              bands.push({ maxLevel: newLvl, minBst: prev.minBst, maxBst: prev.maxBst, legendaries: prev.legendaries });
+              bands.sort((a, c) => a.maxLevel - c.maxLevel);
+              save();
+              draw();
+            },
+          }),
+        );
+        nodes.push(
+          h('div', { class: 'stack', style: { gap: '8px', padding: '10px 12px', border: '1px solid var(--border)', borderRadius: '10px', background: 'var(--bg-soft, rgba(255,255,255,0.02))' } },
+            controlsRow,
+            headerRow,
+            ...rows,
+            h('div', { class: 'muted', style: { fontSize: '12px' }, text: 'Leave Max BST empty for uncapped. Bands are matched from lowest level upward.' }),
+          )
+        );
+      }
+      if (mode !== 'off') {
+        nodes.push(
+          h('div', { class: 'stack', style: { gap: '6px' } },
+            h('label', { class: 'field', text: 'Apply incremental progression to' }),
+            h('div', { class: 'row wrap' }, ...SCOPES.map(([k, label]) =>
+              h('button', { class: 'chip' + (y[k] ? ' on' : ''), type: 'button', text: label, onclick: () => { y[k] = !y[k]; save(); draw(); } }))))
+        );
+      }
+      box.replaceChildren(...nodes);
     };
     draw();
     return h('div', { class: 'card stack' },

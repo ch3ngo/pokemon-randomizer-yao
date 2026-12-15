@@ -53,6 +53,21 @@ final class YaoJson {
         if (in.has("incrementalDifficultyRegularTrainers")) yao.setIncrementalDifficultyRegularTrainers(in.bool("incrementalDifficultyRegularTrainers", true));
         if (in.has("incrementalDifficultyBossTrainers")) yao.setIncrementalDifficultyBossTrainers(in.bool("incrementalDifficultyBossTrainers", true));
         if (in.has("incrementalDifficultyStatic")) yao.setIncrementalDifficultyStatic(in.bool("incrementalDifficultyStatic", false));
+        if (in.has("incrementalDifficultyBands")) {
+            List<YaoSettings.IncrementalBand> bands = new ArrayList<>();
+            for (Object entry : in.list("incrementalDifficultyBands")) {
+                if (entry instanceof Map<?, ?> bm) {
+                    int maxLvl = bm.get("maxLevel") instanceof Number n ? n.intValue() : 100;
+                    int minBst = bm.get("minBst") instanceof Number n ? n.intValue() : 0;
+                    int maxBst = bm.get("maxBst") instanceof Number n ? n.intValue() : 9999;
+                    String leg = bm.get("legendaries") != null ? String.valueOf(bm.get("legendaries")) : "none";
+                    bands.add(YaoSettings.IncrementalBand.sanitize(maxLvl, minBst, maxBst, leg));
+                } else {
+                    yao.addWarning("An invalid entry in incrementalDifficultyBands was ignored.");
+                }
+            }
+            if (!bands.isEmpty()) yao.setIncrementalDifficultyBands(bands);
+        }
         if (in.has("noPrematureEvosWild") || in.has("noPrematureEvosRegularTrainers")
                 || in.has("noPrematureEvosBossTrainers") || in.has("noPrematureEvosStatic")) {
             yao.setNoPrematureEvosWild(in.bool("noPrematureEvosWild", true));
@@ -284,6 +299,16 @@ final class YaoJson {
         out.put("incrementalDifficultyRegularTrainers", yao.isIncrementalDifficultyRegularTrainers());
         out.put("incrementalDifficultyBossTrainers", yao.isIncrementalDifficultyBossTrainers());
         out.put("incrementalDifficultyStatic", yao.isIncrementalDifficultyStatic());
+        List<Map<String, Object>> incBands = new ArrayList<>();
+        for (YaoSettings.IncrementalBand b : yao.getIncrementalDifficultyBands()) {
+            Map<String, Object> bm = new LinkedHashMap<>();
+            bm.put("maxLevel", b.maxLevel());
+            bm.put("minBst", b.minBst());
+            bm.put("maxBst", b.maxBst());
+            bm.put("legendaries", b.legendaries());
+            incBands.add(bm);
+        }
+        out.put("incrementalDifficultyBands", incBands);
         out.put("noPrematureEvosWild", yao.isNoPrematureEvosWild());
         out.put("noPrematureEvosRegularTrainers", yao.isNoPrematureEvosRegularTrainers());
         out.put("noPrematureEvosBossTrainers", yao.isNoPrematureEvosBossTrainers());

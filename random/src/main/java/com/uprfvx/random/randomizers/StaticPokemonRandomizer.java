@@ -66,8 +66,7 @@ public class StaticPokemonRandomizer extends Randomizer {
         com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
         boolean noLegendaries = yao.isStaticNoLegendaries();
         boolean noPrematureStatic = yao.noPrematureForStatic();
-        var incStaticMode = yao.isIncrementalDifficultyStatic() ? yao.getIncrementalDifficulty()
-                : com.uprfvx.random.yao.YaoSettings.IncrementalDifficultyMode.OFF;
+        com.uprfvx.random.yao.YaoSettings incStaticYao = yao.isIncrementalDifficultyStatic() ? yao : null;
         boolean noUltraBeasts = yao.isStaticNoUltraBeasts();
         SpeciesSet allUltraBeasts = rSpecService.getUltrabeasts(allowAltFormes);
         boolean fallbackWarned = false;
@@ -165,7 +164,7 @@ public class StaticPokemonRandomizer extends Randomizer {
                         if (old.isRestrictedPool()) {
                             newPK = getRestrictedStaticPokemon(nonlegsPool, nonlegsLeft, old);
                         } else {
-                            SpeciesSet legalNonLegs = filterLegalAtLevel(nonlegsLeft, old, noPrematureStatic, incStaticMode);
+                            SpeciesSet legalNonLegs = filterLegalAtLevel(nonlegsLeft, old, noPrematureStatic, incStaticYao);
                             newPK = legalNonLegs.getRandomSpecies(random);
                             nonlegsLeft.remove(newPK);
                         }
@@ -278,7 +277,7 @@ public class StaticPokemonRandomizer extends Randomizer {
                                     false, // Allow same Pokemon just in case
                                     limitBST);
                         } else {
-                            SpeciesSet legalLeft = filterLegalAtLevel(pokemonLeft, old, noPrematureStatic, incStaticMode);
+                            SpeciesSet legalLeft = filterLegalAtLevel(pokemonLeft, old, noPrematureStatic, incStaticYao);
                             newPK = pickStaticPowerLvlReplacement(
                                     legalLeft,
                                     oldPK,
@@ -325,7 +324,7 @@ public class StaticPokemonRandomizer extends Randomizer {
                     if (old.isRestrictedPool()) {
                         newPK = getRestrictedStaticPokemon(pokemonPool, pokemonLeft, old);
                     } else {
-                        SpeciesSet legalLeft = filterLegalAtLevel(pokemonLeft, old, noPrematureStatic, incStaticMode);
+                        SpeciesSet legalLeft = filterLegalAtLevel(pokemonLeft, old, noPrematureStatic, incStaticYao);
                         newPK = legalLeft.getRandomSpecies(random);
                         pokemonLeft.remove(newPK);
                     }
@@ -598,7 +597,7 @@ public class StaticPokemonRandomizer extends Randomizer {
     }
 
     private static SpeciesSet filterLegalAtLevel(SpeciesSet pool, StaticEncounter enc, boolean noPremature,
-                                                 com.uprfvx.random.yao.YaoSettings.IncrementalDifficultyMode incMode) {
+                                                 com.uprfvx.random.yao.YaoSettings incYao) {
         if (enc == null || enc.isEgg() || enc.getLevel() <= 0 || pool == null || pool.isEmpty()) {
             return pool;
         }
@@ -608,8 +607,8 @@ public class StaticPokemonRandomizer extends Randomizer {
             SpeciesSet legal = out.filter(p -> p.isLegalEvolutionAtLevel(lvl, 1.0));
             if (!legal.isEmpty()) out = legal;
         }
-        if (incMode != null && incMode != com.uprfvx.random.yao.YaoSettings.IncrementalDifficultyMode.OFF) {
-            out = com.uprfvx.random.yao.IncrementalDifficulty.filter(out, lvl, false, incMode);
+        if (incYao != null && incYao.getIncrementalDifficulty() != com.uprfvx.random.yao.YaoSettings.IncrementalDifficultyMode.OFF) {
+            out = com.uprfvx.random.yao.IncrementalDifficulty.filter(out, lvl, false, incYao);
         }
         return out;
     }

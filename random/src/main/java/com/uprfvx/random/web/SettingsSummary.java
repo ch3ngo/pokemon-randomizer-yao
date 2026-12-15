@@ -294,7 +294,12 @@ public final class SettingsSummary {
                 if (o.bool("incrementalDifficultyRegularTrainers", true)) sc.add("regular trainers");
                 if (o.bool("incrementalDifficultyBossTrainers", true)) sc.add("bosses");
                 if (o.bool("incrementalDifficultyStatic", false)) sc.add("static/gifts");
-                lines.add("Incremental difficulty: " + incDiff + (sc.isEmpty() ? "" : " (" + String.join(", ", sc) + ")"));
+                String extra = "";
+                if ("custom".equalsIgnoreCase(incDiff)) {
+                    int cnt = o.list("incrementalDifficultyBands").size();
+                    extra = cnt > 0 ? ", " + cnt + " custom bands" : ", custom bands";
+                }
+                lines.add("Incremental difficulty: " + incDiff + (sc.isEmpty() ? "" : " (" + String.join(", ", sc) + extra + ")"));
             }
             if (o.has("noPrematureEvosWild") || o.has("noPrematureEvosRegularTrainers")
                     || o.has("noPrematureEvosBossTrainers") || o.has("noPrematureEvosStatic")) {

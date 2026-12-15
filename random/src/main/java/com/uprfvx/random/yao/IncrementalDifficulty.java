@@ -10,6 +10,7 @@ package com.uprfvx.random.yao;
 
 import com.uprfvx.romio.gamedata.Species;
 import com.uprfvx.romio.gamedata.SpeciesSet;
+import java.util.List;
 
 /**
  * Added (15/12/2026): Scales candidate Pokemon strength smoothly with encounter/trainer level so early routes
@@ -28,7 +29,8 @@ public final class IncrementalDifficulty {
                         boolean blockStrongLegendaries, boolean blockUltraBeasts) {
     }
 
-    private static Band bandFor(int level, boolean isBoss, YaoSettings.IncrementalDifficultyMode mode) {
+    private static Band bandFor(int level, boolean isBoss, YaoSettings.IncrementalDifficultyMode mode,
+                                List<YaoSettings.IncrementalBand> customBands) {
         return switch (mode) {
             case GENTLE -> {
                 if (level <= 12) yield new Band(0, 370, true, true, true);
@@ -51,6 +53,22 @@ public final class IncrementalDifficulty {
                 if (level <= 42) yield new Band(isBoss ? 500 : 470, 630, false, true, false);
                 yield new Band(isBoss ? 535 : 500, 9999, false, false, false);
             }
+            case CUSTOM -> {
+                List<YaoSettings.IncrementalBand> bands = (customBands == null || customBands.isEmpty())
+                        ? YaoSettings.defaultIncrementalBands() : customBands;
+                YaoSettings.IncrementalBand picked = bands.get(bands.size() - 1);
+                for (YaoSettings.IncrementalBand cb : bands) {
+                    if (level <= cb.maxLevel()) {
+                        picked = cb;
+                        break;
+                    }
+                }
+                String leg = YaoSettings.IncrementalBand.normalizeLegendaries(picked.legendaries());
+                boolean blockAll = "none".equals(leg);
+                boolean blockStrong = "none".equals(leg) || "no_strong".equals(leg);
+                boolean blockUb = "none".equals(leg);
+                yield new Band(picked.minBst(), picked.maxBst(), blockAll, blockStrong, blockUb);
+            }
             default -> new Band(0, 9999, false, false, false);
         };
     }
@@ -62,13 +80,24 @@ public final class IncrementalDifficulty {
         return true;
     }
 
+    public static SpeciesSet filter(SpeciesSet pool, int level, boolean isBoss, YaoSettings yao) {
+        if (yao == null) return pool;
+        return filter(pool, level, isBoss, yao.getIncrementalDifficulty(), yao.getIncrementalDifficultyBands());
+    }
+
     public static SpeciesSet filter(SpeciesSet pool, int level, boolean isBoss,
                                     YaoSettings.IncrementalDifficultyMode mode) {
+        return filter(pool, level, isBoss, mode, null);
+    }
+
+    public static SpeciesSet filter(SpeciesSet pool, int level, boolean isBoss,
+                                    YaoSettings.IncrementalDifficultyMode mode,
+                                    List<YaoSettings.IncrementalBand> customBands) {
         if (mode == null || mode == YaoSettings.IncrementalDifficultyMode.OFF
                 || pool == null || pool.isEmpty() || level <= 0) {
             return pool;
         }
-        Band b = bandFor(level, isBoss, mode);
+        Band b = bandFor(level, isBoss, mode, customBands);
         if (b.minBst == 0 && b.maxBst >= 9999 && !b.blockAllLegendaries
                 && !b.blockStrongLegendaries && !b.blockUltraBeasts) {
             return pool;

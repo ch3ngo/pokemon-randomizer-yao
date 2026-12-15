@@ -47,6 +47,7 @@ public final class SettingsDocument {
         m.put("incrementalDifficultyRegularTrainers", new String[]{"difficulty", "incrementalDifficulty"});
         m.put("incrementalDifficultyBossTrainers", new String[]{"difficulty", "incrementalDifficulty"});
         m.put("incrementalDifficultyStatic", new String[]{"difficulty", "incrementalDifficulty"});
+        m.put("incrementalDifficultyBands", new String[]{"difficulty", "incrementalDifficulty"});
         m.put("noPrematureEvosWild", new String[]{"general", "prematureEvolutions"});
         m.put("noPrematureEvosRegularTrainers", new String[]{"general", "prematureEvolutions"});
         m.put("noPrematureEvosBossTrainers", new String[]{"general", "prematureEvolutions"});

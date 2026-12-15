@@ -818,7 +818,7 @@ public class WildEncounterRandomizer extends Randomizer {
             }
             if (settings.getYaoSettings().isIncrementalDifficultyWild()) {
                 allowedForReplacement = com.uprfvx.random.yao.IncrementalDifficulty.filter(
-                        allowedForReplacement, level, false, settings.getYaoSettings().getIncrementalDifficulty());
+                        allowedForReplacement, level, false, settings.getYaoSettings());
             }
             return allowedForReplacement;
         }
@@ -853,7 +853,7 @@ public class WildEncounterRandomizer extends Randomizer {
             }
             if (settings.getYaoSettings().isIncrementalDifficultyWild()) {
                 allowedForReplacement = com.uprfvx.random.yao.IncrementalDifficulty.filter(
-                        allowedForReplacement, level, false, settings.getYaoSettings().getIncrementalDifficulty());
+                        allowedForReplacement, level, false, settings.getYaoSettings());
             }
             return allowedForReplacement;
         }

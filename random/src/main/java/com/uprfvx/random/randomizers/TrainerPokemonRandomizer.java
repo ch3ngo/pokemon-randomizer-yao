@@ -566,7 +566,7 @@ public class TrainerPokemonRandomizer extends Randomizer {
                     ? settings.getYaoSettings().isIncrementalDifficultyBossTrainers()
                     : settings.getYaoSettings().isIncrementalDifficultyRegularTrainers();
             if (incApplies) {
-                pickFrom = com.uprfvx.random.yao.IncrementalDifficulty.filter(pickFrom, level, isBossOrImportant, incMode);
+                pickFrom = com.uprfvx.random.yao.IncrementalDifficulty.filter(pickFrom, level, isBossOrImportant, settings.getYaoSettings());
             }
         }
         if (evolveAsFarAsLegal) {

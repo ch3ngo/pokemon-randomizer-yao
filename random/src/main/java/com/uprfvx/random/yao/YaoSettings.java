@@ -139,7 +139,35 @@ public class YaoSettings {
     public boolean isHardLevelCaps() { return hardLevelCaps; }
     public void setHardLevelCaps(boolean value) { hardLevelCaps = value; }
     public enum IncrementalDifficultyMode {
-        OFF, GENTLE, STANDARD, HARD
+        OFF, GENTLE, STANDARD, HARD, CUSTOM
+    }
+
+    public record IncrementalBand(int maxLevel, int minBst, int maxBst, String legendaries) {
+        public static String normalizeLegendaries(String v) {
+            if (v == null) return "none";
+            return switch (v.trim().toLowerCase(java.util.Locale.ROOT)) {
+                case "all", "allow", "any" -> "all";
+                case "no_strong", "nostrong", "regular", "normal" -> "no_strong";
+                default -> "none";
+            };
+        }
+
+        public static IncrementalBand sanitize(int maxLevel, int minBst, int maxBst, String legendaries) {
+            int lvl = Math.max(1, Math.min(100, maxLevel));
+            int min = Math.max(0, Math.min(999, minBst));
+            int max = (maxBst <= 0 || maxBst >= 9999) ? 9999 : Math.max(min, Math.min(9999, maxBst));
+            return new IncrementalBand(lvl, min, max, normalizeLegendaries(legendaries));
+        }
+    }
+
+    public static List<IncrementalBand> defaultIncrementalBands() {
+        return List.of(
+                new IncrementalBand(12, 0, 420, "none"),
+                new IncrementalBand(22, 0, 490, "none"),
+                new IncrementalBand(32, 0, 555, "none"),
+                new IncrementalBand(42, 0, 610, "no_strong"),
+                new IncrementalBand(100, 0, 9999, "all")
+        );
     }
 
     private IncrementalDifficultyMode incrementalDifficulty = IncrementalDifficultyMode.OFF;
@@ -147,6 +175,7 @@ public class YaoSettings {
     private boolean incrementalDifficultyRegularTrainers = true;
     private boolean incrementalDifficultyBossTrainers = true;
     private boolean incrementalDifficultyStatic = false;
+    private List<IncrementalBand> incrementalDifficultyBands = new ArrayList<>();
     public IncrementalDifficultyMode getIncrementalDifficulty() { return incrementalDifficulty; }
     public void setIncrementalDifficulty(IncrementalDifficultyMode mode) {
         incrementalDifficulty = mode == null ? IncrementalDifficultyMode.OFF : mode;
@@ -158,6 +187,7 @@ public class YaoSettings {
             case "gentle", "easy" -> incrementalDifficulty = IncrementalDifficultyMode.GENTLE;
             case "standard", "balanced", "normal" -> incrementalDifficulty = IncrementalDifficultyMode.STANDARD;
             case "hard", "challenging" -> incrementalDifficulty = IncrementalDifficultyMode.HARD;
+            case "custom" -> incrementalDifficulty = IncrementalDifficultyMode.CUSTOM;
             default -> {
                 warnings.add("Invalid incremental difficulty \"" + mode + "\"; using off instead.");
                 incrementalDifficulty = IncrementalDifficultyMode.OFF;
@@ -172,6 +202,22 @@ public class YaoSettings {
     public void setIncrementalDifficultyBossTrainers(boolean v) { incrementalDifficultyBossTrainers = v; }
     public boolean isIncrementalDifficultyStatic() { return incrementalDifficultyStatic; }
     public void setIncrementalDifficultyStatic(boolean v) { incrementalDifficultyStatic = v; }
+    public List<IncrementalBand> getIncrementalDifficultyBands() {
+        return incrementalDifficultyBands.isEmpty() ? defaultIncrementalBands() : Collections.unmodifiableList(incrementalDifficultyBands);
+    }
+    public boolean hasCustomIncrementalDifficultyBands() { return !incrementalDifficultyBands.isEmpty(); }
+    public void setIncrementalDifficultyBands(List<IncrementalBand> bands) {
+        incrementalDifficultyBands.clear();
+        if (bands == null || bands.isEmpty()) return;
+        List<IncrementalBand> clean = new ArrayList<>();
+        for (IncrementalBand b : bands) {
+            if (b == null) continue;
+            clean.add(IncrementalBand.sanitize(b.maxLevel(), b.minBst(), b.maxBst(), b.legendaries()));
+            if (clean.size() >= 12) break;
+        }
+        clean.sort(java.util.Comparator.comparingInt(IncrementalBand::maxLevel));
+        incrementalDifficultyBands.addAll(clean);
+    }
 
     private boolean noPrematureEvosCustom = false;
     private boolean noPrematureEvosWild = true;
@@ -1273,6 +1319,7 @@ public class YaoSettings {
         copy.incrementalDifficultyRegularTrainers = incrementalDifficultyRegularTrainers;
         copy.incrementalDifficultyBossTrainers = incrementalDifficultyBossTrainers;
         copy.incrementalDifficultyStatic = incrementalDifficultyStatic;
+        copy.incrementalDifficultyBands.addAll(incrementalDifficultyBands);
         copy.noPrematureEvosCustom = noPrematureEvosCustom;
         copy.noPrematureEvosWild = noPrematureEvosWild;
         copy.noPrematureEvosRegularTrainers = noPrematureEvosRegularTrainers;
@@ -1373,6 +1420,15 @@ public class YaoSettings {
             sb.append("incdiff.weak=").append(incrementalDifficultyRegularTrainers ? 1 : 0).append('\n');
             sb.append("incdiff.boss=").append(incrementalDifficultyBossTrainers ? 1 : 0).append('\n');
             sb.append("incdiff.static=").append(incrementalDifficultyStatic ? 1 : 0).append('\n');
+            if (!incrementalDifficultyBands.isEmpty()) {
+                StringBuilder bb = new StringBuilder();
+                for (IncrementalBand b : incrementalDifficultyBands) {
+                    if (bb.length() > 0) bb.append(',');
+                    bb.append(b.maxLevel()).append(':').append(b.minBst()).append(':')
+                            .append(b.maxBst()).append(':').append(b.legendaries());
+                }
+                sb.append("incdiff.bands=").append(bb).append('\n');
+            }
         }
         if (noPrematureEvosCustom) {
             sb.append("nopremature.custom=1\n");
@@ -1628,6 +1684,23 @@ public class YaoSettings {
                 settings.setIncrementalDifficultyBossTrainers(value.equals("1") || value.equalsIgnoreCase("true"));
             } else if (key.equals("incdiff.static")) {
                 settings.setIncrementalDifficultyStatic(value.equals("1") || value.equalsIgnoreCase("true"));
+            } else if (key.equals("incdiff.bands")) {
+                List<IncrementalBand> parsed = new ArrayList<>();
+                for (String part : value.split(",")) {
+                    String[] f = part.trim().split(":");
+                    if (f.length >= 3) {
+                        try {
+                            int lvl = Integer.parseInt(f[0].trim());
+                            int min = Integer.parseInt(f[1].trim());
+                            int max = Integer.parseInt(f[2].trim());
+                            String leg = f.length >= 4 ? f[3].trim() : "none";
+                            parsed.add(IncrementalBand.sanitize(lvl, min, max, leg));
+                        } catch (NumberFormatException ignored) {
+                            settings.warnings.add("Ignored invalid custom incremental difficulty band \"" + part + "\".");
+                        }
+                    }
+                }
+                if (!parsed.isEmpty()) settings.setIncrementalDifficultyBands(parsed);
             } else if (key.equals("nopremature.custom")) {
                 settings.noPrematureEvosCustom = value.equals("1") || value.equalsIgnoreCase("true");
             } else if (key.equals("nopremature.wild")) {

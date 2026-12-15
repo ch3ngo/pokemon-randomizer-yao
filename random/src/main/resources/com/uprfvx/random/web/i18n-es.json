@@ -1292,5 +1292,16 @@
   "Gentle: Smooth early-game ramp (max BST 370 up to Lv 12, 440 up to Lv 22, 510 up to Lv 34, 570 up to Lv 44). No early Legendaries, Mythicals, or strong single-stage monsters like Aerodactyl; Legendaries unlock at Lv 45+.": "Suave: curva gradual al inicio (BST máx. 370 hasta Nv 12, 440 hasta Nv 22, 510 hasta Nv 34, 570 hasta Nv 44). Sin Legendarios, Singulares ni Pokémon fuertes de una fase como Aerodactyl al principio; los Legendarios salen desde Nv 45+.",
   "Balanced (recommended): Keeps early routes fair (max BST 420 up to Lv 12, 490 up to Lv 22, 555 up to Lv 32, 610 up to Lv 42) with no early Legendaries/Mythicals, ramping cleanly into full threats by mid-to-late game.": "Equilibrada (recomendada): mantiene justas las primeras rutas (BST máx. 420 hasta Nv 12, 490 hasta Nv 22, 555 hasta Nv 32, 610 hasta Nv 42) sin Legendarios ni Singulares al inicio, subiendo progresivamente hasta el tramo final.",
   "Challenging: Blocks early Legendaries/Mythicals and raises both the BST ceiling (460 / 525 / 585 / 630 / uncapped) and minimum BST floor as levels climb (bosses Lv 31+ pull from 500+ BST, Lv 43+ pull from 535+ BST) so late fights stay tough.": "Desafiante: bloquea Legendarios/Singulares al inicio y sube tanto el límite máximo (460 / 525 / 585 / 630 / sin límite) como el mínimo de BST conforme avanza el nivel (jefes Nv 31+ desde 500+ BST, Nv 43+ desde 535+ BST) para que el final sea exigente.",
+  "Custom: Define your own level bands, minimum and maximum BST limits, and when Legendaries or Ultra Beasts unlock.": "Personalizado: define tus propias franjas de nivel, límites mínimo y máximo de BST, y cuándo se desbloquean los Legendarios o Ultraentes.",
+  "Start from preset:": "Cargar preajuste:",
+  "+ Add level band": "+ Añadir franja de nivel",
+  "Up to Lv": "Hasta Nv",
+  "Min BST": "BST mín.",
+  "Max BST": "BST máx.",
+  "Legendaries": "Legendarios",
+  "Uncapped": "Sin límite",
+  "Blocked": "Bloqueados",
+  "No strong": "Sin fuertes",
+  "Leave Max BST empty for uncapped. Bands are matched from lowest level upward.": "Deja BST máx. vacío para sin límite. Las franjas se aplican desde el nivel más bajo hacia arriba.",
   "Apply incremental progression to": "Aplicar dificultad progresiva a"
 }
