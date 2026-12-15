@@ -1745,7 +1745,7 @@ function buildYaoCards() {
         const percent = (y.levelModifier >= 0 ? '+' : '') + y.levelModifier + '%';
         value.textContent = percent;
         example.textContent = 'Example: ' + percent + ' changes level 50 to level ' + scale(50, y.levelModifier) + '.';
-        const bosses = (S.progress || []).filter((it) => it.tier === 'gym' || it.tier === 'league' || it.tier === 'boss').slice(0, 14);
+        const bosses = (S.progress || []).filter((it) => it.tier === 'gym' || it.tier === 'league' || it.tier === 'evil' || it.tier === 'boss');
         capsBox.replaceChildren();
         if (bosses.length) {
           bosses.forEach((b) => {
