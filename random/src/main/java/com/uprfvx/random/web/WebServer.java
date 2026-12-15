@@ -646,14 +646,33 @@ public final class WebServer {
         }
         String expected = target.location.getPath();
         Settings settings = buildSettings(body);
-        YaoSettings yao = settings.getYaoSettings();
+        Settings runSettings = buildSettings(body);
+        List<Object> starterOverride = body.list("starterOverride");
+        if (starterOverride != null && starterOverride.size() >= 3) {
+            int[] custom = new int[3];
+            boolean ok = true;
+            for (int i = 0; i < 3; i++) {
+                if (starterOverride.get(i) instanceof Number n && n.intValue() > 0) {
+                    custom[i] = n.intValue();
+                } else {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok) {
+                runSettings.setStartersMod(Settings.StartersMod.CUSTOM);
+                runSettings.setCustomStarters(custom);
+            }
+        }
+        YaoSettings yao = runSettings.getYaoSettings();
         yao.setCodePatchesAccepted(body.bool("acceptCodePatches", false));
+        settings.getYaoSettings().setCodePatchesAccepted(body.bool("acceptCodePatches", false));
         File settingsFile;
         try {
             settingsFile = File.createTempFile("yao-run", ".rnqs");
             settingsFile.deleteOnExit();
             try (FileOutputStream out = new FileOutputStream(settingsFile)) {
-                settings.writeToFileFormat(out);
+                runSettings.writeToFileFormat(out);
             }
         } catch (IOException | RuntimeException e) {
             return error("The settings could not be saved for the run: " + e);

@@ -1282,5 +1282,6 @@
   "Boss & important trainers": "Jefes y entrenadores importantes",
   "Static & gift Pokemon": "Pokémon estáticos y regalos",
   "Only Pokemon that can legally exist at the slot's level will be chosen in the selected scopes (respects the trainer evolution level modifier; overridden in wilds if Same Evolution Stage or Keep Relations is active).": "Solo se elegirán Pokémon que puedan existir legalmente a ese nivel en los ámbitos seleccionados (respeta el modificador de nivel de evolución de entrenadores; en salvajes prevalece si activas Misma fase evolutiva o Mantener relaciones).",
-  "Off for all scopes: fully evolved Pokemon can appear at any level.": "Desactivado en todos los ámbitos: pueden aparecer Pokémon completamente evolucionados a cualquier nivel."
+  "Off for all scopes: fully evolved Pokemon can appear at any level.": "Desactivado en todos los ámbitos: pueden aparecer Pokémon completamente evolucionados a cualquier nivel.",
+  "Starter preview is paused because Starters is set to Custom or Unchanged. Pick a Random mode in Pokemon -> Starters to preview & reroll.": "La vista previa de iniciales está pausada porque Iniciales está en Personalizado o Sin cambios. Elige un modo Random en Pokémon -> Iniciales para previsualizar y rerollear."
 }

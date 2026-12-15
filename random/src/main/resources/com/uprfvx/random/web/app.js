@@ -2821,6 +2821,9 @@ function renderRun() {
         h('div', { class: 'faint', style: { fontSize: '13px' }, text: g.threeDs ? 'You can type just a name or a folder. The right extension or folder layout is added for you, and your original game is never replaced.' : 'You can type just a name. The right extension (.' + g.extension + ') is added for you, and your original game is never replaced.' }),
         h('div', null, h('label', { class: 'field', text: 'Seed' }), h('div', { class: 'row', style: { alignItems: 'stretch' } }, seedInput, rerollBtn)),
         toggle('Preview & reroll starters before randomizing', 'When starters are randomized, shows your rolled starter trio first so you can reroll until you like them before writing the ROM.', 'previewStarters'),
+        (S.values.startersMod === 'UNCHANGED' || S.values.startersMod === 'CUSTOM')
+          ? h('div', { class: 'notice', style: { fontSize: '13px' }, text: 'Starter preview is paused because Starters is set to Custom or Unchanged. Pick a Random mode in Pokemon -> Starters to preview & reroll.' })
+          : null,
         toggle('Save a detailed log next to the game', 'The log lists everything that was randomized and the notes about the extras.', 'log'),
         toggle('Also write a guide to the randomized game (HTML)', 'A page with every change, spoiler-safe until you reveal it. It reveals the whole game, so it can be cheating if you compete against someone.', 'guide'),
       ),
@@ -2915,8 +2918,7 @@ async function runNow(overwrite, consent, starterOverride) {
   }
   const btn = $('#goBtn'); if (btn) btn.disabled = true;
   try {
-    const runValues = starterOverride ? Object.assign({}, S.values, { startersMod: 'CUSTOM', customStarters: starterOverride }) : S.values;
-    const r = await api('/api/run', { values: runValues, yao: cleanYao(), seed: S.run.seed, output: S.run.output, threeDsFormat: S.run.threeDsFormat || 'folder', guide: S.run.guide, saveLog: S.run.log, acceptCodePatches: consent, overwrite });
+    const r = await api('/api/run', { values: S.values, starterOverride: starterOverride || null, yao: cleanYao(), seed: S.run.seed, output: S.run.output, threeDsFormat: S.run.threeDsFormat || 'folder', guide: S.run.guide, saveLog: S.run.log, acceptCodePatches: consent, overwrite });
     S.job = { id: r.job, output: r.resolvedOutput || r.output, from: 0, howToUse: r.howToUse };
     if (r.outputWarnings && r.outputWarnings.length) r.outputWarnings.forEach((w) => addLine('WARNING: ' + w));
     $('#terminal').classList.remove('hidden'); $('#terminal').replaceChildren();
