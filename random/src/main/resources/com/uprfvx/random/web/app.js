@@ -160,7 +160,7 @@ function defaultYao() {
 }
 
 function persist() {
-  safeStorage('set', 'yao.state.v1', JSON.stringify({ values: S.values, yao: S.yao, run: { seed: S.run.seed, guide: S.run.guide, log: S.run.log } }));
+  safeStorage('set', 'yao.state.v1', JSON.stringify({ values: S.values, yao: S.yao, run: { seed: S.run.seed, guide: S.run.guide, log: S.run.log, previewStarters: S.run.previewStarters } }));
 }
 
 function restore() {
@@ -2849,7 +2849,7 @@ function threeDsFormatPicker(outInput) {
     mk('cxi', 'Single .cxi game file', 'Big (about the size of the game). A standalone file you can install or load directly in an emulator.'));
 }
 
-async function startRun(overwrite, skipStarterPreview) {
+async function startRun(overwrite, skipStarterPreview, starterOverride) {
   const g = S.rom;
   const startersRandomized = S.values.startersMod && S.values.startersMod !== 'UNCHANGED' && S.values.startersMod !== 'CUSTOM';
   if (!skipStarterPreview && S.run.previewStarters && startersRandomized && g && g.features && g.features.starters !== false) {
@@ -2881,16 +2881,12 @@ async function startRun(overwrite, skipStarterPreview) {
       title: 'Preview your starters',
       body,
       footer: (close) => [
-        h('button', { class: 'btn ghost', type: 'button', text: 'Skip (randomize blind)', onclick: () => { close(); startRun(overwrite, true); } }),
+        h('button', { class: 'btn ghost', type: 'button', text: 'Skip (randomize blind)', onclick: () => { close(); startRun(overwrite, true, null); } }),
         h('button', { class: 'btn', type: 'button', text: 'Reroll starters', onclick: () => { nonce++; roll(); } }),
         h('button', { class: 'btn primary', type: 'button', text: 'Keep these & Randomize', onclick: () => {
-          if (picked.length >= 3) {
-            S.values.startersMod = 'CUSTOM';
-            S.values.customStarters = picked.slice(0, 3).map((p) => p.id);
-            persist();
-          }
+          const override = picked.length >= 3 ? picked.slice(0, 3).map((p) => p.id) : null;
           close();
-          startRun(overwrite, true);
+          startRun(overwrite, true, override);
         } }),
       ],
     });
@@ -2901,25 +2897,26 @@ async function startRun(overwrite, skipStarterPreview) {
     const handle = openModal({
       title: 'Before changing the game\'s code',
       body: h('div', { class: 'stack' }, h('p', { 'data-no-i18n': true, text: I18N.lang === 'es' ? S.info.notices.codePatchEs : S.info.notices.codePatchEn }), h('details', null, h('summary', { class: 'muted', text: I18N.lang === 'es' ? 'English' : 'Español' }), h('p', { class: 'muted', 'data-no-i18n': true, text: I18N.lang === 'es' ? S.info.notices.codePatchEn : S.info.notices.codePatchEs }))),
-      footer: (close) => [h('button', { class: 'btn ghost', text: 'Reject (run without these options)', onclick: () => { close(); S.run.consent = false; runNow(overwrite, false); } }), h('button', { class: 'btn primary', text: 'Accept and apply', onclick: () => { S.run.consent = true; close(); runNow(overwrite, true); } })],
+      footer: (close) => [h('button', { class: 'btn ghost', text: 'Reject (run without these options)', onclick: () => { close(); S.run.consent = false; runNow(overwrite, false, starterOverride); } }), h('button', { class: 'btn primary', text: 'Accept and apply', onclick: () => { S.run.consent = true; close(); runNow(overwrite, true, starterOverride); } })],
     });
     return handle;
   }
-  runNow(overwrite, S.run.consent);
+  runNow(overwrite, S.run.consent, starterOverride);
 }
 
-async function runNow(overwrite, consent) {
+async function runNow(overwrite, consent, starterOverride) {
   if (S.run.guide && !S.run.guideAck) {
     const handle = openModal({
       title: 'The guide reveals the whole game',
       body: h('div', { class: 'stack' }, h('p', { 'data-no-i18n': true, text: I18N.lang === 'es' ? S.info.notices.guideEs : S.info.notices.guideEn }), h('details', null, h('summary', { class: 'muted', text: I18N.lang === 'es' ? 'English' : 'Español' }), h('p', { class: 'muted', 'data-no-i18n': true, text: I18N.lang === 'es' ? S.info.notices.guideEn : S.info.notices.guideEs }))),
-      footer: (close) => [h('button', { class: 'btn ghost', text: 'No guide', onclick: () => { close(); S.run.guide = false; persist(); runNow(overwrite, consent); } }), h('button', { class: 'btn primary', text: 'Yes, write the guide', onclick: () => { S.run.guideAck = true; close(); runNow(overwrite, consent); } })],
+      footer: (close) => [h('button', { class: 'btn ghost', text: 'No guide', onclick: () => { close(); S.run.guide = false; persist(); runNow(overwrite, consent, starterOverride); } }), h('button', { class: 'btn primary', text: 'Yes, write the guide', onclick: () => { S.run.guideAck = true; close(); runNow(overwrite, consent, starterOverride); } })],
     });
     return;
   }
   const btn = $('#goBtn'); if (btn) btn.disabled = true;
   try {
-    const r = await api('/api/run', { values: S.values, yao: cleanYao(), seed: S.run.seed, output: S.run.output, threeDsFormat: S.run.threeDsFormat || 'folder', guide: S.run.guide, saveLog: S.run.log, acceptCodePatches: consent, overwrite });
+    const runValues = starterOverride ? Object.assign({}, S.values, { startersMod: 'CUSTOM', customStarters: starterOverride }) : S.values;
+    const r = await api('/api/run', { values: runValues, yao: cleanYao(), seed: S.run.seed, output: S.run.output, threeDsFormat: S.run.threeDsFormat || 'folder', guide: S.run.guide, saveLog: S.run.log, acceptCodePatches: consent, overwrite });
     S.job = { id: r.job, output: r.resolvedOutput || r.output, from: 0, howToUse: r.howToUse };
     if (r.outputWarnings && r.outputWarnings.length) r.outputWarnings.forEach((w) => addLine('WARNING: ' + w));
     $('#terminal').classList.remove('hidden'); $('#terminal').replaceChildren();
@@ -2930,7 +2927,7 @@ async function runNow(overwrite, consent) {
   } catch (e) {
     if (btn) btn.disabled = false;
     if (e.data && e.data.exists) {
-      openModal({ title: 'That file already exists', body: h('p', { text: e.data.exists }), footer: (close) => [h('button', { class: 'btn ghost', text: 'Cancel', onclick: close }), h('button', { class: 'btn danger', text: 'Replace it', onclick: () => { close(); startRun(true); } })] });
+      openModal({ title: 'That file already exists', body: h('p', { text: e.data.exists }), footer: (close) => [h('button', { class: 'btn ghost', text: 'Cancel', onclick: close }), h('button', { class: 'btn danger', text: 'Replace it', onclick: () => { close(); startRun(true, true, starterOverride); } })] });
     } else toast(e.message, 'bad', 9000);
   }
 }
