@@ -287,6 +287,15 @@ public final class SettingsSummary {
             if (o.bool("disableEnemyMegas", false)) {
                 lines.add("Enemy Mega Evolutions: disabled (all trainer Mega Stones stripped)");
             }
+            if (o.has("noPrematureEvosWild") || o.has("noPrematureEvosRegularTrainers")
+                    || o.has("noPrematureEvosBossTrainers") || o.has("noPrematureEvosStatic")) {
+                List<String> np = new ArrayList<>();
+                if (o.bool("noPrematureEvosWild", true)) np.add("wild Pokemon");
+                if (o.bool("noPrematureEvosRegularTrainers", true)) np.add("regular trainers");
+                if (o.bool("noPrematureEvosBossTrainers", true)) np.add("boss/important trainers");
+                if (o.bool("noPrematureEvosStatic", false)) np.add("static/gift Pokemon");
+                lines.add("No Premature Evolutions: " + (np.isEmpty() ? "off" : String.join(", ", np)));
+            }
             if (o.bool("hardLevelCaps", false)) {
                 lines.add("Strict in-game EXP level caps (blocks EXP, Rare Candy and Daycare from passing the active boss cap)");
             }

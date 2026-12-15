@@ -152,7 +152,7 @@ function defaultYao() {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
     boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
     incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
-    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, lockeReviveReplacements: [25], hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0, levelModifier: 0, tmScope: 'follow',
+    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, lockeReviveReplacements: [25], noPrematureEvosWild: true, noPrematureEvosRegularTrainers: true, noPrematureEvosBossTrainers: true, noPrematureEvosStatic: false, hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0, levelModifier: 0, tmScope: 'follow',
     excludedAbilities: [], excludedMovesAll: [], excludedMovesTms: [], excludedMovesTutors: [], excludedMovesLearnsets: [],
     independentSectionSeeds: true, starterReroll: 0,
     eggBox: { count: 0, legendary: 'any', stages: [], basicOnly: false, duplicates: false },
@@ -1292,7 +1292,7 @@ function renderRandomizer() {
 // out of every section on purpose (hidden from the web UI for this release, see buildYaoCards()).
 function yaoCardsForSection(id, cards) {
   switch (id) {
-    case 'general': return [cards.levelCard];
+    case 'general': return [cards.prematureEvosCard, cards.levelCard];
     case 'pokemon': return [cards.boostCard, cards.statEditCard, cards.excludedAbilitiesCard, cards.evoCard, cards.fullEvoCard, cards.stoneCard, cards.evoScaleCard];
     case 'moves': return [cards.moveEditCard, cards.movePpCard, cards.excludedMovesCard];
     case 'wild': return [cards.staticAndTradeCard, cards.eggCard, cards.shinyCard];
@@ -1557,6 +1557,42 @@ function buildYaoCards() {
       odds,
       !f.shiny.available ? reasonNotice('Shiny patch unavailable for this game.', f.shiny.reason, 'The setting is ignored for this game.') : h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'This changes the game\'s program code, so you confirm it before the run. A shiny made this way is shiny only inside the patched game.' }),
     );
+  })();
+
+  // --- accumulative No Premature Evolutions card (15/12/2026)
+  const prematureEvosCard = (() => {
+    const box = h('div', { class: 'stack' });
+    const SCOPES = [
+      ['noPrematureEvosWild', 'Wild Pokemon'],
+      ['noPrematureEvosRegularTrainers', 'Regular trainers'],
+      ['noPrematureEvosBossTrainers', 'Boss & important trainers'],
+      ['noPrematureEvosStatic', 'Static & gift Pokemon']
+    ];
+    const draw = () => {
+      const allTrainersOn = !!(y.noPrematureEvosRegularTrainers && y.noPrematureEvosBossTrainers);
+      const anyOn = SCOPES.some(([k]) => !!y[k]);
+      box.replaceChildren(
+        h('div', { class: 'row wrap' },
+          h('button', { class: 'chip' + (allTrainersOn ? ' on' : ''), type: 'button', text: 'All trainers', onclick: () => {
+            const next = !allTrainersOn;
+            y.noPrematureEvosRegularTrainers = next;
+            y.noPrematureEvosBossTrainers = next;
+            S.values.banPrematureEvos = !!(y.noPrematureEvosWild || next);
+            save(); draw();
+          } }),
+          ...SCOPES.map(([k, label]) => h('button', { class: 'chip' + (y[k] ? ' on' : ''), type: 'button', text: label, onclick: () => {
+            y[k] = !y[k];
+            S.values.banPrematureEvos = !!(y.noPrematureEvosWild || y.noPrematureEvosRegularTrainers || y.noPrematureEvosBossTrainers);
+            save(); draw();
+          } }))),
+        h('div', { class: 'faint', style: { fontSize: '13px' }, text: anyOn
+          ? 'Only Pokemon that can legally exist at the slot\'s level will be chosen in the selected scopes (respects the trainer evolution level modifier; overridden in wilds if Same Evolution Stage or Keep Relations is active).'
+          : 'Off for all scopes: fully evolved Pokemon can appear at any level.' }));
+    };
+    draw();
+    return h('div', { class: 'card stack' },
+      sectionHead('No Premature Evolutions', 'Prevent low-level slots from rolling evolved Pokemon below their evolution level. Combine any scopes.'),
+      box);
   })();
 
   // --- locke
@@ -2722,7 +2758,7 @@ function buildYaoCards() {
       search, results, listBox);
   })();
 
-  return { difficultyPresetCard, hardLevelCapsCard, abilityCapsuleCard, gauntletCard, staticAndTradeCard, moveEditCard, movePpCard, excludedAbilitiesCard, excludedMovesCard, tmScopeCard, levelCard, shinyCard, lockeCard, eggCard, shopCard, boostCard, statEditCard, evoCard, fullEvoCard, stoneCard, evoScaleCard, megaCard, earlyPlayerMegaCard, battleRulesCard, itemsCard };
+  return { prematureEvosCard, difficultyPresetCard, hardLevelCapsCard, abilityCapsuleCard, gauntletCard, staticAndTradeCard, moveEditCard, movePpCard, excludedAbilitiesCard, excludedMovesCard, tmScopeCard, levelCard, shinyCard, lockeCard, eggCard, shopCard, boostCard, statEditCard, evoCard, fullEvoCard, stoneCard, evoScaleCard, megaCard, earlyPlayerMegaCard, battleRulesCard, itemsCard };
 }
 
 // ------------------------------------------------------------------ view 4: run

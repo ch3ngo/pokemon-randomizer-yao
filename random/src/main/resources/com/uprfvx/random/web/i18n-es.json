@@ -1275,5 +1275,12 @@
   "Full Restore": "Restaurar Todo",
   "Ultra Ball": "Ultra Ball",
   "Rare Candy": "Carameloraro",
-  "In Gen 5 (BW/BW2/Boundless Black 2), scripted NPC revive gifts are also replaced. A fainted Pokemon left in a PC box is still restored when taken out, so a dead Pokemon must stay boxed.": "En Gen 5 (BW/BW2/Boundless Black 2) también se sustituyen los Revivir regalados por NPC. Un Pokémon debilitado en el PC sigue curándose al sacarlo, así que debe quedarse en la caja."
+  "In Gen 5 (BW/BW2/Boundless Black 2), scripted NPC revive gifts are also replaced. A fainted Pokemon left in a PC box is still restored when taken out, so a dead Pokemon must stay boxed.": "En Gen 5 (BW/BW2/Boundless Black 2) también se sustituyen los Revivir regalados por NPC. Un Pokémon debilitado en el PC sigue curándose al sacarlo, así que debe quedarse en la caja.",
+  "Prevent low-level slots from rolling evolved Pokemon below their evolution level. Combine any scopes.": "Evita que aparezcan Pokémon evolucionados en niveles por debajo de su nivel de evolución. Puedes combinar los ámbitos que quieras.",
+  "All trainers": "Todos los entrenadores",
+  "Regular trainers": "Entrenadores normales",
+  "Boss & important trainers": "Jefes y entrenadores importantes",
+  "Static & gift Pokemon": "Pokémon estáticos y regalos",
+  "Only Pokemon that can legally exist at the slot's level will be chosen in the selected scopes (respects the trainer evolution level modifier; overridden in wilds if Same Evolution Stage or Keep Relations is active).": "Solo se elegirán Pokémon que puedan existir legalmente a ese nivel en los ámbitos seleccionados (respeta el modificador de nivel de evolución de entrenadores; en salvajes prevalece si activas Misma fase evolutiva o Mantener relaciones).",
+  "Off for all scopes: fully evolved Pokemon can appear at any level.": "Desactivado en todos los ámbitos: pueden aparecer Pokémon completamente evolucionados a cualquier nivel."
 }

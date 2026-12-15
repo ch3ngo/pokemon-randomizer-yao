@@ -265,7 +265,9 @@ public class TrainerPokemonRandomizer extends Randomizer {
                             tpLevel,
                             usePowerLevels,
                             alreadyPlaced,
-                            doNotUsePrematureEvos,
+                            (t.isBoss() || t.isImportant())
+                                    ? settings.getYaoSettings().noPrematureForBossTrainers(doNotUsePrematureEvos)
+                                    : settings.getYaoSettings().noPrematureForRegularTrainers(doNotUsePrematureEvos),
                             (keepThemeOrPrimaryTypes && typeForTrainer == null ? oldSp.getPrimaryType(true) : typeForTrainer),
                             distributionSetting || (mainPlaythroughSetting && mainPlaythroughTrainers.contains(t.getIndex())),
                             swapThisMegaEvo,

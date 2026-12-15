@@ -46,6 +46,13 @@ final class YaoJson {
             yao.setEarlyPlayerMegaMilestone(in.string("earlyPlayerMegaMilestone", "start"));
         }
         yao.setDisableEnemyMegas(in.bool("disableEnemyMegas", false));
+        if (in.has("noPrematureEvosWild") || in.has("noPrematureEvosRegularTrainers")
+                || in.has("noPrematureEvosBossTrainers") || in.has("noPrematureEvosStatic")) {
+            yao.setNoPrematureEvosWild(in.bool("noPrematureEvosWild", true));
+            yao.setNoPrematureEvosRegularTrainers(in.bool("noPrematureEvosRegularTrainers", true));
+            yao.setNoPrematureEvosBossTrainers(in.bool("noPrematureEvosBossTrainers", true));
+            yao.setNoPrematureEvosStatic(in.bool("noPrematureEvosStatic", false));
+        }
         for (Object id : in.list("lockeReviveReplacements")) {
             if (id instanceof Number n) {
                 yao.addLockeReviveReplacement(n.intValue());
@@ -265,6 +272,10 @@ final class YaoJson {
         out.put("earlyPlayerMega", yao.isEarlyPlayerMega());
         out.put("earlyPlayerMegaMilestone", yao.getEarlyPlayerMegaMilestone());
         out.put("disableEnemyMegas", yao.isDisableEnemyMegas());
+        out.put("noPrematureEvosWild", yao.isNoPrematureEvosWild());
+        out.put("noPrematureEvosRegularTrainers", yao.isNoPrematureEvosRegularTrainers());
+        out.put("noPrematureEvosBossTrainers", yao.isNoPrematureEvosBossTrainers());
+        out.put("noPrematureEvosStatic", yao.isNoPrematureEvosStatic());
         out.put("lockeReviveReplacements", new ArrayList<>(yao.getLockeReviveReplacements()));
         out.put("hardLevelCaps", yao.isHardLevelCaps());
         out.put("spoilerFreeAbilityCapsule", yao.isSpoilerFreeAbilityCapsule());

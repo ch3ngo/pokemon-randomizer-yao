@@ -138,6 +138,25 @@ public class YaoSettings {
     private boolean hardLevelCaps = false;
     public boolean isHardLevelCaps() { return hardLevelCaps; }
     public void setHardLevelCaps(boolean value) { hardLevelCaps = value; }
+    private boolean noPrematureEvosCustom = false;
+    private boolean noPrematureEvosWild = true;
+    private boolean noPrematureEvosRegularTrainers = true;
+    private boolean noPrematureEvosBossTrainers = true;
+    private boolean noPrematureEvosStatic = false;
+    public boolean isNoPrematureEvosCustom() { return noPrematureEvosCustom; }
+    public boolean isNoPrematureEvosWild() { return noPrematureEvosWild; }
+    public void setNoPrematureEvosWild(boolean v) { noPrematureEvosCustom = true; noPrematureEvosWild = v; }
+    public boolean isNoPrematureEvosRegularTrainers() { return noPrematureEvosRegularTrainers; }
+    public void setNoPrematureEvosRegularTrainers(boolean v) { noPrematureEvosCustom = true; noPrematureEvosRegularTrainers = v; }
+    public boolean isNoPrematureEvosBossTrainers() { return noPrematureEvosBossTrainers; }
+    public void setNoPrematureEvosBossTrainers(boolean v) { noPrematureEvosCustom = true; noPrematureEvosBossTrainers = v; }
+    public boolean isNoPrematureEvosStatic() { return noPrematureEvosStatic; }
+    public void setNoPrematureEvosStatic(boolean v) { noPrematureEvosCustom = true; noPrematureEvosStatic = v; }
+    public boolean noPrematureForWild(boolean nativeFlag) { return noPrematureEvosCustom ? noPrematureEvosWild : nativeFlag; }
+    public boolean noPrematureForRegularTrainers(boolean nativeFlag) { return noPrematureEvosCustom ? noPrematureEvosRegularTrainers : nativeFlag; }
+    public boolean noPrematureForBossTrainers(boolean nativeFlag) { return noPrematureEvosCustom ? noPrematureEvosBossTrainers : nativeFlag; }
+    public boolean noPrematureForStatic() { return noPrematureEvosCustom && noPrematureEvosStatic; }
+
     private final List<Integer> lockeReviveReplacements = new ArrayList<>();
     public List<Integer> getLockeReviveReplacements() { return Collections.unmodifiableList(lockeReviveReplacements); }
     public void clearLockeReviveReplacements() { lockeReviveReplacements.clear(); }
@@ -1214,6 +1233,11 @@ public class YaoSettings {
         copy.regularTrainersKeepItems = regularTrainersKeepItems;
         copy.stoneEvolutionsAlsoLevel = stoneEvolutionsAlsoLevel;
         copy.stoneEvolutionLearnsets = stoneEvolutionLearnsets;
+        copy.noPrematureEvosCustom = noPrematureEvosCustom;
+        copy.noPrematureEvosWild = noPrematureEvosWild;
+        copy.noPrematureEvosRegularTrainers = noPrematureEvosRegularTrainers;
+        copy.noPrematureEvosBossTrainers = noPrematureEvosBossTrainers;
+        copy.noPrematureEvosStatic = noPrematureEvosStatic;
         copy.lockeReviveReplacements.addAll(lockeReviveReplacements);
         copy.earlyPlayerMega = earlyPlayerMega;
         copy.earlyPlayerMegaMilestone = earlyPlayerMegaMilestone;
@@ -1303,6 +1327,13 @@ public class YaoSettings {
             sb.append("stonelevel=1\n");
         }
         if (stoneEvolutionLearnsets) sb.append("stonelearnsets=1\n");
+        if (noPrematureEvosCustom) {
+            sb.append("nopremature.custom=1\n");
+            sb.append("nopremature.wild=").append(noPrematureEvosWild ? 1 : 0).append('\n');
+            sb.append("nopremature.weak=").append(noPrematureEvosRegularTrainers ? 1 : 0).append('\n');
+            sb.append("nopremature.boss=").append(noPrematureEvosBossTrainers ? 1 : 0).append('\n');
+            sb.append("nopremature.static=").append(noPrematureEvosStatic ? 1 : 0).append('\n');
+        }
         if (!lockeReviveReplacements.isEmpty()) sb.append("locke.replace=").append(joinInts(lockeReviveReplacements)).append('\n');
         if (disableEnemyMegas) sb.append("megafinale.disable=1\n");
         if (earlyPlayerMega) {
@@ -1540,6 +1571,16 @@ public class YaoSettings {
                 settings.movesetsDropWeakLate = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
             } else if (key.equals("moves.allowstatus")) {
                 settings.movesetsAllowStatus = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
+            } else if (key.equals("nopremature.custom")) {
+                settings.noPrematureEvosCustom = value.equals("1") || value.equalsIgnoreCase("true");
+            } else if (key.equals("nopremature.wild")) {
+                settings.setNoPrematureEvosWild(value.equals("1") || value.equalsIgnoreCase("true"));
+            } else if (key.equals("nopremature.weak")) {
+                settings.setNoPrematureEvosRegularTrainers(value.equals("1") || value.equalsIgnoreCase("true"));
+            } else if (key.equals("nopremature.boss")) {
+                settings.setNoPrematureEvosBossTrainers(value.equals("1") || value.equalsIgnoreCase("true"));
+            } else if (key.equals("nopremature.static")) {
+                settings.setNoPrematureEvosStatic(value.equals("1") || value.equalsIgnoreCase("true"));
             } else if (key.equals("locke.replace")) {
                 for (int id : parseIntList(value)) {
                     settings.addLockeReviveReplacement(id);

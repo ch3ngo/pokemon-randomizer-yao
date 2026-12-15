@@ -40,7 +40,7 @@ public class WildEncounterRandomizer extends Randomizer {
         boolean balanceShakingGrass = settings.isBalanceShakingGrass();
         boolean allowAltFormes = settings.isAllowWildAltFormes();
         boolean banIrregularAltFormes = settings.isBanIrregularAltFormes();
-        boolean noPrematureEvolutions = settings.isBanPrematureEvos();
+        boolean noPrematureEvolutions = settings.getYaoSettings().noPrematureForWild(settings.isBanPrematureEvos());
         boolean abilitiesAreRandomized = settings.getAbilitiesMod() == Settings.AbilitiesMod.RANDOMIZE;
 
         randomizeEncounters(mode, splitByEncounterType, useTimeOfDay,

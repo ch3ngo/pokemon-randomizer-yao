@@ -65,6 +65,7 @@ public class StaticPokemonRandomizer extends Randomizer {
         boolean correctStaticMusic = settings.isCorrectStaticMusic();
         com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
         boolean noLegendaries = yao.isStaticNoLegendaries();
+        boolean noPrematureStatic = yao.noPrematureForStatic();
         boolean noUltraBeasts = yao.isStaticNoUltraBeasts();
         SpeciesSet allUltraBeasts = rSpecService.getUltrabeasts(allowAltFormes);
         boolean fallbackWarned = false;
@@ -162,7 +163,8 @@ public class StaticPokemonRandomizer extends Randomizer {
                         if (old.isRestrictedPool()) {
                             newPK = getRestrictedStaticPokemon(nonlegsPool, nonlegsLeft, old);
                         } else {
-                            newPK = nonlegsLeft.getRandomSpecies(random);
+                            SpeciesSet legalNonLegs = filterLegalAtLevel(nonlegsLeft, old, noPrematureStatic);
+                            newPK = legalNonLegs.getRandomSpecies(random);
                             nonlegsLeft.remove(newPK);
                         }
                     }
@@ -274,8 +276,9 @@ public class StaticPokemonRandomizer extends Randomizer {
                                     false, // Allow same Pokemon just in case
                                     limitBST);
                         } else {
+                            SpeciesSet legalLeft = filterLegalAtLevel(pokemonLeft, old, noPrematureStatic);
                             newPK = pickStaticPowerLvlReplacement(
-                                    pokemonLeft,
+                                    legalLeft,
                                     oldPK,
                                     true,
                                     limitBST);
@@ -320,7 +323,8 @@ public class StaticPokemonRandomizer extends Randomizer {
                     if (old.isRestrictedPool()) {
                         newPK = getRestrictedStaticPokemon(pokemonPool, pokemonLeft, old);
                     } else {
-                        newPK = pokemonLeft.getRandomSpecies(random);
+                        SpeciesSet legalLeft = filterLegalAtLevel(pokemonLeft, old, noPrematureStatic);
+                        newPK = legalLeft.getRandomSpecies(random);
                         pokemonLeft.remove(newPK);
                     }
                 }
@@ -589,6 +593,15 @@ public class StaticPokemonRandomizer extends Randomizer {
             Species base = sh.getSpecies().getBaseForme();
             sh.setFormeNumber(base.getRandomCosmeticFormeNumber(random));
         }
+    }
+
+    private static SpeciesSet filterLegalAtLevel(SpeciesSet pool, StaticEncounter enc, boolean enabled) {
+        if (!enabled || enc == null || enc.isEgg() || enc.getLevel() <= 0 || pool == null || pool.isEmpty()) {
+            return pool;
+        }
+        int lvl = enc.getLevel();
+        SpeciesSet legal = pool.filter(p -> p.isLegalEvolutionAtLevel(lvl, 1.0));
+        return legal.isEmpty() ? pool : legal;
     }
 
 }
