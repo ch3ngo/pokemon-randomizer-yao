@@ -1989,8 +1989,8 @@ function buildYaoCards() {
     const DESC = {
       off: 'Off: Pokemon strength is not gated by route or trainer level.',
       gentle: 'Gentle: Smooth early-game ramp (max BST 370 up to Lv 12, 440 up to Lv 22, 510 up to Lv 34, 570 up to Lv 44). No early Legendaries, Mythicals, or strong single-stage monsters like Aerodactyl; Legendaries unlock at Lv 45+.',
-      standard: 'Balanced (recommended): Keeps early routes fair (max BST 400 up to Lv 12, 470 up to Lv 22, 535 up to Lv 32, 590 up to Lv 42) with no early Legendaries/Mythicals, ramping cleanly into full threats by mid-to-late game.',
-      hard: 'Challenging: Blocks early Legendaries/Mythicals and raises both the BST ceiling and minimum BST floor as levels climb (bosses Lv 31+ pull from 470+ BST, Lv 43+ pull from 510+ BST) so late fights stay tough.',
+      standard: 'Balanced (recommended): Keeps early routes fair (max BST 420 up to Lv 12, 490 up to Lv 22, 555 up to Lv 32, 610 up to Lv 42) with no early Legendaries/Mythicals, ramping cleanly into full threats by mid-to-late game.',
+      hard: 'Challenging: Blocks early Legendaries/Mythicals and raises both the BST ceiling (460 / 525 / 585 / 630 / uncapped) and minimum BST floor as levels climb (bosses Lv 31+ pull from 500+ BST, Lv 43+ pull from 535+ BST) so late fights stay tough.',
     };
     const draw = () => {
       const mode = y.incrementalDifficulty || 'off';

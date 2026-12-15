@@ -38,18 +38,18 @@ public final class IncrementalDifficulty {
                 yield new Band(0, 9999, false, false, false);
             }
             case STANDARD -> {
-                if (level <= 12) yield new Band(0, 400, true, true, true);
-                if (level <= 22) yield new Band(0, 470, true, true, true);
-                if (level <= 32) yield new Band(0, 535, true, true, false);
-                if (level <= 42) yield new Band(0, 590, false, true, false);
+                if (level <= 12) yield new Band(0, 420, true, true, true);
+                if (level <= 22) yield new Band(0, 490, true, true, true);
+                if (level <= 32) yield new Band(0, 555, true, true, true);
+                if (level <= 42) yield new Band(0, 610, false, true, false);
                 yield new Band(0, 9999, false, false, false);
             }
             case HARD -> {
-                if (level <= 10) yield new Band(250, 430, true, true, true);
-                if (level <= 20) yield new Band(310, 500, true, true, true);
-                if (level <= 30) yield new Band(380, 560, false, true, false);
-                if (level <= 42) yield new Band(isBoss ? 470 : 430, 610, false, false, false);
-                yield new Band(isBoss ? 510 : 470, 9999, false, false, false);
+                if (level <= 10) yield new Band(280, 460, true, true, true);
+                if (level <= 20) yield new Band(350, 525, true, true, true);
+                if (level <= 30) yield new Band(420, 585, false, true, false);
+                if (level <= 42) yield new Band(isBoss ? 500 : 470, 630, false, true, false);
+                yield new Band(isBoss ? 535 : 500, 9999, false, false, false);
             }
             default -> new Band(0, 9999, false, false, false);
         };
