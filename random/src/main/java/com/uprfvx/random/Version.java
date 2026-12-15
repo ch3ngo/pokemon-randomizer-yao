@@ -51,7 +51,10 @@ public class Version {
     // 28/11/2026: static/trade filters, gauntlet-safe extras, spoiler-free Ability Capsule, YAML/JSON presets, guide tracker export, ROM inspector.
     public static final Version YAO_1_2_0 = new Version(503, "1.2.0-dev", "YAO");
 
-    public static final Version LATEST = YAO_1_2_0;
+    // 15/12/2026: incremental difficulty (Gentle/Balanced/Challenging/Custom), accumulative No Premature Evolutions, player Mega milestones, enemy Mega toggle, Boundless Black 2 v1.1.0 full support, bilingual wiki.
+    public static final Version YAO_1_3_0 = new Version(504, "1.3.0", "YAO");
+
+    public static final Version LATEST = YAO_1_3_0;
 
     public final int id;
     public final String name;
@@ -159,7 +162,7 @@ public class Version {
             FVX_1_0_2, FVX_1_0_3, FVX_1_1_0, FVX_1_1_2, FVX_1_1_3, FVX_1_2_0, FVX_1_2_1, FVX_1_2_2, FVX_1_3_0,
             FVX_1_3_1, FVX_1_3_2, FVX_1_3_3, FVX_1_3_4, FVX_1_4_0, FVX_1_4_1, FVX_1_4_2, FVX_1_4_2a, FVX_1_5_0,
             FVX_1_5_1, FVX_1_5_2, FVX_1_5_3, FVX_1_5_4, FVX_1_6_0, FVX_1_6_1, FVX_1_6_2,
-            YAO_1_0_0, YAO_1_0_1, YAO_1_1_0, YAO_1_2_0
+            YAO_1_0_0, YAO_1_0_1, YAO_1_1_0, YAO_1_2_0, YAO_1_3_0
     );
 
     public static boolean isReleaseVersionNewer(String releaseVersion) {

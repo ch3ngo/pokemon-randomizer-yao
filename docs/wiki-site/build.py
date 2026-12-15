@@ -25,7 +25,7 @@ SETTINGS_JAVA_PATH = ROOT / "random/src/main/java/com/uprfvx/random/Settings.jav
 I18N_ES_PATH = ROOT / "random/src/main/resources/com/uprfvx/random/web/i18n-es.json"
 IMAGES_DIR = ROOT / "docs/images"
 
-VERSION_TAG = "v1.2.0-dev"
+VERSION_TAG = "v1.3.0"
 DOMAIN = "pokerandom-yao.chengo.dev"
 
 # YAO-specific options per UI section (exact defaults matching YaoSettings.java & app.js)

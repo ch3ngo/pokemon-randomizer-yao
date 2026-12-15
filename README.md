@@ -77,8 +77,10 @@ Everything FVX does is included (randomization of all of the above, HM usability
 | Global level modifier | One percentage for trainer, wild, static, gift and Totem levels. A nonzero global modifier overrides individual group percentages, including in old presets; they never multiply together. The web control disables the individual options and shows a live example. BW2 fixed-level tournament teams keep their native level because their records have no level field; the run log reports this exception. |
 | TM scope | Independently randomize TM items in shops, on the ground, both or neither. |
 | Spoiler-free Ability Capsule prompt | Optional Gen 6 and 7 text change that hides the target ability name in the Ability Capsule confirmation prompt (English and Spanish), with automatic fallback if the prompt layout does not match. |
-| Early player Mega access | Independent optional Gen 6/7 battle patch. Matching held Mega Stones are still required. Normal story flags and gifts remain unchanged. |
-| Mega finale | The last Pokemon of chosen trainers holds a mega stone. Choose the start, a custom level, or Normal point (Lv X), updated by level settings. Independent of early player access. Games with Mega Evolutions only. |
+| Early player Mega access & unlock point | Independent optional patch on Gen 6, Gen 7, and Boundless Black 2: unlock Mega Evolution from the start, after any Gym (Gym 1 to Gym 8 on Boundless Black 2), or disable player Mega Evolution completely. Independent of enemy Mega settings. |
+| Mega finale & enemy Mega disable | Give the last Pokemon of chosen trainers a matching Mega Stone (start, custom level, or sorted boss levels), or disable Mega Evolutions for all enemy trainers completely. Games with Mega Evolutions only. |
+| Make difficulty incremental | Scale randomized Pokemon strength smoothly by encounter/trainer level so early routes never roll Legendaries, Mythicals, or high-BST single-stage monsters. Choose Gentle, Balanced, Challenging, or Custom (editable level bands, Min/Max BST, and Legendary policy), accumulatively across Wild, Regular trainers, Bosses, and Static/gifts. |
+| Accumulative No Premature Evolutions | Enabled by default across Wild Pokemon, Regular trainers, and Boss/important trainers (plus optional Static/gift Pokemon), with independent toggles for each scope. |
 | Battle style chances | A chosen share of a trainer group fights as double, triple or rotation battles, where the game allows it. |
 | Gauntlet-safe extra Pokemon | User-configurable limit for extra trainer Pokemon in back-to-back no-heal chains (such as the Kimono Girls or the League) and multi-battle pairs (Cap at 3 by default, or Skip, Last member only, or Off). Also keeps random battle style rules from forcing gauntlets into double/triple battles unless turned off. |
 | Trainer battle items | The Potions and Full Restores trainers use are limited by tier and stage of the game (ordinary trainers none, gym leaders only the potion that fits, Full Restore only for the Elite Four and bosses at high levels). Gen 3 to 7. |
@@ -110,11 +112,11 @@ The guide's levelcap display and tracker do not enforce in-game EXP caps. The ge
 - The Black and Black 2 ROMs used are "Fix" dumps, so the integrity check will warn.
 - Japanese, French, German and Italian ROMs are not a current focus.
 
-## Expanded Gen 5 ROM hacks (Pokemon Boundless Black 2, beta)
+## Expanded Gen 5 ROM hacks (Pokemon Boundless Black 2)
 
-> **Beta / not fully tested.** Support for Pokemon Boundless Black 2 v1.0.8 (`IMWE`) is experimental. Outputs have been checked structurally and by reading back the randomized ROM data, not by playing through the game in an emulator or on a console.
+> **Beta / structurally verified.** Support for Pokemon Boundless Black 2 v1.0.8 and v1.1.0 (`IMWE`) has been verified structurally and by reading back randomized ROM data.
 
-Boundless Black 2 keeps standard Gen 5 Black 2 NARC formats while expanding them to all 1,025 base species (Gen 1 to 9, skipping retail Pokestar/Egg slots `650..709`), 347 alternate forms/Megas, 18 types (including Fairy at index `17`), 919 moves (excluding unused `-----` placeholders), and 414 abilities (16-bit split codec across `personal[0x18..0x1A]` and `personal[0x35..0x37]`). Randomizing stats, types, abilities, evolutions (preserving Gen 6 to 9 methods), level-up movesets, TMs, wild encounters (all 628 areas including Johto), and trainers (all 1,138 trainers) is supported. Hack-specific scripts, starters, static Pokemon, shops, move tutors, palettes, type-chart edits, and retail ARM9 code patches are automatically disabled to avoid corrupting the hack.
+Boundless Black 2 keeps standard Gen 5 Black 2 NARC formats while expanding them to all 1,025 base species (Gen 1 to 9, skipping retail Pokestar/Egg slots `650..709`), 347 alternate forms including 89 Megas, 18 types (including Fairy at index `17`), 919 moves (excluding unused `-----` placeholders), 414 abilities (16-bit split codec), and 92 Gen 1 to 9 Legendaries/Mythicals plus 10 Ultra Beasts. Randomizing stats, types, abilities, evolutions (including Gen 6 to 9 methods such as Eevee to Sylveon), level-up movesets, TMs (with dedicated TM shop separation and Key Item / placeholder / Z-Crystal filtering), wild encounters (all 628 areas), trainers (all 1,138 trainers), starters, static/gift Pokemon, shops, Locke NPC Revive replacements, enemy Mega disabling, and milestone-based Early Player Mega unlock (from the start, after Gym 1 to 8, or disabled) is supported.
 
 ## Expanded Gen 7 ROM hacks (UltraSol Nexus, beta)
 
@@ -142,7 +144,7 @@ Egg boxes for other generations, player sprite replacement for every generation 
 
 ## Documentation
 
-The `wiki/` folder documents this project's own additions ([start here](wiki/Home.md)). For the original FVX options, the "i" buttons in the interface link to the [FVX wiki](https://upr-fvx.github.io/universal-pokemon-randomizer-fvx/), which is still the reference for them. This project has no published wiki of its own yet.
+The full bilingual (English and Spanish) wiki is published at [pokerandom-yao.chengo.dev](https://pokerandom-yao.chengo.dev), covering every native and YAO option with exact defaults. The `wiki/` folder also contains local markdown reference pages ([start here](wiki/Home.md)).
 
 ## Credits
 
