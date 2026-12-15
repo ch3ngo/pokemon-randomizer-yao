@@ -238,6 +238,55 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                 items.get(id).setBad(true);
             }
         }
+        if (boundlessProfile) {
+            filterBoundlessItems();
+        }
+    }
+
+    /**
+     * Added (15/12/2026): Cleans Boundless Black 2's expanded item table (id > 638) using ItemData (a/0/2/4)
+     * pocket bytes: bans "???" placeholders, Key Items (pocket 2), HMs, and Z-Crystals from all random pools
+     * (shops, field items, pickup, held items), and tags extra TMs (pocket 1, MT/TM*) with isTM=true so they
+     * only roll in dedicated TM shops and TM ground slots rather than regular secondary item shops.
+     */
+    private void filterBoundlessItems() {
+        NARCArchive itemNarc;
+        try {
+            itemNarc = readNARC(romEntry.getFile("ItemData"));
+        } catch (IOException | RuntimeException e) {
+            return;
+        }
+        for (int id = 1; id < items.size(); id++) {
+            Item item = items.get(id);
+            if (item == null) continue;
+            String rawName = item.getName() == null ? "" : item.getName().trim();
+            String lower = rawName.toLowerCase(java.util.Locale.ROOT);
+            if (rawName.isEmpty() || rawName.equals("???") || rawName.equals("---") || rawName.equals("--")) {
+                item.setAllowed(false);
+                continue;
+            }
+            if (lower.endsWith(" z") || lower.contains("stal z") || lower.contains("ium z")) {
+                item.setAllowed(false);
+                continue;
+            }
+            if (id < itemNarc.files.size()) {
+                byte[] d = itemNarc.files.get(id);
+                if (d != null && d.length >= 10) {
+                    int fieldPocket = d[9] & 0x07;
+                    if (fieldPocket == 2) {
+                        // Key Items pocket (e.g. Piedra Activadora, Carta del Prof. Oak, Traje erudita)
+                        item.setAllowed(false);
+                    } else if (fieldPocket == 1) {
+                        // TMs & HMs pocket
+                        if (rawName.startsWith("HM") || rawName.startsWith("MO")) {
+                            item.setAllowed(false);
+                        } else if (rawName.startsWith("TM") || rawName.startsWith("MT")) {
+                            item.setTM(true);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Override
