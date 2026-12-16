@@ -558,7 +558,19 @@ public class Gen6RomHandler extends Abstract3DSRomHandler {
                     perfectAccuracy = (int)moves[i].hitratio;
                 }
 
-                if (GlobalConstants.normalMultihitMoves.contains(i)) {
+                // Modified from FVX (16/12/2026): prefer native minHits/maxHits nibbles so all multi-hit moves
+                // are scored by their true total effective power.
+                if (moves[i].maxHits > 1) {
+                    int minH = Math.max(1, moves[i].minHits);
+                    int maxH = moves[i].maxHits;
+                    if (minH == 2 && maxH == 5) {
+                        moves[i].hitCount = 19 / 6.0;
+                    } else if (minH == maxH) {
+                        moves[i].hitCount = minH;
+                    } else {
+                        moves[i].hitCount = (minH + maxH) / 2.0;
+                    }
+                } else if (GlobalConstants.normalMultihitMoves.contains(i)) {
                     moves[i].hitCount = 19 / 6.0;
                 } else if (GlobalConstants.doubleHitMoves.contains(i)) {
                     moves[i].hitCount = 2;

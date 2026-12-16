@@ -57,9 +57,16 @@ public final class TrainerMoveProgression {
         return Math.min(base + bonus, 85);
     }
 
-    /** The highest power an attacking move may have at all, far above the centre, see the class comment. */
+    /**
+     * Updated (16/12/2026): Real progression power ceiling so early trainers cannot roll 90-100+ BP moves
+     * (including multi-hit equivalents like Tachyon Cutter 50x2=100):
+     * Lv 5: 64, Lv 10: 73, Lv 15 Gym 1: 86, Lv 20 Gym 2: 95, Lv 30: 113, Lv 45: 140, Lv 55 League: 155.
+     */
     public static double powerCeiling(int level, TrainerGroups.Group tier) {
-        return 1.9 * centerPower(level, tier) + Math.max(0, 45 - level) * 1.2;
+        double bonus = tier == TrainerGroups.Group.LEAGUE ? 10
+                : tier == TrainerGroups.Group.EVIL_BOSSES || tier == TrainerGroups.Group.OTHER_BOSSES ? 6
+                : tier == TrainerGroups.Group.GYM_LEADERS ? 4 : 0;
+        return Math.min(155.0, 55.0 + 1.8 * level + bonus);
     }
 
     /** The power as displayed in game: every hit of a multi-hit move counts, charge and recharge are not halved. */

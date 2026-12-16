@@ -1000,10 +1000,10 @@ const SUBGROUPS = {
   trainermoves: {
     intro: true,
     blocks: [
-      { title: 'Better movesets', desc: 'Trainer Pokemon get stronger, synergistic moves (including TM, tutor, egg and pre-evolution moves) instead of plain level-up lists.',
-        info: 'For each enabled trainer tier, builds the pool of moves the Pokemon can learn at its level and picks 4 synergistic moves (STAB, ability, and stat biases).\n\nWhen "Moves grow with level and stage" is on, power scales smoothly from ~50 at early gyms to ~85 at the Elite Four, with rare high-power moves.\n\nWhen Pokemon Movesets are also randomized, trainers roll an independent pool so enemy sets stay unpredictable.',
+      { title: 'Moveset control & tuning', desc: 'Control both the early-game power ceiling and late-game floor for each trainer tier (including multi-hit effective power like Tachyon Cutter 50x2 = 100). Enable for Regular trainers too so early routes do not roll broken moves.',
+        info: 'For each enabled trainer tier, builds the pool of moves the Pokemon can learn at its level and picks 4 synergistic moves (STAB, ability, and stat biases).\n\nWhen "Moves grow with level and stage" is on, YAO enforces both a tight early-game power ceiling (e.g. ~64 BP at Lv 5, ~86 BP at Gym 1, counting all hits of multi-hit moves) and a rising late-game floor (~85 center at the Elite Four).\n\nEnable for Regular trainers as well if you want early route trainers to respect the power ceiling.',
         yaoToggles: [
-          ['incrementalMovesets', 'Moves grow with the level and the stage of the game', 'Scales preferred move power smoothly from ~50 at the first gyms to ~85 at the Elite Four, instead of giving low-level trainers Hyper Beam or leaving late-game bosses with Tackle.'],
+          ['incrementalMovesets', 'Moves grow with the level and the stage of the game', 'Enforces both an early-game power ceiling (~64 BP at Lv 5, ~86 BP at Gym 1, counting multi-hit totals like 50x2=100) and a rising late-game floor (~85 center at the Elite Four).'],
           ['movesetsMatchStats', 'Match Physical, Special and Mixed stats', 'Physical attackers (Attack >= 1.25x Sp. Atk) stick to physical attacks, special attackers to special attacks, and mixed attackers keep both (when at least 2 matching moves exist).'],
           ['movesetsDropWeakLate', 'Drop low-power moves in later stages', 'Removes weak filler moves (under 50% of stage power early, rising to 75% by level 45) whenever at least 4 stronger attacks remain.'],
           ['movesetsAllowStatus', 'Allow status moves (max 2, min 2 attacks)', 'On: trainers can carry up to 2 status moves (e.g. Swords Dance, Spore) while always keeping at least 2 attacks. Off: attacking moves only whenever possible.'],
@@ -2173,16 +2173,16 @@ function buildYaoCards() {
         betterBossTrainerMovesets: false, betterImportantTrainerMovesets: false, betterRegularTrainerMovesets: false,
         randomizeHeldItemsForBossTrainerPokemon: false, randomizeHeldItemsForImportantTrainerPokemon: false, randomizeHeldItemsForRegularTrainerPokemon: false,
       }, { incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered' }],
-      ['Regular', 'Vanilla levels, smart boss movesets, balanced gauntlet cap.', {
+      ['Regular', 'Vanilla levels, tuned movesets for all trainers (with early power ceiling), balanced gauntlet cap.', {
         trainersLevelModified: false, trainersLevelModifier: 0, trainersEvolveTheirPokemon: false,
         additionalBossTrainerPokemon: 0, additionalImportantTrainerPokemon: 0, additionalRegularTrainerPokemon: 0,
-        betterBossTrainerMovesets: true, betterImportantTrainerMovesets: false, betterRegularTrainerMovesets: false,
+        betterBossTrainerMovesets: true, betterImportantTrainerMovesets: true, betterRegularTrainerMovesets: true,
         randomizeHeldItemsForBossTrainerPokemon: false, randomizeHeldItemsForImportantTrainerPokemon: false, randomizeHeldItemsForRegularTrainerPokemon: false,
       }, { incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', gauntletMode: 'cap', gauntletCap: 3 }],
-      ['Hard', 'Trainers +10% levels, evolved teams, +1 boss Pokemon, better boss/important movesets and sensible held items.', {
+      ['Hard', 'Trainers +10% levels, evolved teams, +1 boss Pokemon, tuned movesets for all trainers and sensible held items.', {
         trainersLevelModified: true, trainersLevelModifier: 10, trainersEvolveTheirPokemon: true,
         additionalBossTrainerPokemon: 1, additionalImportantTrainerPokemon: 1, additionalRegularTrainerPokemon: 0,
-        betterBossTrainerMovesets: true, betterImportantTrainerMovesets: true, betterRegularTrainerMovesets: false,
+        betterBossTrainerMovesets: true, betterImportantTrainerMovesets: true, betterRegularTrainerMovesets: true,
         randomizeHeldItemsForBossTrainerPokemon: true, randomizeHeldItemsForImportantTrainerPokemon: true, randomizeHeldItemsForRegularTrainerPokemon: false,
         sensibleItemsOnlyForTrainerPokemon: true,
       }, { incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', gauntletMode: 'cap', gauntletCap: 3 }],

@@ -183,12 +183,12 @@ YAO_SECTION_OPTIONS = {
         },
         {
             "key": "incrementalMovesets",
-            "en_label": "Better movesets granular rules",
-            "es_label": "Reglas granulares de mejores movesets",
+            "en_label": "Moveset control & tuning",
+            "es_label": "Control y ajuste de movesets",
             "default": "All true (On)",
             "type": "4 booleans (incrementalMovesets, movesetsMatchStats, movesetsDropWeakLate, movesetsAllowStatus)",
-            "en_desc": "Fine-tune Better Movesets: scale preferred power smoothly by level/stage (~50 early gyms to ~85 Elite Four), match Physical/Special/Mixed stats, drop weak filler moves in later stages, and allow/disallow status moves (max 2, min 2 attacks).",
-            "es_desc": "Ajusta Mejores movesets al detalle: curva progresiva por nivel/fase (~50 primeros gimnasios a ~85 Alto Mando), ajuste Fisico/Especial/Mixto, eliminar ataques debiles en fases avanzadas y permitir/bloquear movimientos de estado.",
+            "en_desc": "Controls both the early-game power ceiling (~64 BP at Lv 5, ~86 BP at Gym 1, counting total hits of multi-hit moves like Tachyon Cutter 50x2 = 100) and the rising late-game floor (~85 center at the Elite Four), plus Physical/Special/Mixed stat matching, late-game weak-move drop, and status move toggle (max 2, min 2 attacks). Enable for Regular trainers too so early routes respect the power ceiling.",
+            "es_desc": "Controla tanto el techo de potencia al inicio (~64 en Nv 5, ~86 en el 1.er Gimnasio, contando todos los golpes de movimientos multigolpe como Tajo Taquion 50x2 = 100) como el suelo creciente al final (~85 de media en el Alto Mando), ademas de ajuste Fisico/Especial/Mixto, eliminar ataques debiles en fases avanzadas y permitir/bloquear movimientos de estado. Activalo tambien en entrenadores normales para limitar las primeras rutas.",
         },
         {
             "key": "gauntletMode",

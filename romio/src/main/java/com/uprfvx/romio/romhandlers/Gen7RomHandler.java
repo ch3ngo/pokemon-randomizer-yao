@@ -1058,25 +1058,23 @@ public class Gen7RomHandler extends Abstract3DSRomHandler {
                 // multihit, including the moves the hack appended, so the balancing weight is derived from them
                 // first. The retail move-id lists stay as the fallback for a ROM whose records do not carry it.
                 boolean nativeHitCount = false;
-                if (nexusProfile) {
-                    if (moves[i].maxHits > 1) {
+                if (moves[i].maxHits > 1) {
+                    nativeHitCount = true;
+                    int minHits = Math.max(1, moves[i].minHits);
+                    int maxHits = moves[i].maxHits;
+                    if (minHits == 2 && maxHits == 5) {
+                        moves[i].hitCount = 19 / 6.0; // the vanilla 2 to 5 distribution
+                    } else if (minHits == maxHits) {
+                        moves[i].hitCount = minHits;
+                    } else {
+                        moves[i].hitCount = (minHits + maxHits) / 2.0;
+                    }
+                } else if (nexusProfile && moves[i].minHits == 1) {
+                    // Effect-driven multihit: only a case the native audit substantiated is used.
+                    Double driven = Gen7NativeProfile.effectDrivenHitCount(moves[i].effectIndex);
+                    if (driven != null) {
+                        moves[i].hitCount = driven;
                         nativeHitCount = true;
-                        int minHits = moves[i].minHits;
-                        int maxHits = moves[i].maxHits;
-                        if (minHits == 2 && maxHits == 5) {
-                            moves[i].hitCount = 19 / 6.0; // the vanilla 2 to 5 distribution
-                        } else if (minHits == maxHits) {
-                            moves[i].hitCount = minHits;
-                        } else {
-                            moves[i].hitCount = (minHits + maxHits) / 2.0;
-                        }
-                    } else if (moves[i].minHits == 1) {
-                        // Effect-driven multihit: only a case the native audit substantiated is used.
-                        Double driven = Gen7NativeProfile.effectDrivenHitCount(moves[i].effectIndex);
-                        if (driven != null) {
-                            moves[i].hitCount = driven;
-                            nativeHitCount = true;
-                        }
                     }
                 }
                 if (!nativeHitCount) {

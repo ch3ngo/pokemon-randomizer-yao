@@ -79,14 +79,32 @@ public class TrainerMoveProgressionTest {
     }
 
     @Test
-    public void aHundredPowerMoveIsStillPossibleAtLevelFiveButSelfDestructIsNot() {
-        List<Move> pool = new ArrayList<>(List.of(attack("Tackle", 35, MoveCategory.PHYSICAL),
-                attack("Earthquake", 100, MoveCategory.PHYSICAL), attack("Explosion", 250, MoveCategory.PHYSICAL),
-                attack("Scratch", 40, MoveCategory.PHYSICAL)));
-        List<String> names = TrainerMoveProgression.narrow(pool, 5, null, 1.0).stream().map(m -> m.name)
-                .toList();
-        assertTrue(names.contains("Earthquake"), names.toString());
-        assertFalse(names.contains("Explosion"), names.toString());
+    public void earlyCeilingBlocksNukesAndMultiHitEquivalents() {
+        Move tachyon = attack("Tachyon Cutter", 50, MoveCategory.SPECIAL);
+        tachyon.hitCount = 2; // 50 * 2 = 100 effective power
+        List<Move> pool = new ArrayList<>(List.of(
+                attack("Tackle", 35, MoveCategory.PHYSICAL),
+                attack("Scratch", 40, MoveCategory.PHYSICAL),
+                attack("Bite", 60, MoveCategory.PHYSICAL),
+                attack("Earthquake", 100, MoveCategory.PHYSICAL),
+                tachyon,
+                attack("Explosion", 250, MoveCategory.PHYSICAL)));
+        List<String> lv5 = TrainerMoveProgression.narrow(pool, 5, null, 1.0).stream().map(m -> m.name).toList();
+        assertTrue(lv5.contains("Bite"), lv5.toString());
+        assertFalse(lv5.contains("Earthquake"), lv5.toString());
+        assertFalse(lv5.contains("Tachyon Cutter"), lv5.toString());
+        assertFalse(lv5.contains("Explosion"), lv5.toString());
+
+        List<String> lv15Gym = TrainerMoveProgression.narrow(pool, 15, TrainerGroups.Group.GYM_LEADERS, 1.0)
+                .stream().map(m -> m.name).toList();
+        assertFalse(lv15Gym.contains("Tachyon Cutter"), lv15Gym.toString());
+        assertFalse(lv15Gym.contains("Earthquake"), lv15Gym.toString());
+
+        List<String> lv55E4 = TrainerMoveProgression.narrow(pool, 55, TrainerGroups.Group.LEAGUE, 1.0)
+                .stream().map(m -> m.name).toList();
+        assertTrue(lv55E4.contains("Tachyon Cutter"), lv55E4.toString());
+        assertTrue(lv55E4.contains("Earthquake"), lv55E4.toString());
+        assertFalse(lv55E4.contains("Explosion"), lv55E4.toString());
     }
 
     @Test
@@ -182,7 +200,9 @@ public class TrainerMoveProgressionTest {
                 attack("Bite", 60, MoveCategory.PHYSICAL), attack("Slam", 80, MoveCategory.PHYSICAL)));
         for (int level : new int[]{5, 30, 60}) {
             for (TrainerGroups.Group tier : new TrainerGroups.Group[]{null, TrainerGroups.Group.LEAGUE}) {
-                assertEquals(5, TrainerMoveProgression.narrow(pool, level, tier, 1.0).size());
+                List<Move> narrowed = TrainerMoveProgression.narrow(pool, level, tier, 1.0);
+                assertTrue(narrowed.containsAll(List.of(growl, swords, hypnosis)),
+                        "status moves missing at lv " + level + ": " + narrowed);
             }
         }
     }

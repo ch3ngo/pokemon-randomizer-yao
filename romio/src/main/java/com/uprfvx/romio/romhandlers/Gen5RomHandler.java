@@ -471,7 +471,20 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                     perfectAccuracy = (int)moves[i].hitratio;
                 }
 
-                if (GlobalConstants.normalMultihitMoves.contains(i)) {
+                // Modified from FVX (16/12/2026): read native minHits/maxHits nibbles first so Gen 6-9 multi-hit
+                // moves in expanded hacks (e.g. Tachyon Cutter 50x2=100, Dragon Darts 50x2=100, Population Bomb
+                // 20x10=200) are scored by their true total effective power.
+                if (moves[i].maxHits > 1) {
+                    int minH = Math.max(1, moves[i].minHits);
+                    int maxH = moves[i].maxHits;
+                    if (minH == 2 && maxH == 5) {
+                        moves[i].hitCount = 19 / 6.0;
+                    } else if (minH == maxH) {
+                        moves[i].hitCount = minH;
+                    } else {
+                        moves[i].hitCount = (minH + maxH) / 2.0;
+                    }
+                } else if (GlobalConstants.normalMultihitMoves.contains(i)) {
                     moves[i].hitCount = 19 / 6.0;
                 } else if (GlobalConstants.doubleHitMoves.contains(i)) {
                     moves[i].hitCount = 2;
