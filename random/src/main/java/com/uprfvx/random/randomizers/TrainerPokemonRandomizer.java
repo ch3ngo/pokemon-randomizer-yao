@@ -1012,7 +1012,7 @@ public class TrainerPokemonRandomizer extends Randomizer {
         int gauntletLimitedCount = 0;
         int earlyGameLimitedCount = 0;
         for (Trainer t : currentTrainers) {
-            if (t.shouldNotGetBuffs()) continue;
+            if (earlyGameTeamCap && t.shouldNotGetBuffs()) continue;
             int additional;
             if (t.isBoss()) {
                 additional = additionalBoss;
@@ -1053,6 +1053,7 @@ public class TrainerPokemonRandomizer extends Randomizer {
             // six Pokemon and have a 6v12 battle
             int baseMaxPokemon = t.getMultiBattleStatus() != Trainer.MultiBattleStatus.NEVER ? 3 : 6;
             int originalSize = originalPokes.size();
+            if (originalSize == 0) continue;
             // Modified from FVX (28/11/2026, Phase 17): apply user-configurable gauntlet-safe team size cap.
             int maxPokemon = com.uprfvx.random.yao.GauntletRules.effectiveMaxPokemon(
                     t, currentTrainers, originalSize, baseMaxPokemon, gauntletMode, gauntletCap);
@@ -1071,7 +1072,7 @@ public class TrainerPokemonRandomizer extends Randomizer {
                 }
             }
             int earlyCapMax = com.uprfvx.random.yao.GauntletRules.earlyGameMaxPokemon(
-                    t, originalSize, unscaledHighest, maxPokemon, earlyGameTeamCap);
+                    t, originalSize, unscaledHighest, maxPokemon, earlyGameTeamCap, romHandler.getROMName());
             if (earlyCapMax < Math.min(maxPokemon, originalSize + additional)) {
                 earlyGameLimitedCount++;
             }
@@ -1115,8 +1116,8 @@ public class TrainerPokemonRandomizer extends Randomizer {
             yao.addRunNote("Gauntlet-safe extra Pokemon (" + desc + "): limited " + gauntletLimitedCount + " gauntlet trainer(s).");
         }
         if (earlyGameLimitedCount > 0) {
-            yao.addRunNote("Early-game team size cap: limited " + earlyGameLimitedCount
-                    + " early trainer(s) to match player route progression (1 at Lv <= 6, 2 at Lv <= 9, 3 at Lv <= 13, 4 at Lv <= 17, 5 at Lv <= 22).");
+            yao.addRunNote("Early-game team size cap (" + com.uprfvx.random.yao.GauntletRules.earlyGameCurveSummary(romHandler.getROMName())
+                    + "): limited " + earlyGameLimitedCount + " early trainer(s) to match available catches.");
         }
         changesMade = true;
     }

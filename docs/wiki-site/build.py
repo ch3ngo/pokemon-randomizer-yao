@@ -25,7 +25,7 @@ SETTINGS_JAVA_PATH = ROOT / "random/src/main/java/com/uprfvx/random/Settings.jav
 I18N_ES_PATH = ROOT / "random/src/main/resources/com/uprfvx/random/web/i18n-es.json"
 IMAGES_DIR = ROOT / "docs/images"
 
-VERSION_TAG = "v1.3.1"
+VERSION_TAG = "v1.3.0"
 DOMAIN = "pokerandom-yao.chengo.dev"
 
 # YAO-specific options per UI section (exact defaults matching YaoSettings.java & app.js)
@@ -196,8 +196,8 @@ YAO_SECTION_OPTIONS = {
             "es_label": "Pokemon extra seguros en gauntlets",
             "default": "cap (max 3 Pokemon)",
             "type": "enum (cap, skip, last_only, off) + int cap (1 to 6)",
-            "en_desc": "Controls extra trainer Pokemon in back-to-back no-heal chains (such as Kimono Girls or multi-battle pairs): Cap team size (default 3), Skip extras, Last member only, or Off. Also includes an on-by-default early-game route progression cap (max 1 at Lv <= 6, 2 at Lv <= 9, 3 at Lv <= 13, 4 at Lv <= 17, 5 at Lv <= 22, 6 at Lv 23+ on pre-modifier levels) so early trainers never outnumber the Pokemon you can catch before that fight. Never shrinks an original team.",
-            "es_desc": "Controla los Pokemon extra en combates seguidos sin curar: Limitar tamano (por defecto 3), Omitir extras, Solo el ultimo miembro, o Desactivado. Tambien incluye un limite inicial activado por defecto segun las rutas disponibles (max. 1 en Nv <= 6, 2 en Nv <= 9, 3 en Nv <= 13, 4 en Nv <= 17, 5 en Nv <= 22, 6 desde Nv 23+ sobre el nivel base) para que ningun entrenador inicial te supere en numero antes de poder capturar un equipo completo. Nunca reduce equipos originales.",
+            "en_desc": "Controls extra trainer Pokemon in back-to-back no-heal chains (such as Kimono Girls or multi-battle pairs): Cap team size (default 3), Skip extras, Last member only, or Off. Also includes Safe Pokemon limits (default: per-game early-game route and fishing-rod progression caps for Gen 1 to 7 and Boundless Black 2, automatically scaled by level modifiers) vs YOLO mode (ignores all early limits and gives full extra Pokemon everywhere, including Rival 1). Never shrinks an original team.",
+            "es_desc": "Controla los Pokemon extra en combates seguidos sin curar: Limitar tamano (por defecto 3), Omitir extras, Solo el ultimo miembro, o Desactivado. Tambien incluye Limites seguros de Pokemon (por defecto: curva de progresion real por juego para Gen 1 a 7 y Boundless Black 2, escalada automaticamente por el modificador de nivel) frente al modo YOLO (ignora todos los limites iniciales y da el maximo de Pokemon extra en todas partes, incluido el primer rival). Nunca reduce equipos originales.",
         },
         {
             "key": "trainerItems",

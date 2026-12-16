@@ -2696,9 +2696,11 @@ function buildYaoCards() {
         last_only: 'Last member only: earlier trainers in a gauntlet keep their original team size, and only the final trainer of the gauntlet gets the extra Pokemon.',
         off: 'Off: no gauntlet protection. Every trainer in a back-to-back sequence gets the full extra Pokemon and random battle style rules.'
       };
-      const earlyCapIn = h('input', { type: 'checkbox', 'aria-label': 'Cap early-game extra trainer Pokemon by progression' });
-      earlyCapIn.checked = y.earlyGameTeamCap !== false;
-      earlyCapIn.addEventListener('change', () => { y.earlyGameTeamCap = earlyCapIn.checked; save(); });
+      const earlyMode = y.earlyGameTeamCap !== false ? 'safe' : 'yolo';
+      const earlyDesc = {
+        safe: 'Safe Pokemon limits (default): caps early trainers using this game\'s real starter + route + fishing-rod progression (scaled automatically by your level modifier) and keeps Rival 1 fair. Never shrinks vanilla teams.',
+        yolo: 'YOLO: ignores all early-game route limits and gives every trainer (including early routes and Rival 1) your full extra Pokemon count. Good luck.',
+      };
       box.replaceChildren(
         segControl([
           { value: 'cap', label: 'Cap team size' },
@@ -2712,11 +2714,15 @@ function buildYaoCards() {
               slider({ min: 1, max: 6, step: 1, value: cap, format: (v) => v + ' Pokemon', onInput: (v) => { y.gauntletCap = v; save(); draw(); } }))
           : null,
         h('div', { class: 'muted', style: { fontSize: '13.5px' }, text: modeDesc[mode] || modeDesc.cap }),
-        h('div', { class: 'opt', style: { marginTop: '6px', paddingTop: '8px', borderTop: '1px solid var(--border)' } },
+        h('div', { class: 'stack', style: { marginTop: '6px', paddingTop: '10px', borderTop: '1px solid var(--border)', gap: '6px' } },
           h('div', { class: 'name' },
-            h('span', { class: 't', text: 'Cap early-game extra Pokemon by route progression' }),
-            infoButton('Prevents early trainers (such as Rival 1 or Gym 1 gatekeepers) from getting 6-Pokemon teams when you have not yet passed enough routes to catch a full team: max 1 at Lv <= 6, 2 at Lv <= 9, 3 at Lv <= 13, 4 at Lv <= 17, 5 at Lv <= 22, and 6 at Lv 23+ (evaluated on pre-modifier levels; never shrinks vanilla teams).')),
-          h('label', { class: 'switch' }, earlyCapIn, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
+            h('span', { class: 't', text: 'Early-game extra Pokemon limits' }),
+            infoButton('Choose whether early trainers are capped by this game\'s real catchable progression (Safe Pokemon limits, default) or receive your full extra Pokemon count from the very first battle (YOLO).')),
+          segControl([
+            { value: 'safe', label: 'Safe Pokemon limits' },
+            { value: 'yolo', label: 'YOLO (no early limits)' }
+          ], earlyMode, (v) => { y.earlyGameTeamCap = (v === 'safe'); save(); draw(); }, false),
+          h('div', { class: 'muted', style: { fontSize: '13px' }, text: earlyDesc[earlyMode] })));
     };
     draw();
     return h('div', { class: 'card stack' },

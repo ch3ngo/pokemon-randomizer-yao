@@ -1303,7 +1303,11 @@
   "Blocked": "Bloqueados",
   "No strong": "Sin fuertes",
   "Leave Max BST empty for uncapped. Bands are matched from lowest level upward.": "Deja BST máx. vacío para sin límite. Las franjas se aplican desde el nivel más bajo hacia arriba.",
-  "Cap early-game extra Pokemon by route progression": "Limitar Pokémon extra al inicio según las rutas disponibles",
-  "Prevents early trainers (such as Rival 1 or Gym 1 gatekeepers) from getting 6-Pokemon teams when you have not yet passed enough routes to catch a full team: max 1 at Lv <= 6, 2 at Lv <= 9, 3 at Lv <= 13, 4 at Lv <= 17, 5 at Lv <= 22, and 6 at Lv 23+ (evaluated on pre-modifier levels; never shrinks vanilla teams).": "Evita que entrenadores iniciales (como el primer rival o los combates previos al primer gimnasio) tengan 6 Pokémon cuando aún no has pasado suficientes rutas para capturar un equipo completo: máx. 1 en Nv <= 6, 2 en Nv <= 9, 3 en Nv <= 13, 4 en Nv <= 17, 5 en Nv <= 22 y 6 desde Nv 23+ (calculado sobre el nivel base; nunca reduce equipos originales).",
+  "Early-game extra Pokemon limits": "Límites de Pokémon extra al inicio",
+  "Safe Pokemon limits": "Límites seguros de Pokémon",
+  "YOLO (no early limits)": "YOLO (sin límites iniciales)",
+  "Safe Pokemon limits (default): caps early trainers using this game's real starter + route + fishing-rod progression (scaled automatically by your level modifier) and keeps Rival 1 fair. Never shrinks vanilla teams.": "Límites seguros de Pokémon (por defecto): limita a los entrenadores iniciales según la progresión real de inicial, rutas y caña de este juego (escalada automáticamente por tu modificador de nivel) y mantiene justo al primer rival. Nunca reduce equipos originales.",
+  "YOLO: ignores all early-game route limits and gives every trainer (including early routes and Rival 1) your full extra Pokemon count. Good luck.": "YOLO: ignora todos los límites iniciales de rutas y da a todos los entrenadores (incluidas las primeras rutas y el primer rival) todos los Pokémon extra que hayas configurado. Buena suerte.",
+  "Choose whether early trainers are capped by this game's real catchable progression (Safe Pokemon limits, default) or receive your full extra Pokemon count from the very first battle (YOLO).": "Elige si los entrenadores iniciales se limitan según las capturas reales disponibles en este juego (Límites seguros de Pokémon, por defecto) o si reciben todos tus Pokémon extra desde el primer combate (YOLO).",
   "Apply incremental progression to": "Aplicar dificultad progresiva a"
 }

@@ -97,36 +97,141 @@ public final class GauntletRules {
         };
     }
 
+    /** One base-level progression threshold: trainers up to {@code maxBaseLevel} cap at {@code maxPokemon}. */
+    public record ProgressionStep(int maxBaseLevel, int maxPokemon) { }
+
     /**
-     * Added (16/12/2026): Caps added trainer Pokemon during the early game so trainers never exceed the
-     * maximum team size a player can realistically assemble from starter + available routes before that battle.
-     * Always protects the first rival battle (and any Lv <= 6 single-Pokemon opener) from receiving extras.
-     * Never shrinks a trainer's original vanilla team size.
+     * Added (16/12/2026): Game-specific early-game catchable progression curves (Gen 1 to 7 + expanded hacks).
+     * Counts distinct catchable locations available before each battle (starter + routes/caves/cities + fishing
+     * only after receiving a Rod), indexed by the game's vanilla (pre-modifier) trainer level.
+     * Rival 1 / Friend 1 (before Poke Balls) is always handled separately by {@link Trainer#shouldNotGetBuffs()}.
      */
+    public static List<ProgressionStep> earlyGameCurveFor(String romName) {
+        String key = detectGameFamily(romName);
+        return switch (key) {
+            case "rb", "frlg" -> List.of(
+                    new ProgressionStep(7, 3),   // Starter + R1 + R22
+                    new ProgressionStep(9, 4),   // + R2 (Rival 1b / early forest)
+                    new ProgressionStep(14, 5)   // + Viridian Forest through Brock (Lv 14); R3/Mt. Moon Lv 15+ = 6
+            );
+            case "yellow" -> List.of(
+                    new ProgressionStep(7, 3),   // Starter + R1 + R22
+                    new ProgressionStep(9, 4),   // + R2 (Rival 1b Lv 9)
+                    new ProgressionStep(12, 5)   // + Viridian Forest through Brock (Lv 12); R3 Lv 13+ = 6
+            );
+            case "gs", "crystal" -> List.of(
+                    new ProgressionStep(6, 4),   // Starter + R29 + R30 + R31
+                    new ProgressionStep(8, 5)    // + R46 / Dark Cave; Sprout Tower & Falkner (Lv 9+) = 6
+            );
+            case "hgss" -> List.of(
+                    new ProgressionStep(6, 4),   // Starter + R29 + R30 + R31
+                    new ProgressionStep(10, 5)   // + R46 / Dark Cave / Sprout Tower; Falkner (Lv 13+) = 6
+            );
+            case "rs", "emerald", "oras" -> List.of(
+                    new ProgressionStep(6, 4),   // Starter + R101 + R103 + R102
+                    new ProgressionStep(9, 5)    // + R104 / Petalburg Woods; R116 & Roxanne (Lv 14-15) = 6
+            );
+            case "dp", "platinum" -> List.of(
+                    new ProgressionStep(6, 4),   // Starter + R201 + Lake Verity + R202
+                    new ProgressionStep(9, 5)    // + R203/R204 (Old Rod in Jubilife Gate unlocks 6+ by Oreburgh/Roark Lv 10+)
+            );
+            case "bw" -> List.of(
+                    new ProgressionStep(7, 2),   // Accumula N: Starter + R1
+                    new ProgressionStep(8, 3),   // R2 Bianca / Striaton Cheren: + R2
+                    new ProgressionStep(14, 4)   // Striaton Gym (Lv 14): + Dreamyard (no fishing rod); R3/Wellspring Lv 15+ = 6
+            );
+            case "bw2" -> List.of(
+                    new ProgressionStep(6, 3),   // R20: Starter + R19 + R20
+                    new ProgressionStep(13, 4),  // Floccesy Ranch Rival (Lv 8) through Cheren (Lv 13): + Floccesy Ranch (no rod)
+                    new ProgressionStep(15, 5)   // Virbank Complex Outer: +1 area; Inner & Roxie (Lv 18) = 6
+            );
+            case "boundless_bw2" -> List.of(
+                    new ProgressionStep(6, 3),   // R20: Starter + R19 + R20
+                    new ProgressionStep(14, 4),  // Floccesy Ranch Rival (Lv 8), Kalos door fight (Lv 12), Cheren (Lv 14): 4 areas
+                    new ProgressionStep(16, 5)   // Virbank Complex Outer (Lv 15-16): 5 areas; Inner & Roxie (Lv 20) = 6
+            );
+            case "xy" -> List.of(
+                    new ProgressionStep(6, 3),   // R2 + Santalune Forest: Starter + 2
+                    new ProgressionStep(12, 5)   // R3 + R22 + Viola (Lv 12): 5 areas (Old Rod after Gym 1); R4/Lumiose Lv 13+ = 6
+            );
+            case "sm", "usum" -> List.of(
+                    new ProgressionStep(7, 3),   // R1 + Hau'oli Outskirts
+                    new ProgressionStep(10, 5)   // Trainer's School + Hau'oli City (Rod on Akala); R2/Verdant Cavern Lv 11+ = 6
+            );
+            default -> List.of(
+                    new ProgressionStep(9, 3),
+                    new ProgressionStep(14, 4),
+                    new ProgressionStep(19, 5)
+            );
+        };
+    }
+
+    public static String earlyGameCurveSummary(String romName) {
+        String key = detectGameFamily(romName);
+        List<ProgressionStep> steps = earlyGameCurveFor(romName);
+        StringBuilder sb = new StringBuilder();
+        sb.append(key).append(" [Rival 1: 1");
+        for (ProgressionStep s : steps) {
+            sb.append(", base Lv<=").append(s.maxBaseLevel()).append(": ").append(s.maxPokemon());
+        }
+        int last = steps.isEmpty() ? 1 : steps.get(steps.size() - 1).maxBaseLevel() + 1;
+        sb.append(", Lv>=").append(last).append(": 6]");
+        return sb.toString();
+    }
+
+    private static String detectGameFamily(String romName) {
+        if (romName == null || romName.isBlank()) return "generic";
+        String n = romName.toLowerCase(Locale.ROOT).replaceAll("^pok[eé]mon\\s+", "").strip();
+        if (n.contains("boundless")) return "boundless_bw2";
+        if (n.startsWith("black 2") || n.startsWith("white 2") || n.startsWith("negro 2") || n.startsWith("blanco 2")) return "bw2";
+        if (n.startsWith("black") || n.startsWith("white") || n.startsWith("negro") || n.startsWith("blanco")) return "bw";
+        if (n.startsWith("heartgold") || n.startsWith("soulsilver") || n.startsWith("oro heartgold") || n.startsWith("plata soulsilver")) return "hgss";
+        if (n.startsWith("platinum") || n.startsWith("platino")) return "platinum";
+        if (n.startsWith("diamond") || n.startsWith("pearl") || n.startsWith("diamante") || n.startsWith("perla")) return "dp";
+        if (n.startsWith("omega ruby") || n.startsWith("alpha sapphire") || n.startsWith("rubi omega") || n.startsWith("zafiro alfa")) return "oras";
+        if (n.startsWith("ultra sun") || n.startsWith("ultra moon") || n.contains("ultrasol") || n.contains("ultraluna") || n.contains("nexus")) return "usum";
+        if (n.startsWith("sun") || n.startsWith("moon") || n.startsWith("sol") || n.startsWith("luna")) return "sm";
+        if (n.equals("x") || n.startsWith("x ") || n.startsWith("x(") || n.equals("y") || n.startsWith("y ") || n.startsWith("y(")) return "xy";
+        if (n.startsWith("fire red") || n.startsWith("firered") || n.startsWith("leaf green") || n.startsWith("leafgreen")
+                || n.startsWith("rojo fuego") || n.startsWith("verde hoja")) return "frlg";
+        if (n.startsWith("emerald") || n.startsWith("esmeralda")) return "emerald";
+        if (n.startsWith("ruby") || n.startsWith("sapphire") || n.startsWith("rubi") || n.startsWith("zafiro")) return "rs";
+        if (n.startsWith("crystal") || n.startsWith("cristal")) return "crystal";
+        if (n.startsWith("gold") || n.startsWith("silver") || n.startsWith("oro") || n.startsWith("plata")) return "gs";
+        if (n.startsWith("yellow") || n.startsWith("amarillo")) return "yellow";
+        if (n.startsWith("red") || n.startsWith("blue") || n.startsWith("green") || n.startsWith("rojo") || n.startsWith("azul")) return "rb";
+        return "generic";
+    }
+
+    /** Backwards-compatible overload using generic fallback curve. */
     public static int earlyGameMaxPokemon(Trainer trainer, int originalSize, int unscaledHighestLevel,
                                           int baseMaxPokemon, boolean earlyGameCapEnabled) {
+        return earlyGameMaxPokemon(trainer, originalSize, unscaledHighestLevel, baseMaxPokemon, earlyGameCapEnabled, null);
+    }
+
+    /**
+     * Added (16/12/2026): Caps added trainer Pokemon during the early game using the specific game's real
+     * catchable route progression (evaluated on pre-modifier base levels, so level modifiers automatically
+     * scale every cutoff). Always protects Rival 1 / Friend 1 and never shrinks a trainer's vanilla team.
+     */
+    public static int earlyGameMaxPokemon(Trainer trainer, int originalSize, int unscaledHighestLevel,
+                                          int baseMaxPokemon, boolean earlyGameCapEnabled, String romName) {
+        if (originalSize <= 0) {
+            return 0;
+        }
+        if (!earlyGameCapEnabled) {
+            // YOLO mode: ignore all early-game route limits (including Rival 1).
+            return baseMaxPokemon;
+        }
         if (trainer != null && trainer.shouldNotGetBuffs()) {
             return originalSize;
         }
-        if (originalSize <= 1 && unscaledHighestLevel <= 6) {
-            return originalSize;
-        }
-        if (!earlyGameCapEnabled) {
-            return baseMaxPokemon;
-        }
-        int cap;
-        if (unscaledHighestLevel <= 6) {
-            cap = 1; // First rival / tutorial (starter only)
-        } else if (unscaledHighestLevel <= 9) {
-            cap = 2; // First route (starter + 1 route)
-        } else if (unscaledHighestLevel <= 13) {
-            cap = 3; // Early routes / pre-Gym 1 (starter + 2 routes)
-        } else if (unscaledHighestLevel <= 17) {
-            cap = 4; // Gym 1 & Gym 1 gatekeepers (starter + 3 routes)
-        } else if (unscaledHighestLevel <= 22) {
-            cap = 5; // Approaching Gym 2 (starter + 4 routes)
-        } else {
-            cap = 6; // Gym 2+ (full 6-Pokemon teams unlocked)
+        int cap = 6;
+        for (ProgressionStep step : earlyGameCurveFor(romName)) {
+            if (unscaledHighestLevel <= step.maxBaseLevel()) {
+                cap = step.maxPokemon();
+                break;
+            }
         }
         return Math.min(baseMaxPokemon, Math.max(originalSize, cap));
     }
