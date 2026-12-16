@@ -1196,4 +1196,13 @@ public interface RomHandler {
         return "Spoiler-free Ability Capsule prompt is not supported for this game.";
     }
 
+    /**
+     * Added for YAO (16/12/2026): scales built-in in-game hard level cap tables (such as Boundless Black 2's
+     * native ARM9 level cap table) when trainer/global level modifiers are active so the player is not stuck
+     * below scaled boss levels. Returns a human-readable run note when applied, or null if not applicable.
+     */
+    default String scaleNativeLevelCaps(int levelModifierPercent) {
+        return null;
+    }
+
 }

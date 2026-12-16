@@ -69,6 +69,7 @@ public final class SettingsDocument {
         m.put("movesetsAllowStatus", new String[]{"difficulty", "trainermoves"});
         m.put("gauntletMode", new String[]{"difficulty", "gauntlet"});
         m.put("gauntletCap", new String[]{"difficulty", "gauntlet"});
+        m.put("earlyGameTeamCap", new String[]{"difficulty", "gauntlet"});
         m.put("trainerItems", new String[]{"difficulty", "bossItems"});
         m.put("regularTrainersKeepItems", new String[]{"difficulty", "bossItems"});
         m.put("battleStyleRules", new String[]{"difficulty", "battleRules"});

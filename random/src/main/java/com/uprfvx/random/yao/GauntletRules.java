@@ -97,6 +97,40 @@ public final class GauntletRules {
         };
     }
 
+    /**
+     * Added (16/12/2026): Caps added trainer Pokemon during the early game so trainers never exceed the
+     * maximum team size a player can realistically assemble from starter + available routes before that battle.
+     * Always protects the first rival battle (and any Lv <= 6 single-Pokemon opener) from receiving extras.
+     * Never shrinks a trainer's original vanilla team size.
+     */
+    public static int earlyGameMaxPokemon(Trainer trainer, int originalSize, int unscaledHighestLevel,
+                                          int baseMaxPokemon, boolean earlyGameCapEnabled) {
+        if (trainer != null && trainer.shouldNotGetBuffs()) {
+            return originalSize;
+        }
+        if (originalSize <= 1 && unscaledHighestLevel <= 6) {
+            return originalSize;
+        }
+        if (!earlyGameCapEnabled) {
+            return baseMaxPokemon;
+        }
+        int cap;
+        if (unscaledHighestLevel <= 6) {
+            cap = 1; // First rival / tutorial (starter only)
+        } else if (unscaledHighestLevel <= 9) {
+            cap = 2; // First route (starter + 1 route)
+        } else if (unscaledHighestLevel <= 13) {
+            cap = 3; // Early routes / pre-Gym 1 (starter + 2 routes)
+        } else if (unscaledHighestLevel <= 17) {
+            cap = 4; // Gym 1 & Gym 1 gatekeepers (starter + 3 routes)
+        } else if (unscaledHighestLevel <= 22) {
+            cap = 5; // Approaching Gym 2 (starter + 4 routes)
+        } else {
+            cap = 6; // Gym 2+ (full 6-Pokemon teams unlocked)
+        }
+        return Math.min(baseMaxPokemon, Math.max(originalSize, cap));
+    }
+
     /** Checks randomized trainer teams for oversized gauntlets and returns plain-English warnings. */
     public static List<String> checkOversizedGauntlets(List<Trainer> trainers) {
         List<String> warnings = new ArrayList<>();

@@ -170,6 +170,10 @@ public class YaoSettings {
         );
     }
 
+    private boolean earlyGameTeamCap = true;
+    public boolean isEarlyGameTeamCap() { return earlyGameTeamCap; }
+    public void setEarlyGameTeamCap(boolean v) { earlyGameTeamCap = v; }
+
     private IncrementalDifficultyMode incrementalDifficulty = IncrementalDifficultyMode.OFF;
     private boolean incrementalDifficultyWild = true;
     private boolean incrementalDifficultyRegularTrainers = true;
@@ -1314,6 +1318,7 @@ public class YaoSettings {
         copy.regularTrainersKeepItems = regularTrainersKeepItems;
         copy.stoneEvolutionsAlsoLevel = stoneEvolutionsAlsoLevel;
         copy.stoneEvolutionLearnsets = stoneEvolutionLearnsets;
+        copy.earlyGameTeamCap = earlyGameTeamCap;
         copy.incrementalDifficulty = incrementalDifficulty;
         copy.incrementalDifficultyWild = incrementalDifficultyWild;
         copy.incrementalDifficultyRegularTrainers = incrementalDifficultyRegularTrainers;
@@ -1414,6 +1419,7 @@ public class YaoSettings {
             sb.append("stonelevel=1\n");
         }
         if (stoneEvolutionLearnsets) sb.append("stonelearnsets=1\n");
+        if (!earlyGameTeamCap) sb.append("earlyteamcap=0\n");
         if (incrementalDifficulty != IncrementalDifficultyMode.OFF) {
             sb.append("incdiff=").append(incrementalDifficulty.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
             sb.append("incdiff.wild=").append(incrementalDifficultyWild ? 1 : 0).append('\n');
@@ -1674,6 +1680,8 @@ public class YaoSettings {
                 settings.movesetsDropWeakLate = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
             } else if (key.equals("moves.allowstatus")) {
                 settings.movesetsAllowStatus = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
+            } else if (key.equals("earlyteamcap")) {
+                settings.setEarlyGameTeamCap(!(value.equals("0") || value.equalsIgnoreCase("false")));
             } else if (key.equals("incdiff")) {
                 settings.setIncrementalDifficulty(value);
             } else if (key.equals("incdiff.wild")) {

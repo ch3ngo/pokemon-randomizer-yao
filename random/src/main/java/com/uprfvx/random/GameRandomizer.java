@@ -691,6 +691,10 @@ public class GameRandomizer {
         }
         try {
             yao.addRunNote(com.uprfvx.random.yao.GlobalLevelModifier.applyToTrainers(romHandler, yao.getLevelModifierPercent()));
+            String capNote = romHandler.scaleNativeLevelCaps(yao.getLevelModifierPercent());
+            if (capNote != null && !capNote.isBlank()) {
+                yao.addRunNote(capNote);
+            }
         } catch (RuntimeException e) {
             yao.addRunNote("The level modifier could not be applied to trainers (" + e + ").");
         }

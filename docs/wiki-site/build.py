@@ -25,7 +25,7 @@ SETTINGS_JAVA_PATH = ROOT / "random/src/main/java/com/uprfvx/random/Settings.jav
 I18N_ES_PATH = ROOT / "random/src/main/resources/com/uprfvx/random/web/i18n-es.json"
 IMAGES_DIR = ROOT / "docs/images"
 
-VERSION_TAG = "v1.3.0"
+VERSION_TAG = "v1.3.1"
 DOMAIN = "pokerandom-yao.chengo.dev"
 
 # YAO-specific options per UI section (exact defaults matching YaoSettings.java & app.js)
@@ -37,8 +37,8 @@ YAO_SECTION_OPTIONS = {
             "es_label": "Modificador de nivel global",
             "default": "0% (Off)",
             "type": "int (-90% to +300%)",
-            "en_desc": "Applies one percentage to trainer, wild, static, gift and Totem levels, with a live boss level caps preview. Overrides and blocks the four individual level modifiers so percentages never multiply together. The first rival battle is never raised.",
-            "es_desc": "Aplica un unico porcentaje a los niveles de entrenadores, salvajes, estaticos, regalos y Totems, con vista en vivo de los levelcaps de jefes. Sustituye y bloquea los cuatro modificadores individuales para que nunca se multipliquen entre si. El primer combate contra el rival nunca sube.",
+            "en_desc": "Applies one percentage to trainer, wild, static, gift and Totem levels, with a live boss level caps preview. Overrides and blocks the four individual level modifiers so percentages never multiply together. The first rival battle is never raised. On Boundless Black 2, also scales the ROM's built-in ARM9 hard level cap table automatically so your in-game cap stays in sync with scaled gyms and League bosses.",
+            "es_desc": "Aplica un unico porcentaje a los niveles de entrenadores, salvajes, estaticos, regalos y Totems, con vista en vivo de los levelcaps de jefes. Sustituye y bloquea los cuatro modificadores individuales para que nunca se multipliquen entre si. El primer combate contra el rival nunca sube. En Boundless Black 2 tambien escala automaticamente la tabla interna de levelcaps en ARM9 para que tu limite en partida coincida con los gimnasios y la Liga.",
         },
         {
             "key": "noPrematureEvos",
@@ -196,8 +196,8 @@ YAO_SECTION_OPTIONS = {
             "es_label": "Pokemon extra seguros en gauntlets",
             "default": "cap (max 3 Pokemon)",
             "type": "enum (cap, skip, last_only, off) + int cap (1 to 6)",
-            "en_desc": "Controls extra trainer Pokemon in back-to-back no-heal chains (such as Kimono Girls or multi-battle pairs): Cap team size (default 3), Skip extras, Last member only, or Off. Never shrinks an original team.",
-            "es_desc": "Controla los Pokemon extra en combates seguidos sin curar: Limitar tamano (por defecto 3), Omitir extras, Solo el ultimo miembro, o Desactivado. Nunca reduce equipos originales.",
+            "en_desc": "Controls extra trainer Pokemon in back-to-back no-heal chains (such as Kimono Girls or multi-battle pairs): Cap team size (default 3), Skip extras, Last member only, or Off. Also includes an on-by-default early-game route progression cap (max 1 at Lv <= 6, 2 at Lv <= 9, 3 at Lv <= 13, 4 at Lv <= 17, 5 at Lv <= 22, 6 at Lv 23+ on pre-modifier levels) so early trainers never outnumber the Pokemon you can catch before that fight. Never shrinks an original team.",
+            "es_desc": "Controla los Pokemon extra en combates seguidos sin curar: Limitar tamano (por defecto 3), Omitir extras, Solo el ultimo miembro, o Desactivado. Tambien incluye un limite inicial activado por defecto segun las rutas disponibles (max. 1 en Nv <= 6, 2 en Nv <= 9, 3 en Nv <= 13, 4 en Nv <= 17, 5 en Nv <= 22, 6 desde Nv 23+ sobre el nivel base) para que ningun entrenador inicial te supere en numero antes de poder capturar un equipo completo. Nunca reduce equipos originales.",
         },
         {
             "key": "trainerItems",

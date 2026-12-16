@@ -40,6 +40,9 @@ final class YaoJson {
         if (in.has("gauntletCap")) {
             yao.setGauntletCap(in.integer("gauntletCap", com.uprfvx.random.yao.GauntletRules.DEFAULT_CAP));
         }
+        if (in.has("earlyGameTeamCap")) {
+            yao.setEarlyGameTeamCap(in.bool("earlyGameTeamCap", true));
+        }
         yao.setStoneEvolutionLearnsets(in.bool("stoneEvolutionLearnsets", false));
         yao.setEarlyPlayerMega(in.bool("earlyPlayerMega", false));
         if (in.has("earlyPlayerMegaMilestone")) {
@@ -290,6 +293,7 @@ final class YaoJson {
         out.put("tradeNoUltraBeasts", yao.isTradeNoUltraBeasts());
         out.put("gauntletMode", yao.getGauntletMode().name().toLowerCase(Locale.ROOT));
         out.put("gauntletCap", yao.getGauntletCap());
+        out.put("earlyGameTeamCap", yao.isEarlyGameTeamCap());
         out.put("stoneEvolutionLearnsets", yao.isStoneEvolutionLearnsets());
         out.put("earlyPlayerMega", yao.isEarlyPlayerMega());
         out.put("earlyPlayerMegaMilestone", yao.getEarlyPlayerMegaMilestone());

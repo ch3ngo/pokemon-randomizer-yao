@@ -301,6 +301,9 @@ public final class SettingsSummary {
                 }
                 lines.add("Incremental difficulty: " + incDiff + (sc.isEmpty() ? "" : " (" + String.join(", ", sc) + extra + ")"));
             }
+            if (!o.bool("earlyGameTeamCap", true)) {
+                lines.add("Early-game team size cap: off (early trainers can receive full extra Pokemon)");
+            }
             if (o.has("noPrematureEvosWild") || o.has("noPrematureEvosRegularTrainers")
                     || o.has("noPrematureEvosBossTrainers") || o.has("noPrematureEvosStatic")) {
                 List<String> np = new ArrayList<>();

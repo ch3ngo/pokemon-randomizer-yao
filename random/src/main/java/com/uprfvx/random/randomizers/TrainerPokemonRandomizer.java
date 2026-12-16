@@ -45,6 +45,12 @@ public class TrainerPokemonRandomizer extends Randomizer {
         }
         if (fixedTeams > 0 && levelModifier != 0) settings.getYaoSettings().addRunNote(
                 "Trainer level modifier: " + fixedTeams + " fixed-level tournament teams kept their native levels.");
+        if (levelModifier != 0) {
+            String capNote = romHandler.scaleNativeLevelCaps(levelModifier);
+            if (capNote != null && !capNote.isBlank()) {
+                settings.getYaoSettings().addRunNote(capNote);
+            }
+        }
         changesMade = true;
     }
 
@@ -999,13 +1005,18 @@ public class TrainerPokemonRandomizer extends Randomizer {
         com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
         com.uprfvx.random.yao.YaoSettings.GauntletMode gauntletMode = yao.getGauntletMode();
         int gauntletCap = yao.getGauntletCap();
+        boolean earlyGameTeamCap = yao.isEarlyGameTeamCap();
+        int activeLevelMod = yao.getLevelModifierPercent() != 0
+                ? yao.getLevelModifierPercent()
+                : (settings.isTrainersLevelModified() ? settings.getTrainersLevelModifier() : 0);
         int gauntletLimitedCount = 0;
+        int earlyGameLimitedCount = 0;
         for (Trainer t : currentTrainers) {
+            if (t.shouldNotGetBuffs()) continue;
             int additional;
             if (t.isBoss()) {
                 additional = additionalBoss;
             } else if (t.isImportant()) {
-                if (t.shouldNotGetBuffs()) continue;
                 additional = additionalImportant;
             } else {
                 additional = additionalNormal;
@@ -1048,6 +1059,23 @@ public class TrainerPokemonRandomizer extends Randomizer {
             if (maxPokemon < Math.min(baseMaxPokemon, originalSize + additional)) {
                 gauntletLimitedCount++;
             }
+            // Added (16/12/2026): cap early-game extra Pokemon by unscaled progression level so trainers never
+            // outnumber what the player can realistically catch from available routes before that battle.
+            int unscaledHighest = highest;
+            if (activeLevelMod != 0
+                    && com.uprfvx.random.yao.GlobalLevelModifier.hasStoredTrainerLevels(romHandler, t)
+                    && !(t.isFirstRivalOrFriend() && activeLevelMod > 0)) {
+                double factor = 1.0 + activeLevelMod / 100.0;
+                if (factor > 0.05) {
+                    unscaledHighest = Math.clamp((int) Math.round(highest / factor), 1, 100);
+                }
+            }
+            int earlyCapMax = com.uprfvx.random.yao.GauntletRules.earlyGameMaxPokemon(
+                    t, originalSize, unscaledHighest, maxPokemon, earlyGameTeamCap);
+            if (earlyCapMax < Math.min(maxPokemon, originalSize + additional)) {
+                earlyGameLimitedCount++;
+            }
+            maxPokemon = earlyCapMax;
             // Determine max level of additional Pokemon, either
             // 1. the highest level in the original team if there is more than one Pokemon with that level
             // 2. the highest level in the original team - 1 if there is only one Pokemon of that level (keep the Ace of the trainer)
@@ -1085,6 +1113,10 @@ public class TrainerPokemonRandomizer extends Randomizer {
                 case OFF -> "off";
             };
             yao.addRunNote("Gauntlet-safe extra Pokemon (" + desc + "): limited " + gauntletLimitedCount + " gauntlet trainer(s).");
+        }
+        if (earlyGameLimitedCount > 0) {
+            yao.addRunNote("Early-game team size cap: limited " + earlyGameLimitedCount
+                    + " early trainer(s) to match player route progression (1 at Lv <= 6, 2 at Lv <= 9, 3 at Lv <= 13, 4 at Lv <= 17, 5 at Lv <= 22).");
         }
         changesMade = true;
     }

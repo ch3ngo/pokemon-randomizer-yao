@@ -152,7 +152,7 @@ function defaultYao() {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
     boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
     incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
-    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, lockeReviveReplacements: [25], noPrematureEvosWild: true, noPrematureEvosRegularTrainers: true, noPrematureEvosBossTrainers: true, noPrematureEvosStatic: false, incrementalDifficulty: 'off', incrementalDifficultyWild: true, incrementalDifficultyRegularTrainers: true, incrementalDifficultyBossTrainers: true, incrementalDifficultyStatic: false, incrementalDifficultyBands: [
+    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, earlyGameTeamCap: true, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, lockeReviveReplacements: [25], noPrematureEvosWild: true, noPrematureEvosRegularTrainers: true, noPrematureEvosBossTrainers: true, noPrematureEvosStatic: false, incrementalDifficulty: 'off', incrementalDifficultyWild: true, incrementalDifficultyRegularTrainers: true, incrementalDifficultyBossTrainers: true, incrementalDifficultyStatic: false, incrementalDifficultyBands: [
       { maxLevel: 12, minBst: 0, maxBst: 420, legendaries: 'none' },
       { maxLevel: 22, minBst: 0, maxBst: 490, legendaries: 'none' },
       { maxLevel: 32, minBst: 0, maxBst: 555, legendaries: 'none' },
@@ -2696,6 +2696,9 @@ function buildYaoCards() {
         last_only: 'Last member only: earlier trainers in a gauntlet keep their original team size, and only the final trainer of the gauntlet gets the extra Pokemon.',
         off: 'Off: no gauntlet protection. Every trainer in a back-to-back sequence gets the full extra Pokemon and random battle style rules.'
       };
+      const earlyCapIn = h('input', { type: 'checkbox', 'aria-label': 'Cap early-game extra trainer Pokemon by progression' });
+      earlyCapIn.checked = y.earlyGameTeamCap !== false;
+      earlyCapIn.addEventListener('change', () => { y.earlyGameTeamCap = earlyCapIn.checked; save(); });
       box.replaceChildren(
         segControl([
           { value: 'cap', label: 'Cap team size' },
@@ -2708,7 +2711,12 @@ function buildYaoCards() {
               h('div', { class: 'row spread' }, h('label', { class: 'field', text: 'Max Pokemon per gauntlet member' }), capLbl),
               slider({ min: 1, max: 6, step: 1, value: cap, format: (v) => v + ' Pokemon', onInput: (v) => { y.gauntletCap = v; save(); draw(); } }))
           : null,
-        h('div', { class: 'muted', style: { fontSize: '13.5px' }, text: modeDesc[mode] || modeDesc.cap }));
+        h('div', { class: 'muted', style: { fontSize: '13.5px' }, text: modeDesc[mode] || modeDesc.cap }),
+        h('div', { class: 'opt', style: { marginTop: '6px', paddingTop: '8px', borderTop: '1px solid var(--border)' } },
+          h('div', { class: 'name' },
+            h('span', { class: 't', text: 'Cap early-game extra Pokemon by route progression' }),
+            infoButton('Prevents early trainers (such as Rival 1 or Gym 1 gatekeepers) from getting 6-Pokemon teams when you have not yet passed enough routes to catch a full team: max 1 at Lv <= 6, 2 at Lv <= 9, 3 at Lv <= 13, 4 at Lv <= 17, 5 at Lv <= 22, and 6 at Lv 23+ (evaluated on pre-modifier levels; never shrinks vanilla teams).')),
+          h('label', { class: 'switch' }, earlyCapIn, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
     };
     draw();
     return h('div', { class: 'card stack' },
