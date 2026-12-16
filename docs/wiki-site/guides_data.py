@@ -23,11 +23,11 @@ GUIDES = [
   </a>
   <a class="card card-link" href="rom-hacks.html">
     <h3>Expanded ROM Hacks</h3>
-    <p>Beta support for UltraSol Nexus v0.93F2 (Gen 7) and Pokemon Boundless Black 2 v1.0.8 (Gen 5, EN/ES).</p>
+    <p>Dedicated support for Pokemon Boundless Black 2 (v1.0.8 &amp; v1.1.0, Gen 5) and UltraSol Nexus v0.93F2 (Gen 7).</p>
   </a>
-  <a class="card card-link" href="options/difficulty.html">
-    <h3>Difficulty &amp; Presets</h3>
-    <p>One-click difficulty presets, granular trainer movesets, gauntlet limits, Mega Finale and strict level caps.</p>
+  <a class="card card-link" href="progression.html">
+    <h3>Incremental Difficulty &amp; Early Limits</h3>
+    <p>BST progression curves (Gentle / Balanced / Challenging / Custom), per-game early-game trainer limits (Safe / Custom / YOLO), and Mega unlock milestones.</p>
   </a>
   <a class="card card-link" href="presets.html">
     <h3>Presets &amp; Mid-Run Tweaks</h3>
@@ -74,11 +74,11 @@ GUIDES = [
   </a>
   <a class="card card-link" href="rom-hacks.html">
     <h3>ROM Hacks expandidas</h3>
-    <p>Soporte beta para UltraSol Nexus v0.93F2 (Gen 7) y Pokemon Boundless Black 2 v1.0.8 (Gen 5, EN/ES).</p>
+    <p>Soporte dedicado para Pokemon Boundless Black 2 (v1.0.8 y v1.1.0, Gen 5) y UltraSol Nexus v0.93F2 (Gen 7).</p>
   </a>
-  <a class="card card-link" href="options/difficulty.html">
-    <h3>Dificultad y perfiles</h3>
-    <p>Perfiles rapidos de dificultad, movesets granulares, limite de gauntlets, Mega Finale y levelcaps estrictos.</p>
+  <a class="card card-link" href="progression.html">
+    <h3>Dificultad progresiva y limites iniciales</h3>
+    <p>Curvas de BST (Suave / Equilibrada / Desafiante / Personalizado), limites por juego al inicio (Seguro / Personalizado / YOLO) y desbloqueo de Megas.</p>
   </a>
   <a class="card card-link" href="presets.html">
     <h3>Presets y ajustes a mitad de run</h3>
@@ -171,7 +171,7 @@ GUIDES = [
     <tr><td><b>Gen 2</b></td><td>Gold, Silver, Crystal</td><td><code>.gbc</code></td><td>Crystal (EN)</td><td>Yes</td></tr>
     <tr><td><b>Gen 3</b></td><td>Ruby, Sapphire, Emerald, FireRed, LeafGreen</td><td><code>.gba</code></td><td>Emerald, FireRed (EN/ES), LeafGreen, Ruby, Sapphire</td><td>Yes (except FireRed)</td></tr>
     <tr><td><b>Gen 4</b></td><td>Diamond, Pearl, Platinum, HeartGold, SoulSilver</td><td><code>.nds</code></td><td>SoulSilver (EN/ES), Platinum (EN/ES)</td><td>Yes</td></tr>
-    <tr><td><b>Gen 5</b></td><td>Black, White, Black 2, White 2, <b>Boundless Black 2 v1.0.8</b></td><td><code>.nds</code></td><td>In progress</td><td>Yes</td></tr>
+    <tr><td><b>Gen 5</b></td><td>Black, White, Black 2, White 2, <b>Boundless Black 2 v1.0.8 &amp; v1.1.0</b></td><td><code>.nds</code></td><td>Auto-scaled native caps on Boundless Black 2; retail Gen 5 in progress</td><td>Yes</td></tr>
     <tr><td><b>Gen 6</b></td><td>X, Y, Omega Ruby, Alpha Sapphire</td><td><code>.3ds</code>, <code>.cxi</code></td><td>Planned</td><td>Yes</td></tr>
     <tr><td><b>Gen 7</b></td><td>Sun, Moon, Ultra Sun, Ultra Moon, <b>UltraSol Nexus v0.93F2</b></td><td><code>.3ds</code>, <code>.cxi</code></td><td>Planned</td><td>Yes</td></tr>
   </tbody>
@@ -186,7 +186,7 @@ GUIDES = [
     <tr><td><b>Gen 2</b></td><td>Oro, Plata, Cristal</td><td><code>.gbc</code></td><td>Crystal (EN)</td><td>Si</td></tr>
     <tr><td><b>Gen 3</b></td><td>Rubi, Zafiro, Esmeralda, Rojo Fuego, Verde Hoja</td><td><code>.gba</code></td><td>Emerald, FireRed (EN/ES), LeafGreen, Ruby, Sapphire</td><td>Si (excepto FireRed)</td></tr>
     <tr><td><b>Gen 4</b></td><td>Diamante, Perla, Platino, Oro HeartGold, Plata SoulSilver</td><td><code>.nds</code></td><td>SoulSilver (EN/ES), Platinum (EN/ES)</td><td>Si</td></tr>
-    <tr><td><b>Gen 5</b></td><td>Negro, Blanco, Negro 2, Blanco 2, <b>Boundless Black 2 v1.0.8</b></td><td><code>.nds</code></td><td>En progreso</td><td>Si</td></tr>
+    <tr><td><b>Gen 5</b></td><td>Negro, Blanco, Negro 2, Blanco 2, <b>Boundless Black 2 v1.0.8 y v1.1.0</b></td><td><code>.nds</code></td><td>Levelcaps nativos autoescalados en Boundless Black 2; Gen 5 retail en progreso</td><td>Si</td></tr>
     <tr><td><b>Gen 6</b></td><td>X, Y, Rubi Omega, Zafiro Alfa</td><td><code>.3ds</code>, <code>.cxi</code></td><td>Planeado</td><td>Si</td></tr>
     <tr><td><b>Gen 7</b></td><td>Sol, Luna, Ultrasol, Ultraluna, <b>UltraSol Nexus v0.93F2</b></td><td><code>.3ds</code>, <code>.cxi</code></td><td>Planeado</td><td>Si</td></tr>
   </tbody>
@@ -204,12 +204,15 @@ GUIDES = [
         "en_html": """
 <div class="notice warn"><b>Beta support.</b> Expanded hack profiles are verified by structural read-back and full stress randomization, not full playthroughs. Always keep a backup of your clean base ROM and save file.</div>
 
-<h2>Pokemon Boundless Black 2 v1.0.8 (Gen 5, EN &amp; ES)</h2>
+<h2>Pokemon Boundless Black 2 v1.0.8 &amp; v1.1.0 (Gen 5, EN &amp; ES)</h2>
 <p>Recognized automatically via ROM code <code>IMWE</code> (works for both English and Spanish patched ROMs).</p>
 <ul>
-  <li><b>Expanded catalog:</b> 1,025 playable base species (Gen 1 to 9, skipping retail Pokestar/Egg slots <code>650..709</code>), 347 alt forms/Megas, 18 types (including Fairy at index 17), 920 moves, and 414 abilities decoded via the verified 16-bit split codec (<code>personal[0x18..0x1A]</code> + <code>personal[0x35..0x37]</code>).</li>
-  <li><b>Supported randomizers:</b> Base stats, BST, types, abilities (including >255 IDs and exclusions), evolutions (preserving custom Gen 6 to 9 methods like Sylveon), moves, movesets, TMs &amp; TM compatibility, wild encounters (all areas including Johto), trainers (1,271 trainers), field/pickup items, trades, and real shiny chance.</li>
-  <li><b>Safely disabled:</b> Starters, static/gift Pokemon, shops, move tutors, type-chart edits, palettes, and retail ARM9 tweaks are automatically turned off so custom hack scripts are never broken.</li>
+  <li><b>Expanded catalog:</b> 1,025 playable base species (Gen 1 to 9, skipping retail Pokestar/Egg slots <code>650..709</code>), 347 alternate forms including 89 Megas, 18 types (including Fairy at index 17), 919 playable moves, 414 abilities decoded via the 16-bit split codec (<code>personal[0x18..0x1A]</code> + <code>personal[0x35..0x37]</code>), and 92 Gen 1 to 9 Legendaries/Mythicals + 10 Ultra Beasts properly tagged.</li>
+  <li><b>Supported randomizers:</b> Base stats, BST, types, abilities (including &gt;255 IDs and exclusions), evolutions (including custom Gen 6 to 9 methods like Eevee &rarr; Sylveon), moves, movesets, TMs &amp; TM compatibility, starters, static/gift Pokemon, shops (with separate TM-shop vs secondary-shop item limits), wild encounters (all 628 areas including Johto), trainers (1,138 trainers), field/pickup items, trades, Gen 5 Locke scripted NPC Revive replacements, and real shiny chance.</li>
+  <li><b>Clean item &amp; TM pools:</b> Uses <code>ItemData</code> pocket bytes to exclude <code>???</code> placeholders, Key Items, HMs, and Z-Crystals from all random pools, and tags <code>MT100..MT199</code> as TMs so they roll in TM ground slots and dedicated TM shops just like standard TMs (never in regular item shops).</li>
+  <li><b>Automatic native hard level cap scaling:</b> When Overall Level Modifier or Trainer Level Modifier is active, YAO automatically scales Boundless Black 2's built-in ARM9 hard level cap table (<code>15, 21, 28, 34, 38, 45, 53, 58, 74</code>) by the same percentage so your in-game hard cap stays in sync with scaled Gym Leaders and League bosses.</li>
+  <li><b>Mega Evolution controls:</b> Supports Mega Finale, <b>Disable Enemy Megas</b> (strips all enemy trainer Mega Stones), and <b>Early Player Mega unlock milestones</b> (from the start in Aspertia City, after any Gym from Gym 1 Cheren through Gym 8 Marlon, or disabled completely).</li>
+  <li><b>Safely disabled:</b> Only options incompatible with the hack's custom engine (move tutors, type-chart edits, palettes, and retail ARM9 tweaks) are disabled so custom scripts are never broken.</li>
 </ul>
 
 <h2>Pokemon UltraSol Nexus v0.93F2 (Gen 7)</h2>
@@ -223,12 +226,15 @@ GUIDES = [
         "es_html": """
 <div class="notice warn"><b>Soporte beta.</b> Los perfiles de ROM hacks expandidas estan verificados mediante pruebas estructurales y relectura completa tras randomizar, no con partidas completas. Conserva siempre copia de tu ROM base y tu partida.</div>
 
-<h2>Pokemon Boundless Black 2 v1.0.8 (Gen 5, EN y ES)</h2>
+<h2>Pokemon Boundless Black 2 v1.0.8 y v1.1.0 (Gen 5, EN y ES)</h2>
 <p>Detectado automaticamente mediante el codigo de ROM <code>IMWE</code> (compatible con versiones en ingles y espanol).</p>
 <ul>
-  <li><b>Catalogo expandido:</b> 1.025 especies base jugables (Gen 1 a 9, omitiendo slots de Pokestar/Huevo <code>650..709</code>), 347 formas alternativas/Megas, 18 tipos (incluyendo Hada en indice 17), 920 movimientos y 414 habilidades decodificadas mediante codec de 16 bits (<code>personal[0x18..0x1A]</code> + <code>personal[0x35..0x37]</code>).</li>
-  <li><b>Randomizacion soportada:</b> Estadisticas base, BST, tipos, habilidades (incluyendo IDs &gt;255 y exclusiones), evoluciones (preservando metodos de Gen 6 a 9 como Sylveon), movimientos, movesets, MT y compatibilidad, salvajes (todas las rutas incluyendo Johto), 1.271 entrenadores, objetos de campo/Recogida, intercambios y probabilidad shiny real.</li>
-  <li><b>Desactivado por seguridad:</b> Iniciales, estaticos/regalos, tiendas, tutores, tabla de tipos, paletas y parches ARM9 retail se desactivan automaticamente para no corromper los scripts propios de la hack.</li>
+  <li><b>Catalogo expandido:</b> 1.025 especies base jugables (Gen 1 a 9, omitiendo slots de Pokestar/Huevo <code>650..709</code>), 347 formas alternativas incluyendo 89 Megas, 18 tipos (incluyendo Hada en indice 17), 919 movimientos jugables, 414 habilidades decodificadas mediante codec de 16 bits (<code>personal[0x18..0x1A]</code> + <code>personal[0x35..0x37]</code>) y 92 Legendarios/Singulares de Gen 1 a 9 + 10 Ultraentes etiquetados correctamente.</li>
+  <li><b>Randomizacion soportada:</b> Estadisticas base, BST, tipos, habilidades (incluyendo IDs &gt;255 y exclusiones), evoluciones (incluyendo metodos de Gen 6 a 9 como Eevee &rarr; Sylveon), movimientos, movesets, MT y compatibilidad, iniciales, estaticos/regalos, tiendas (con limites separados para tiendas secundarias y tiendas de MT), salvajes (628 areas incluyendo Johto), 1.138 entrenadores, objetos de campo/Recogida, intercambios, sustitucion de Revivir de NPC en modo Locke y probabilidad shiny real.</li>
+  <li><b>Pools limpios de objetos y MT:</b> Usa los bytes de bolsillo de <code>ItemData</code> para excluir marcadores <code>???</code>, Objetos Clave, MO y Cristales Z, y etiqueta <code>MT100..MT199</code> como MT para que aparezcan en puntos de MT del suelo y tiendas de MT igual que las MT estandar (nunca en tiendas normales de objetos).</li>
+  <li><b>Autoescalado de levelcaps nativos:</b> Cuando activas el modificador de nivel global o de entrenadores, YAO escala automaticamente la tabla interna de levelcaps en ARM9 de Boundless Black 2 (<code>15, 21, 28, 34, 38, 45, 53, 58, 74</code>) con el mismo porcentaje para que tu limite en partida coincida con los Gimnasios y la Liga.</li>
+  <li><b>Control de Megaevolucion:</b> Soporta Mega Finale, <b>Desactivar Megas enemigas</b> (quita todas las Megapiedras de entrenadores rivales) y <b>hitos de desbloqueo de Mega para el jugador</b> (desde el inicio en Ciudad Engobe, tras cualquier Gimnasio del 1 Cheren al 8 Ciprian, o desactivada por completo).</li>
+  <li><b>Desactivado por seguridad:</b> Solo se desactivan las opciones incompatibles con el motor personalizado de la hack (tutores de movimientos, tabla de tipos, paletas y parches ARM9 retail).</li>
 </ul>
 
 <h2>Pokemon UltraSol Nexus v0.93F2 (Gen 7)</h2>
@@ -309,7 +315,8 @@ GUIDES = [
   <li><b>Gen 2:</b> Crystal (English)</li>
   <li><b>Gen 3:</b> Emerald, FireRed (EN &amp; ES), LeafGreen, Ruby, Sapphire</li>
   <li><b>Gen 4:</b> SoulSilver (EN &amp; ES), Platinum (EN &amp; ES)</li>
-  <li><b>Gen 5, 6, 7:</b> In progress / planned</li>
+  <li><b>Gen 5 (Boundless Black 2 v1.0.8 &amp; v1.1.0):</b> Native built-in ARM9 hard level caps (<code>15, 21, 28, 34, 38, 45, 53, 58, 74</code>) are automatically scaled whenever Overall Level Modifier or Trainer Level Modifier is non-zero.</li>
+  <li><b>Gen 5 (retail), Gen 6, Gen 7:</b> Planned for v1.4.0</li>
 </ul>
 <p>Because this modifies game code, the randomizer asks for your confirmation before saving. You can also preview your live scaled boss caps in <b>General &rarr; Overall level modifier</b>.</p>
 """,
@@ -330,8 +337,99 @@ GUIDES = [
   <li><b>Gen 2:</b> Crystal (ingles)</li>
   <li><b>Gen 3:</b> Emerald, FireRed (EN y ES), LeafGreen, Ruby, Sapphire</li>
   <li><b>Gen 4:</b> SoulSilver (EN y ES), Platinum (EN y ES)</li>
-  <li><b>Gen 5, 6, 7:</b> En progreso / planeado</li>
+  <li><b>Gen 5 (Boundless Black 2 v1.0.8 y v1.1.0):</b> Los levelcaps nativos en ARM9 (<code>15, 21, 28, 34, 38, 45, 53, 58, 74</code>) se escalan automaticamente cuando activas el modificador de nivel global o de entrenadores.</li>
+  <li><b>Gen 5 (retail), Gen 6, Gen 7:</b> Planeado para v1.4.0</li>
 </ul>
+"""
+    },
+    {
+        "slug": "progression",
+        "group": "features",
+        "en_title": "Incremental Difficulty & Early Limits",
+        "es_title": "Dificultad progresiva y limites iniciales",
+        "en_lead": "Keep early routes fair and late-game fights intense with level-based BST curves, per-game early trainer team limits (Safe / Custom / YOLO), and accumulative No Premature Evolutions.",
+        "es_lead": "Manten justas las primeras rutas y exigente el tramo final con curvas de BST por nivel, limites iniciales de equipo por juego (Seguro / Personalizado / YOLO) y Sin evoluciones prematuras acumulativo.",
+        "en_html": """
+<h2>1. Make difficulty incremental</h2>
+<p>Located in <b>Difficulty &rarr; Make difficulty incremental</b>. Prevents early routes and low-level trainers from rolling Legendaries, Mythicals, Ultra Beasts, or high-BST single-stage monsters (like Aerodactyl or Volcanion), while ramping up cleanly toward the endgame. You can apply it accumulatively to any combination of <b>Wild Pokemon</b>, <b>Regular trainers</b>, <b>Boss &amp; important trainers</b>, and <b>Static &amp; gift Pokemon</b>.</p>
+<table>
+  <thead><tr><th>Curve</th><th>Level bands (Min &ndash; Max BST)</th><th>Legendary / UB policy</th></tr></thead>
+  <tbody>
+    <tr><td><b>Gentle</b></td><td>Lv &le;12: <code>0&ndash;370</code> &middot; Lv 13&ndash;22: <code>0&ndash;440</code> &middot; Lv 23&ndash;34: <code>0&ndash;510</code> &middot; Lv 35&ndash;44: <code>0&ndash;570</code> &middot; Lv 45+: uncapped</td><td>No Legendaries/UBs until Lv 45+ (UBs from Lv 35)</td></tr>
+    <tr><td><b>Balanced</b></td><td>Lv &le;12: <code>0&ndash;420</code> &middot; Lv 13&ndash;22: <code>0&ndash;490</code> &middot; Lv 23&ndash;32: <code>0&ndash;555</code> &middot; Lv 33&ndash;42: <code>0&ndash;610</code> &middot; Lv 43+: uncapped</td><td>No Legendaries/UBs up to Lv 32; no Strong Legendaries up to Lv 42; all at Lv 43+</td></tr>
+    <tr><td><b>Challenging</b></td><td>Lv &le;10: <code>280&ndash;460</code> &middot; Lv 11&ndash;20: <code>350&ndash;525</code> &middot; Lv 21&ndash;30: <code>420&ndash;585</code> &middot; Lv 31&ndash;42: <code>470 (boss 500)&ndash;630</code> &middot; Lv 43+: <code>500 (boss 535)+</code></td><td>No Legendaries/UBs up to Lv 20; no Strong Legendaries up to Lv 42; all at Lv 43+</td></tr>
+    <tr><td><b>Custom</b></td><td>Edit up to 8 custom level bands (Up to Lv, Min BST, Max BST or uncapped, and per-band Legendary policy) with one-click preset quick-loaders.</td><td>Per-band: Blocked / No strong / All</td></tr>
+  </tbody>
+</table>
+<p>If a restricted pool (like a mono-type gym) has no candidates in the exact BST band, YAO automatically widens the window by &plusmn;60 BST, then drops BST while keeping legendary gating, and finally falls back to the original pool so randomization never fails.</p>
+
+<h2>2. Early-game extra Pokemon limits (Safe / Custom / YOLO)</h2>
+<p>Located inside <b>Difficulty &rarr; Gauntlet-safe extra Pokemon</b>. When you add extra trainer Pokemon (for example <code>+5</code> so late-game trainers have full 6-Pokemon teams), you choose how early-game battles are handled:</p>
+<ul>
+  <li><b>Safe Pokemon limits (default):</b> Caps early trainers using a researched per-game progression curve based on how many Pokemon a player can actually catch before each milestone (starter + distinct routes/caves + fishing only after receiving a Rod). Always evaluated on <b>base (pre-modifier) levels</b> so any <code>+X%</code> level modifier automatically scales every cutoff. Rival 1 stays fair, and vanilla teams are never shrunk.</li>
+  <li><b>Custom:</b> Edit up to 6 base-level cutoffs (<code>Up to base Lv &rarr; Max Pokemon 1..6</code>), toggle whether Rival 1 stays at original size, or click <b>Reset to game defaults</b> to start from the loaded game's curve.</li>
+  <li><b>YOLO (no early limits):</b> Ignores all early-game route caps (including Rival 1) and gives every trainer your full extra Pokemon count from the first battle.</li>
+</ul>
+<table>
+  <thead><tr><th>Game family</th><th>Safe base-level progression caps (Max Pokemon)</th></tr></thead>
+  <tbody>
+    <tr><td><b>Red / Blue &amp; FireRed / LeafGreen</b></td><td>Rival 1: 1 &middot; &le;7: 3 &middot; &le;9: 4 &middot; &le;14 (Brock): 5 &middot; 15+: 6</td></tr>
+    <tr><td><b>Yellow</b></td><td>Rival 1: 1 &middot; &le;7: 3 &middot; &le;9: 4 &middot; &le;12 (Brock): 5 &middot; 13+: 6</td></tr>
+    <tr><td><b>Gold / Silver &amp; Crystal</b></td><td>Rival 1: 1 &middot; &le;6: 4 &middot; &le;8: 5 &middot; 9+ (Falkner): 6</td></tr>
+    <tr><td><b>HeartGold / SoulSilver</b></td><td>Rival 1: 1 &middot; &le;6: 4 &middot; &le;10 (Sprout Tower): 5 &middot; 11+ (Falkner): 6</td></tr>
+    <tr><td><b>Ruby / Sapphire / Emerald &amp; OR/AS</b></td><td>Rival 1: 1 &middot; &le;6: 4 &middot; &le;9 (Petalburg Woods): 5 &middot; 10+ (Roxanne): 6</td></tr>
+    <tr><td><b>Diamond / Pearl &amp; Platinum</b></td><td>Rival 1: 1 &middot; &le;6: 4 &middot; &le;9 (R203/Rival 2): 5 &middot; 10+ (Old Rod + Oreburgh/Roark): 6</td></tr>
+    <tr><td><b>Black / White</b></td><td>Rival 1: 1 &middot; &le;7 (N): 2 &middot; &le;8: 3 &middot; &le;14 (Striaton Gym): 4 &middot; 15+: 6</td></tr>
+    <tr><td><b>Black 2 / White 2 (Retail)</b></td><td>Rival 1: 1 &middot; &le;6: 3 &middot; &le;13 (Cheren): 4 &middot; &le;15 (Virbank Outer): 5 &middot; 16+ (Roxie): 6</td></tr>
+    <tr><td><b>Boundless Black 2</b></td><td>Rival 1: 1 &middot; &le;6: 3 &middot; &le;14 (Floccesy Rival, Kalos door, Cheren): 4 &middot; &le;16 (Virbank Outer): 5 &middot; 17+ (Roxie): 6</td></tr>
+    <tr><td><b>X / Y</b></td><td>Rival 1: 1 &middot; &le;6: 3 &middot; &le;12 (Viola): 5 &middot; 13+: 6</td></tr>
+    <tr><td><b>Sun / Moon &amp; US/UM / UltraSol Nexus</b></td><td>Rival 1: 1 &middot; &le;7: 3 &middot; &le;10 (Trainer's School): 5 &middot; 11+ (Trial 1+): 6</td></tr>
+  </tbody>
+</table>
+
+<h2>3. Accumulative No Premature Evolutions</h2>
+<p>Located in <b>General &rarr; No Premature Evolutions</b>. Enabled by default for <b>Wild Pokemon</b>, <b>Regular trainers</b>, and <b>Boss &amp; important trainers</b> (optional for <b>Static &amp; gift Pokemon</b>). Prevents low-level slots from rolling evolved Pokemon below their evolution level (or Estimated Evolution Level for stone, trade, and friendship evolutions).</p>
+""",
+        "es_html": """
+<h2>1. Hacer la dificultad progresiva</h2>
+<p>Ubicada en <b>Dificultad &rarr; Hacer la dificultad progresiva</b>. Evita que en las primeras rutas o entrenadores iniciales salgan Legendarios, Singulares, Ultraentes o Pokemon de una sola fase con BST altisimo (como Aerodactyl o Volcanion), subiendo de forma limpia hacia el final. Se aplica de forma acumulativa a cualquier combinacion de <b>Pokemon salvajes</b>, <b>Entrenadores normales</b>, <b>Jefes y entrenadores importantes</b> y <b>Pokemon estaticos y regalos</b>.</p>
+<table>
+  <thead><tr><th>Curva</th><th>Franjas de nivel (BST min &ndash; max)</th><th>Regla de Legendarios / UE</th></tr></thead>
+  <tbody>
+    <tr><td><b>Suave</b></td><td>Nv &le;12: <code>0&ndash;370</code> &middot; Nv 13&ndash;22: <code>0&ndash;440</code> &middot; Nv 23&ndash;34: <code>0&ndash;510</code> &middot; Nv 35&ndash;44: <code>0&ndash;570</code> &middot; Nv 45+: sin limite</td><td>Sin Legendarios/UE hasta Nv 45+ (UE desde Nv 35)</td></tr>
+    <tr><td><b>Equilibrada</b></td><td>Nv &le;12: <code>0&ndash;420</code> &middot; Nv 13&ndash;22: <code>0&ndash;490</code> &middot; Nv 23&ndash;32: <code>0&ndash;555</code> &middot; Nv 33&ndash;42: <code>0&ndash;610</code> &middot; Nv 43+: sin limite</td><td>Sin Legendarios/UE hasta Nv 32; sin Legendarios fuertes hasta Nv 42; todos en Nv 43+</td></tr>
+    <tr><td><b>Desafiante</b></td><td>Nv &le;10: <code>280&ndash;460</code> &middot; Nv 11&ndash;20: <code>350&ndash;525</code> &middot; Nv 21&ndash;30: <code>420&ndash;585</code> &middot; Nv 31&ndash;42: <code>470 (jefe 500)&ndash;630</code> &middot; Nv 43+: <code>500 (jefe 535)+</code></td><td>Sin Legendarios/UE hasta Nv 20; sin Legendarios fuertes hasta Nv 42; todos en Nv 43+</td></tr>
+    <tr><td><b>Personalizado</b></td><td>Edita hasta 8 franjas propias (Hasta Nv, BST min., BST max. o sin limite y regla de Legendarios) con carga rapida desde cualquier preajuste.</td><td>Por franja: Bloqueados / Sin fuertes / Todos</td></tr>
+  </tbody>
+</table>
+<p>Si un pool restringido (como un gimnasio monotipo) se queda vacio en esa franja, YAO amplia automaticamente la ventana en &plusmn;60 BST, despues suelta el limite de BST manteniendo el filtro de Legendarios y finalmente vuelve al pool original para que nunca falle.</p>
+
+<h2>2. Limites de Pokemon extra al inicio (Seguro / Personalizado / YOLO)</h2>
+<p>Ubicado dentro de <b>Dificultad &rarr; Pokemon extra seguros en gauntlets</b>. Al anadir Pokemon extra a los entrenadores (por ejemplo <code>+5</code> para que el final tenga equipos de 6), puedes elegir como se gestionan los combates iniciales:</p>
+<ul>
+  <li><b>Limites seguros de Pokemon (por defecto):</b> Limita los entrenadores iniciales usando una curva real investigada para cada juego segun cuantos Pokemon puede capturar el jugador antes de cada hito (inicial + rutas/cuevas + pesca solo tras conseguir cana). Siempre se calcula sobre el <b>nivel base (previo al modificador)</b>, asi que cualquier <code>+X%</code> escala automaticamente cada corte. Protege al primer rival y nunca reduce equipos originales.</li>
+  <li><b>Personalizado:</b> Edita hasta 6 cortes de nivel base (<code>Hasta Nv base &rarr; Max. Pokemon 1..6</code>), decide si el primer rival mantiene su equipo original o pulsa <b>Cargar valores de este juego</b>.</li>
+  <li><b>YOLO (sin limites iniciales):</b> Ignora todos los limites iniciales (incluido el primer rival) y aplica todos tus Pokemon extra desde el primer combate.</li>
+</ul>
+<table>
+  <thead><tr><th>Familia de juego</th><th>Cortes seguros sobre nivel base (Max. Pokemon)</th></tr></thead>
+  <tbody>
+    <tr><td><b>Rojo / Azul y Rojo Fuego / Verde Hoja</b></td><td>Rival 1: 1 &middot; &le;7: 3 &middot; &le;9: 4 &middot; &le;14 (Brock): 5 &middot; 15+: 6</td></tr>
+    <tr><td><b>Amarillo</b></td><td>Rival 1: 1 &middot; &le;7: 3 &middot; &le;9: 4 &middot; &le;12 (Brock): 5 &middot; 13+: 6</td></tr>
+    <tr><td><b>Oro / Plata y Cristal</b></td><td>Rival 1: 1 &middot; &le;6: 4 &middot; &le;8: 5 &middot; 9+ (Pegaso): 6</td></tr>
+    <tr><td><b>HeartGold / SoulSilver</b></td><td>Rival 1: 1 &middot; &le;6: 4 &middot; &le;10 (Torre Bellsprout): 5 &middot; 11+ (Pegaso): 6</td></tr>
+    <tr><td><b>Rubi / Zafiro / Esmeralda y RO/ZA</b></td><td>Rival 1: 1 &middot; &le;6: 4 &middot; &le;9 (Bosque Petalia): 5 &middot; 10+ (Petra): 6</td></tr>
+    <tr><td><b>Diamante / Perla y Platino</b></td><td>Rival 1: 1 &middot; &le;6: 4 &middot; &le;9 (R203/Rival 2): 5 &middot; 10+ (Cana Vieja + Pirita/Roco): 6</td></tr>
+    <tr><td><b>Negro / Blanco</b></td><td>Rival 1: 1 &middot; &le;7 (N): 2 &middot; &le;8: 3 &middot; &le;14 (Gimnasio Gres): 4 &middot; 15+: 6</td></tr>
+    <tr><td><b>Negro 2 / Blanco 2 (Retail)</b></td><td>Rival 1: 1 &middot; &le;6: 3 &middot; &le;13 (Cheren): 4 &middot; &le;15 (Poligono Hormigon ext.): 5 &middot; 16+ (Hiedra): 6</td></tr>
+    <tr><td><b>Boundless Black 2</b></td><td>Rival 1: 1 &middot; &le;6: 3 &middot; &le;14 (Rival Rancho, puerta Kalos, Cheren): 4 &middot; &le;16 (Poligono ext.): 5 &middot; 17+ (Hiedra): 6</td></tr>
+    <tr><td><b>X / Y</b></td><td>Rival 1: 1 &middot; &le;6: 3 &middot; &le;12 (Violeta): 5 &middot; 13+: 6</td></tr>
+    <tr><td><b>Sol / Luna y US/UL / UltraSol Nexus</b></td><td>Rival 1: 1 &middot; &le;7: 3 &middot; &le;10 (Escuela): 5 &middot; 11+ (Prueba 1+): 6</td></tr>
+  </tbody>
+</table>
+
+<h2>3. Sin evoluciones prematuras (acumulativo)</h2>
+<p>Ubicado en <b>General &rarr; Sin evoluciones prematuras</b>. Activado por defecto para <b>Pokemon salvajes</b>, <b>Entrenadores normales</b> y <b>Jefes y entrenadores importantes</b> (opcional para <b>Estaticos y regalos</b>). Evita que salgan Pokemon evolucionados por debajo de su nivel de evolucion (o nivel estimado en evoluciones por piedra, intercambio o amistad).</p>
 """
     },
     {
