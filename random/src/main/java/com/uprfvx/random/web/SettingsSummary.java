@@ -301,8 +301,12 @@ public final class SettingsSummary {
                 }
                 lines.add("Incremental difficulty: " + incDiff + (sc.isEmpty() ? "" : " (" + String.join(", ", sc) + extra + ")"));
             }
-            if (!o.bool("earlyGameTeamCap", true)) {
-                lines.add("Early-game team size cap: off (early trainers can receive full extra Pokemon)");
+            String egMode = o.string("earlyGameTeamCapMode", o.bool("earlyGameTeamCap", true) ? "safe" : "yolo");
+            if ("yolo".equalsIgnoreCase(egMode)) {
+                lines.add("Early-game team size cap: YOLO (no early limits)");
+            } else if ("custom".equalsIgnoreCase(egMode)) {
+                int cnt = o.list("earlyGameCustomSteps").size();
+                lines.add("Early-game team size cap: custom (" + cnt + " level step" + (cnt == 1 ? "" : "s") + ")");
             }
             if (o.has("noPrematureEvosWild") || o.has("noPrematureEvosRegularTrainers")
                     || o.has("noPrematureEvosBossTrainers") || o.has("noPrematureEvosStatic")) {

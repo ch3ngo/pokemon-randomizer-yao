@@ -1005,14 +1005,16 @@ public class TrainerPokemonRandomizer extends Randomizer {
         com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
         com.uprfvx.random.yao.YaoSettings.GauntletMode gauntletMode = yao.getGauntletMode();
         int gauntletCap = yao.getGauntletCap();
-        boolean earlyGameTeamCap = yao.isEarlyGameTeamCap();
+        com.uprfvx.random.yao.YaoSettings.EarlyGameTeamCapMode earlyGameMode = yao.getEarlyGameTeamCapMode();
+        boolean protectRival1 = earlyGameMode == com.uprfvx.random.yao.YaoSettings.EarlyGameTeamCapMode.SAFE
+                || (earlyGameMode == com.uprfvx.random.yao.YaoSettings.EarlyGameTeamCapMode.CUSTOM && yao.isEarlyGameProtectRival1());
         int activeLevelMod = yao.getLevelModifierPercent() != 0
                 ? yao.getLevelModifierPercent()
                 : (settings.isTrainersLevelModified() ? settings.getTrainersLevelModifier() : 0);
         int gauntletLimitedCount = 0;
         int earlyGameLimitedCount = 0;
         for (Trainer t : currentTrainers) {
-            if (earlyGameTeamCap && t.shouldNotGetBuffs()) continue;
+            if (protectRival1 && t.shouldNotGetBuffs()) continue;
             int additional;
             if (t.isBoss()) {
                 additional = additionalBoss;
@@ -1072,7 +1074,7 @@ public class TrainerPokemonRandomizer extends Randomizer {
                 }
             }
             int earlyCapMax = com.uprfvx.random.yao.GauntletRules.earlyGameMaxPokemon(
-                    t, originalSize, unscaledHighest, maxPokemon, earlyGameTeamCap, romHandler.getROMName());
+                    t, originalSize, unscaledHighest, maxPokemon, yao, romHandler.getROMName());
             if (earlyCapMax < Math.min(maxPokemon, originalSize + additional)) {
                 earlyGameLimitedCount++;
             }
@@ -1116,7 +1118,10 @@ public class TrainerPokemonRandomizer extends Randomizer {
             yao.addRunNote("Gauntlet-safe extra Pokemon (" + desc + "): limited " + gauntletLimitedCount + " gauntlet trainer(s).");
         }
         if (earlyGameLimitedCount > 0) {
-            yao.addRunNote("Early-game team size cap (" + com.uprfvx.random.yao.GauntletRules.earlyGameCurveSummary(romHandler.getROMName())
+            String curveDesc = earlyGameMode == com.uprfvx.random.yao.YaoSettings.EarlyGameTeamCapMode.CUSTOM
+                    ? "custom (" + yao.getEarlyGameCustomSteps().size() + " step(s))"
+                    : com.uprfvx.random.yao.GauntletRules.earlyGameCurveSummary(romHandler.getROMName());
+            yao.addRunNote("Early-game team size cap (" + curveDesc
                     + "): limited " + earlyGameLimitedCount + " early trainer(s) to match available catches.");
         }
         changesMade = true;

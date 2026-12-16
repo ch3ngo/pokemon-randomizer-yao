@@ -209,6 +209,35 @@ public final class GauntletRules {
         return earlyGameMaxPokemon(trainer, originalSize, unscaledHighestLevel, baseMaxPokemon, earlyGameCapEnabled, null);
     }
 
+    public static int earlyGameMaxPokemon(Trainer trainer, int originalSize, int unscaledHighestLevel,
+                                          int baseMaxPokemon, YaoSettings yao, String romName) {
+        if (originalSize <= 0) {
+            return 0;
+        }
+        YaoSettings.EarlyGameTeamCapMode mode = yao == null
+                ? YaoSettings.EarlyGameTeamCapMode.SAFE
+                : yao.getEarlyGameTeamCapMode();
+        if (mode == YaoSettings.EarlyGameTeamCapMode.YOLO) {
+            return baseMaxPokemon;
+        }
+        boolean protectRival1 = mode == YaoSettings.EarlyGameTeamCapMode.SAFE || yao.isEarlyGameProtectRival1();
+        if (protectRival1 && trainer != null && trainer.shouldNotGetBuffs()) {
+            return originalSize;
+        }
+        List<ProgressionStep> steps = (mode == YaoSettings.EarlyGameTeamCapMode.CUSTOM
+                && !yao.getEarlyGameCustomSteps().isEmpty())
+                ? yao.getEarlyGameCustomSteps()
+                : earlyGameCurveFor(romName);
+        int cap = 6;
+        for (ProgressionStep step : steps) {
+            if (unscaledHighestLevel <= step.maxBaseLevel()) {
+                cap = step.maxPokemon();
+                break;
+            }
+        }
+        return Math.min(baseMaxPokemon, Math.max(originalSize, cap));
+    }
+
     /**
      * Added (16/12/2026): Caps added trainer Pokemon during the early game using the specific game's real
      * catchable route progression (evaluated on pre-modifier base levels, so level modifiers automatically

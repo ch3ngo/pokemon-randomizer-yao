@@ -40,8 +40,26 @@ final class YaoJson {
         if (in.has("gauntletCap")) {
             yao.setGauntletCap(in.integer("gauntletCap", com.uprfvx.random.yao.GauntletRules.DEFAULT_CAP));
         }
-        if (in.has("earlyGameTeamCap")) {
+        if (in.has("earlyGameTeamCapMode")) {
+            yao.setEarlyGameTeamCapMode(in.string("earlyGameTeamCapMode", "safe"));
+        } else if (in.has("earlyGameTeamCap")) {
             yao.setEarlyGameTeamCap(in.bool("earlyGameTeamCap", true));
+        }
+        if (in.has("earlyGameProtectRival1")) {
+            yao.setEarlyGameProtectRival1(in.bool("earlyGameProtectRival1", true));
+        }
+        if (in.has("earlyGameCustomSteps")) {
+            List<com.uprfvx.random.yao.GauntletRules.ProgressionStep> steps = new ArrayList<>();
+            for (Object entry : in.list("earlyGameCustomSteps")) {
+                if (entry instanceof Map<?, ?> sm) {
+                    int lvl = sm.get("maxBaseLevel") instanceof Number n ? n.intValue() : 10;
+                    int cap = sm.get("maxPokemon") instanceof Number n ? n.intValue() : 4;
+                    steps.add(new com.uprfvx.random.yao.GauntletRules.ProgressionStep(lvl, cap));
+                } else {
+                    yao.addWarning("An invalid entry in earlyGameCustomSteps was ignored.");
+                }
+            }
+            if (!steps.isEmpty()) yao.setEarlyGameCustomSteps(steps);
         }
         yao.setStoneEvolutionLearnsets(in.bool("stoneEvolutionLearnsets", false));
         yao.setEarlyPlayerMega(in.bool("earlyPlayerMega", false));
@@ -294,6 +312,16 @@ final class YaoJson {
         out.put("gauntletMode", yao.getGauntletMode().name().toLowerCase(Locale.ROOT));
         out.put("gauntletCap", yao.getGauntletCap());
         out.put("earlyGameTeamCap", yao.isEarlyGameTeamCap());
+        out.put("earlyGameTeamCapMode", yao.getEarlyGameTeamCapMode().name().toLowerCase(Locale.ROOT));
+        out.put("earlyGameProtectRival1", yao.isEarlyGameProtectRival1());
+        List<Map<String, Object>> earlySteps = new ArrayList<>();
+        for (com.uprfvx.random.yao.GauntletRules.ProgressionStep s : yao.getEarlyGameCustomSteps()) {
+            Map<String, Object> sm = new LinkedHashMap<>();
+            sm.put("maxBaseLevel", s.maxBaseLevel());
+            sm.put("maxPokemon", s.maxPokemon());
+            earlySteps.add(sm);
+        }
+        out.put("earlyGameCustomSteps", earlySteps);
         out.put("stoneEvolutionLearnsets", yao.isStoneEvolutionLearnsets());
         out.put("earlyPlayerMega", yao.isEarlyPlayerMega());
         out.put("earlyPlayerMegaMilestone", yao.getEarlyPlayerMegaMilestone());

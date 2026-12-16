@@ -170,9 +170,53 @@ public class YaoSettings {
         );
     }
 
-    private boolean earlyGameTeamCap = true;
-    public boolean isEarlyGameTeamCap() { return earlyGameTeamCap; }
-    public void setEarlyGameTeamCap(boolean v) { earlyGameTeamCap = v; }
+    public enum EarlyGameTeamCapMode {
+        SAFE, CUSTOM, YOLO
+    }
+
+    private EarlyGameTeamCapMode earlyGameTeamCapMode = EarlyGameTeamCapMode.SAFE;
+    private boolean earlyGameProtectRival1 = true;
+    private List<GauntletRules.ProgressionStep> earlyGameCustomSteps = new ArrayList<>();
+
+    public EarlyGameTeamCapMode getEarlyGameTeamCapMode() { return earlyGameTeamCapMode; }
+    public void setEarlyGameTeamCapMode(EarlyGameTeamCapMode mode) {
+        earlyGameTeamCapMode = mode == null ? EarlyGameTeamCapMode.SAFE : mode;
+    }
+    public void setEarlyGameTeamCapMode(String mode) {
+        if (mode == null || mode.isBlank()) { earlyGameTeamCapMode = EarlyGameTeamCapMode.SAFE; return; }
+        switch (mode.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "safe", "default", "true", "1" -> earlyGameTeamCapMode = EarlyGameTeamCapMode.SAFE;
+            case "custom" -> earlyGameTeamCapMode = EarlyGameTeamCapMode.CUSTOM;
+            case "yolo", "off", "none", "false", "0" -> earlyGameTeamCapMode = EarlyGameTeamCapMode.YOLO;
+            default -> {
+                warnings.add("Invalid early-game team cap mode \"" + mode + "\"; using safe instead.");
+                earlyGameTeamCapMode = EarlyGameTeamCapMode.SAFE;
+            }
+        }
+    }
+    public boolean isEarlyGameTeamCap() { return earlyGameTeamCapMode != EarlyGameTeamCapMode.YOLO; }
+    public void setEarlyGameTeamCap(boolean v) {
+        earlyGameTeamCapMode = v ? EarlyGameTeamCapMode.SAFE : EarlyGameTeamCapMode.YOLO;
+    }
+    public boolean isEarlyGameProtectRival1() { return earlyGameProtectRival1; }
+    public void setEarlyGameProtectRival1(boolean v) { earlyGameProtectRival1 = v; }
+    public List<GauntletRules.ProgressionStep> getEarlyGameCustomSteps() {
+        return Collections.unmodifiableList(earlyGameCustomSteps);
+    }
+    public void setEarlyGameCustomSteps(List<GauntletRules.ProgressionStep> steps) {
+        earlyGameCustomSteps.clear();
+        if (steps == null || steps.isEmpty()) return;
+        List<GauntletRules.ProgressionStep> clean = new ArrayList<>();
+        for (GauntletRules.ProgressionStep s : steps) {
+            if (s == null) continue;
+            int lvl = Math.max(1, Math.min(100, s.maxBaseLevel()));
+            int cap = Math.max(1, Math.min(6, s.maxPokemon()));
+            clean.add(new GauntletRules.ProgressionStep(lvl, cap));
+            if (clean.size() >= 8) break;
+        }
+        clean.sort(java.util.Comparator.comparingInt(GauntletRules.ProgressionStep::maxBaseLevel));
+        earlyGameCustomSteps.addAll(clean);
+    }
 
     private IncrementalDifficultyMode incrementalDifficulty = IncrementalDifficultyMode.OFF;
     private boolean incrementalDifficultyWild = true;
@@ -1318,7 +1362,9 @@ public class YaoSettings {
         copy.regularTrainersKeepItems = regularTrainersKeepItems;
         copy.stoneEvolutionsAlsoLevel = stoneEvolutionsAlsoLevel;
         copy.stoneEvolutionLearnsets = stoneEvolutionLearnsets;
-        copy.earlyGameTeamCap = earlyGameTeamCap;
+        copy.earlyGameTeamCapMode = earlyGameTeamCapMode;
+        copy.earlyGameProtectRival1 = earlyGameProtectRival1;
+        copy.earlyGameCustomSteps.addAll(earlyGameCustomSteps);
         copy.incrementalDifficulty = incrementalDifficulty;
         copy.incrementalDifficultyWild = incrementalDifficultyWild;
         copy.incrementalDifficultyRegularTrainers = incrementalDifficultyRegularTrainers;
@@ -1419,7 +1465,18 @@ public class YaoSettings {
             sb.append("stonelevel=1\n");
         }
         if (stoneEvolutionLearnsets) sb.append("stonelearnsets=1\n");
-        if (!earlyGameTeamCap) sb.append("earlyteamcap=0\n");
+        if (earlyGameTeamCapMode != EarlyGameTeamCapMode.SAFE) {
+            sb.append("earlyteamcap=").append(earlyGameTeamCapMode.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
+        }
+        if (!earlyGameProtectRival1) sb.append("earlyteamcap.rival1=0\n");
+        if (!earlyGameCustomSteps.isEmpty()) {
+            StringBuilder eb = new StringBuilder();
+            for (GauntletRules.ProgressionStep s : earlyGameCustomSteps) {
+                if (eb.length() > 0) eb.append(',');
+                eb.append(s.maxBaseLevel()).append(':').append(s.maxPokemon());
+            }
+            sb.append("earlyteamcap.steps=").append(eb).append('\n');
+        }
         if (incrementalDifficulty != IncrementalDifficultyMode.OFF) {
             sb.append("incdiff=").append(incrementalDifficulty.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
             sb.append("incdiff.wild=").append(incrementalDifficultyWild ? 1 : 0).append('\n');
@@ -1681,7 +1738,23 @@ public class YaoSettings {
             } else if (key.equals("moves.allowstatus")) {
                 settings.movesetsAllowStatus = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
             } else if (key.equals("earlyteamcap")) {
-                settings.setEarlyGameTeamCap(!(value.equals("0") || value.equalsIgnoreCase("false")));
+                settings.setEarlyGameTeamCapMode(value);
+            } else if (key.equals("earlyteamcap.rival1")) {
+                settings.setEarlyGameProtectRival1(!(value.equals("0") || value.equalsIgnoreCase("false")));
+            } else if (key.equals("earlyteamcap.steps")) {
+                List<GauntletRules.ProgressionStep> parsed = new ArrayList<>();
+                for (String part : value.split(",")) {
+                    String[] f = part.trim().split(":");
+                    if (f.length >= 2) {
+                        try {
+                            parsed.add(new GauntletRules.ProgressionStep(
+                                    Integer.parseInt(f[0].trim()), Integer.parseInt(f[1].trim())));
+                        } catch (NumberFormatException ignored) {
+                            settings.warnings.add("Ignored invalid custom early-game team step \"" + part + "\".");
+                        }
+                    }
+                }
+                if (!parsed.isEmpty()) settings.setEarlyGameCustomSteps(parsed);
             } else if (key.equals("incdiff")) {
                 settings.setIncrementalDifficulty(value);
             } else if (key.equals("incdiff.wild")) {

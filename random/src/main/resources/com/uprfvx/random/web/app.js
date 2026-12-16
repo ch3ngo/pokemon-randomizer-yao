@@ -152,7 +152,11 @@ function defaultYao() {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
     boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
     incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
-    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, earlyGameTeamCap: true, stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, lockeReviveReplacements: [25], noPrematureEvosWild: true, noPrematureEvosRegularTrainers: true, noPrematureEvosBossTrainers: true, noPrematureEvosStatic: false, incrementalDifficulty: 'off', incrementalDifficultyWild: true, incrementalDifficultyRegularTrainers: true, incrementalDifficultyBossTrainers: true, incrementalDifficultyStatic: false, incrementalDifficultyBands: [
+    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, earlyGameTeamCap: true, earlyGameTeamCapMode: 'safe', earlyGameProtectRival1: true, earlyGameCustomSteps: [
+      { maxBaseLevel: 6, maxPokemon: 3 },
+      { maxBaseLevel: 14, maxPokemon: 4 },
+      { maxBaseLevel: 16, maxPokemon: 5 },
+    ], stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, lockeReviveReplacements: [25], noPrematureEvosWild: true, noPrematureEvosRegularTrainers: true, noPrematureEvosBossTrainers: true, noPrematureEvosStatic: false, incrementalDifficulty: 'off', incrementalDifficultyWild: true, incrementalDifficultyRegularTrainers: true, incrementalDifficultyBossTrainers: true, incrementalDifficultyStatic: false, incrementalDifficultyBands: [
       { maxLevel: 12, minBst: 0, maxBst: 420, legendaries: 'none' },
       { maxLevel: 22, minBst: 0, maxBst: 490, legendaries: 'none' },
       { maxLevel: 32, minBst: 0, maxBst: 555, legendaries: 'none' },
@@ -2696,11 +2700,105 @@ function buildYaoCards() {
         last_only: 'Last member only: earlier trainers in a gauntlet keep their original team size, and only the final trainer of the gauntlet gets the extra Pokemon.',
         off: 'Off: no gauntlet protection. Every trainer in a back-to-back sequence gets the full extra Pokemon and random battle style rules.'
       };
-      const earlyMode = y.earlyGameTeamCap !== false ? 'safe' : 'yolo';
+      const defaultEarlySteps = () => {
+        const rn = String((S.rom && S.rom.name) || '').toLowerCase();
+        if (rn.includes('boundless')) return [{ maxBaseLevel: 6, maxPokemon: 3 }, { maxBaseLevel: 14, maxPokemon: 4 }, { maxBaseLevel: 16, maxPokemon: 5 }];
+        if (rn.includes('black 2') || rn.includes('white 2') || rn.includes('negro 2') || rn.includes('blanco 2')) return [{ maxBaseLevel: 6, maxPokemon: 3 }, { maxBaseLevel: 13, maxPokemon: 4 }, { maxBaseLevel: 15, maxPokemon: 5 }];
+        if (rn.includes('black') || rn.includes('white') || rn.includes('negro') || rn.includes('blanco')) return [{ maxBaseLevel: 7, maxPokemon: 2 }, { maxBaseLevel: 8, maxPokemon: 3 }, { maxBaseLevel: 14, maxPokemon: 4 }];
+        if (rn.includes('heartgold') || rn.includes('soulsilver')) return [{ maxBaseLevel: 6, maxPokemon: 4 }, { maxBaseLevel: 10, maxPokemon: 5 }];
+        if (rn.includes('gold') || rn.includes('silver') || rn.includes('crystal')) return [{ maxBaseLevel: 6, maxPokemon: 4 }, { maxBaseLevel: 8, maxPokemon: 5 }];
+        if (rn.includes('yellow') || rn.includes('amarillo')) return [{ maxBaseLevel: 7, maxPokemon: 3 }, { maxBaseLevel: 9, maxPokemon: 4 }, { maxBaseLevel: 12, maxPokemon: 5 }];
+        if (rn.includes('fire') || rn.includes('leaf') || rn.includes('rojo') || rn.includes('verde') || rn.includes('red') || rn.includes('blue')) return [{ maxBaseLevel: 7, maxPokemon: 3 }, { maxBaseLevel: 9, maxPokemon: 4 }, { maxBaseLevel: 14, maxPokemon: 5 }];
+        if (rn.includes('sun') || rn.includes('moon') || rn.includes('sol') || rn.includes('luna') || rn.includes('nexus')) return [{ maxBaseLevel: 7, maxPokemon: 3 }, { maxBaseLevel: 10, maxPokemon: 5 }];
+        if (rn.includes(' x') || rn.includes(' y')) return [{ maxBaseLevel: 6, maxPokemon: 3 }, { maxBaseLevel: 12, maxPokemon: 5 }];
+        return [{ maxBaseLevel: 6, maxPokemon: 4 }, { maxBaseLevel: 9, maxPokemon: 5 }];
+      };
+      const ensureEarlySteps = () => {
+        if (!Array.isArray(y.earlyGameCustomSteps) || !y.earlyGameCustomSteps.length) {
+          y.earlyGameCustomSteps = defaultEarlySteps();
+        }
+        return y.earlyGameCustomSteps;
+      };
+      const earlyMode = y.earlyGameTeamCapMode || (y.earlyGameTeamCap !== false ? 'safe' : 'yolo');
       const earlyDesc = {
         safe: 'Safe Pokemon limits (default): caps early trainers using this game\'s real starter + route + fishing-rod progression (scaled automatically by your level modifier) and keeps Rival 1 fair. Never shrinks vanilla teams.',
+        custom: 'Custom: define your own base-level cutoffs and max Pokemon per stage (scaled automatically by your level modifier). Above your last cutoff, teams unlock up to 6 Pokemon.',
         yolo: 'YOLO: ignores all early-game route limits and gives every trainer (including early routes and Rival 1) your full extra Pokemon count. Good luck.',
       };
+      let customBox = null;
+      if (earlyMode === 'custom') {
+        const steps = ensureEarlySteps();
+        const headerRow = h('div', {
+          style: { display: 'grid', gridTemplateColumns: '1fr 1fr 32px', gap: '8px', alignItems: 'center', fontSize: '12px', fontWeight: '600', color: 'var(--muted)' }
+        },
+          h('span', { text: 'Up to base Lv' }),
+          h('span', { text: 'Max Pokemon' }),
+          h('span', { text: '' }),
+        );
+        const stepRows = steps.map((st, idx) => {
+          const lvlIn = h('input', {
+            type: 'number', min: 1, max: 100, value: st.maxBaseLevel,
+            style: { width: '100%', padding: '6px 8px' },
+            onchange: (e) => {
+              st.maxBaseLevel = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 1));
+              steps.sort((a, b) => a.maxBaseLevel - b.maxBaseLevel);
+              save();
+              draw();
+            },
+          });
+          const capIn = h('input', {
+            type: 'number', min: 1, max: 6, value: st.maxPokemon,
+            style: { width: '100%', padding: '6px 8px' },
+            onchange: (e) => {
+              st.maxPokemon = Math.max(1, Math.min(6, parseInt(e.target.value, 10) || 1));
+              save();
+              draw();
+            },
+          });
+          const rmBtn = h('button', {
+            type: 'button', class: 'btn', text: '×',
+            disabled: steps.length <= 1,
+            style: { padding: '4px 0', width: '32px', textAlign: 'center' },
+            onclick: () => { if (steps.length > 1) { steps.splice(idx, 1); save(); draw(); } },
+          });
+          return h('div', {
+            style: { display: 'grid', gridTemplateColumns: '1fr 1fr 32px', gap: '8px', alignItems: 'center' }
+          }, lvlIn, capIn, rmBtn);
+        });
+        const rivalChip = h('button', {
+          type: 'button',
+          class: 'chip' + (y.earlyGameProtectRival1 !== false ? ' on' : ''),
+          text: 'Keep Rival 1 at original size',
+          onclick: () => { y.earlyGameProtectRival1 = !(y.earlyGameProtectRival1 !== false); save(); draw(); },
+        });
+        customBox = h('div', {
+          class: 'stack',
+          style: { gap: '8px', padding: '10px 12px', border: '1px solid var(--border)', borderRadius: '10px', background: 'var(--bg-soft, rgba(255,255,255,0.02))' }
+        },
+          h('div', { class: 'row wrap', style: { gap: '6px', alignItems: 'center' } },
+            rivalChip,
+            h('button', {
+              type: 'button', class: 'chip', text: 'Reset to game defaults',
+              onclick: () => { y.earlyGameCustomSteps = defaultEarlySteps(); save(); draw(); },
+            }),
+            h('button', {
+              type: 'button', class: 'btn', text: '+ Add level step',
+              disabled: steps.length >= 6,
+              style: { marginLeft: 'auto', padding: '5px 10px', fontSize: '12.5px' },
+              onclick: () => {
+                if (steps.length >= 6) return;
+                const prev = steps[steps.length - 1];
+                steps.push({ maxBaseLevel: Math.min(100, prev.maxBaseLevel + 4), maxPokemon: Math.min(6, prev.maxPokemon + 1) });
+                steps.sort((a, b) => a.maxBaseLevel - b.maxBaseLevel);
+                save();
+                draw();
+              },
+            })),
+          headerRow,
+          ...stepRows,
+          h('div', { class: 'muted', style: { fontSize: '12px' }, text: 'Evaluated on base (pre-modifier) levels; scales automatically with your level modifier. Above the last step, teams unlock up to 6 Pokemon.' })
+        );
+      }
       box.replaceChildren(
         segControl([
           { value: 'cap', label: 'Cap team size' },
@@ -2717,12 +2815,20 @@ function buildYaoCards() {
         h('div', { class: 'stack', style: { marginTop: '6px', paddingTop: '10px', borderTop: '1px solid var(--border)', gap: '6px' } },
           h('div', { class: 'name' },
             h('span', { class: 't', text: 'Early-game extra Pokemon limits' }),
-            infoButton('Choose whether early trainers are capped by this game\'s real catchable progression (Safe Pokemon limits, default) or receive your full extra Pokemon count from the very first battle (YOLO).')),
+            infoButton('Choose whether early trainers are capped by this game\'s real catchable progression (Safe Pokemon limits, default), your own base-level table (Custom), or receive your full extra Pokemon count from the very first battle (YOLO).')),
           segControl([
             { value: 'safe', label: 'Safe Pokemon limits' },
+            { value: 'custom', label: 'Custom' },
             { value: 'yolo', label: 'YOLO (no early limits)' }
-          ], earlyMode, (v) => { y.earlyGameTeamCap = (v === 'safe'); save(); draw(); }, false),
-          h('div', { class: 'muted', style: { fontSize: '13px' }, text: earlyDesc[earlyMode] })));
+          ], earlyMode, (v) => {
+            y.earlyGameTeamCapMode = v;
+            y.earlyGameTeamCap = (v !== 'yolo');
+            if (v === 'custom') ensureEarlySteps();
+            save();
+            draw();
+          }, false),
+          h('div', { class: 'muted', style: { fontSize: '13px' }, text: earlyDesc[earlyMode] || earlyDesc.safe }),
+          customBox));
     };
     draw();
     return h('div', { class: 'card stack' },
