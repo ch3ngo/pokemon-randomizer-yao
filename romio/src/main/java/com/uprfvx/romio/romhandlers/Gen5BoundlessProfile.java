@@ -324,16 +324,18 @@ final class Gen5BoundlessProfile {
             return false;
         }
         byte[] s = scriptNarc.files.get(t.scriptFile);
-        byte[] expected = expectedGiveItemBytes(t.origItem);
-        if (s == null || s.length < t.hookOffset + expected.length) {
+        if (s == null || s.length < t.hookOffset + 16) {
             return false;
         }
-        for (int i = 0; i < expected.length; i++) {
-            if (s[t.hookOffset + i] != expected[i]) {
-                return false;
-            }
-        }
-        return true;
+        // Match 16-byte GiveItem sequence regardless of current itemId at +4..+5 so Early Mega
+        // still applies cleanly after scripted NPC gifts (e.g. Gym Leader TMs) are randomized.
+        return s[t.hookOffset] == 0x2A && s[t.hookOffset + 1] == 0x00
+                && s[t.hookOffset + 2] == 0x00 && s[t.hookOffset + 3] == (byte) 0x80
+                && s[t.hookOffset + 6] == 0x2A && s[t.hookOffset + 7] == 0x00
+                && s[t.hookOffset + 8] == 0x01 && s[t.hookOffset + 9] == (byte) 0x80
+                && s[t.hookOffset + 10] == 0x01 && s[t.hookOffset + 11] == 0x00
+                && s[t.hookOffset + 12] == 0x1C && s[t.hookOffset + 13] == 0x00
+                && s[t.hookOffset + 14] == (byte) 0xF5 && s[t.hookOffset + 15] == 0x0A;
     }
 
     static List<RomHandler.EarlyMegaMilestone> getEarlyPlayerMegaMilestones(
@@ -384,13 +386,14 @@ final class Gen5BoundlessProfile {
             return null;
         }
         byte[] orig = scriptNarc.files.get(chosen.scriptFile);
+        int currentItem = (orig[chosen.hookOffset + 4] & 0xFF) | ((orig[chosen.hookOffset + 5] & 0xFF) << 8);
         int oldLen = orig.length;
         // Trampoline appended at oldLen (34 bytes):
         //   SetVar(0x8000, 1001)  [6]  (Key Stone / Piedra Activadora)
         //   SetVar(0x8001, 1)     [6]
         //   CallStd(0x0AF5)       [4]  (GiveItem)
         //   SetWork(0x5003, 1)    [6]  (Mega Evolution unlock flag)
-        //   SetVar(0x8000, item)  [6]  (original milestone SetVar)
+        //   SetVar(0x8000, item)  [6]  (current milestone SetVar, preserving randomized TM/item)
         //   Jump(back to off+6)   [6]
         byte[] out = Arrays.copyOf(orig, oldLen + 34);
         int relFwd = oldLen - (chosen.hookOffset + 6);
@@ -404,7 +407,7 @@ final class Gen5BoundlessProfile {
                 0x2A, 0x00, 0x01, (byte) 0x80, 0x01, 0x00,        // SetVar(0x8001, 1)
                 0x1C, 0x00, (byte) 0xF5, 0x0A,                    // CallStd(0x0AF5)
                 0x28, 0x00, 0x03, 0x50, 0x01, 0x00,               // SetWork(0x5003, 1)
-                0x2A, 0x00, 0x00, (byte) 0x80, (byte) (chosen.origItem & 0xFF), (byte) ((chosen.origItem >> 8) & 0xFF)
+                0x2A, 0x00, 0x00, (byte) 0x80, (byte) (currentItem & 0xFF), (byte) ((currentItem >> 8) & 0xFF)
         };
         System.arraycopy(payload, 0, out, p, payload.length);
         p += payload.length;

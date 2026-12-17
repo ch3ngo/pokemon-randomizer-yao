@@ -72,7 +72,8 @@ public class TrainerMovesetRandomizer extends Randomizer {
                     var yao = settings.getYaoSettings();
                     movesAtLevel = TrainerMoveProgression.narrow(movesAtLevel, tp.getLevel(), tier,
                             getAtkSpatkRatio(tp, tp.getSpecies()),
-                            yao.isMovesetsMatchStats(), yao.isMovesetsDropWeakLate(), yao.isMovesetsAllowStatus());
+                            yao.isMovesetsMatchStats(), yao.isMovesetsDropWeakLate(), yao.isMovesetsAllowStatus(), yao);
+                    movesAtLevel = ensureMovesWithinCeiling(movesAtLevel, tp, tier, yao);
                 }
 
                 double trainerTypeModifier = 1;
@@ -317,7 +318,241 @@ public class TrainerMovesetRandomizer extends Randomizer {
                 }
             }
         }
+        // Added for YAO (17/12/2026): when moveset power ceiling is active, cap any overpowered moves
+        // inherited from randomized learnsets on trainers not already processed by Better Movesets
+        // (including regular trainers when Better Regular Movesets is off, and early Rival 1 fights).
+        if (incremental && romHandler.canGiveCustomMovesetsToRegularTrainers()
+                && settings.getMovesetsMod() != Settings.MovesetsMod.UNCHANGED) {
+            capOverpoweredUncustomizedTrainerMoves(betterBossMovesets, betterImportantMovesets, betterRegularMovesets);
+        }
         changesMade = true;
+    }
+
+    /**
+     * Added for YAO (17/12/2026): if a Pokemon's entire randomized learnset at low level exceeded the
+     * power ceiling (so narrow() had to keep overpowered moves), replace them with legal moves within ceiling.
+     */
+    private List<Move> ensureMovesWithinCeiling(List<Move> pool, TrainerPokemon tp,
+                                                TrainerGroups.Group tier,
+                                                com.uprfvx.random.yao.YaoSettings yao) {
+        double ceiling = TrainerMoveProgression.powerCeiling(tp.getLevel(), tier,
+                yao.getMovesetCurveMode(), yao.getMovesetEarlyCeiling(), yao.getMovesetLateCeiling());
+        boolean hasOverpowered = false;
+        int legalAttacks = 0;
+        for (Move m : pool) {
+            if (m.category != MoveCategory.STATUS && m.power > 1) {
+                if (TrainerMoveProgression.effectivePower(m) > ceiling) {
+                    hasOverpowered = true;
+                } else {
+                    legalAttacks++;
+                }
+            }
+        }
+        if (!hasOverpowered) {
+            return pool;
+        }
+        List<Move> filtered = new ArrayList<>();
+        for (Move m : pool) {
+            if (m.category == MoveCategory.STATUS || m.power <= 1
+                    || TrainerMoveProgression.effectivePower(m) <= ceiling) {
+                filtered.add(m);
+            }
+        }
+        if (legalAttacks < 2) {
+            filtered.addAll(pickFallbackLegalMoves(tp.getSpecies(), ceiling, filtered, 4 - legalAttacks));
+        }
+        return filtered.isEmpty() ? pool : filtered;
+    }
+
+    /**
+     * Added for YAO (17/12/2026): caps overpowered moves on any trainer not already processed by the
+     * Better Movesets loop (regular trainers when Better Regular Movesets is off, plus shouldNotGetBuffs
+     * trainers such as Rival 1 at Lv 5). Always checks the actual ROM learnsets that saveTrainers() and
+     * the game engine will use, sets pokemonHaveCustomMoves(true) when capping, and materializes sibling
+     * movesets on that trainer so no Pokemon is left with an empty move list.
+     */
+    private void capOverpoweredUncustomizedTrainerMoves(boolean betterBoss, boolean betterImportant, boolean betterRegular) {
+        Map<Integer, List<MoveLearnt>> romLearnsets = romHandler.getMovesLearnt();
+        List<Move> allMoves = romHandler.getMoves();
+        var yao = settings.getYaoSettings();
+
+        for (Trainer t : romHandler.getTrainers()) {
+            boolean alreadyProcessed = !t.shouldNotGetBuffs()
+                    && ((t.isBoss() && betterBoss)
+                    || (t.isImportant() && betterImportant)
+                    || (t.isRegular() && betterRegular));
+            if (alreadyProcessed) {
+                continue;
+            }
+            TrainerGroups.Group tier = TrainerGroups.tierOf(t, romHandler.generationOfPokemon(), romHandler.getROMType());
+            boolean trainerModified = false;
+
+            for (TrainerPokemon tp : t.getPokemon()) {
+                double ceiling = TrainerMoveProgression.powerCeiling(tp.getLevel(), tier,
+                        yao.getMovesetCurveMode(), yao.getMovesetEarlyCeiling(), yao.getMovesetLateCeiling());
+
+                int[] currentIds = resolveCurrentMoves(tp, romLearnsets);
+                boolean needsCap = false;
+                for (int mid : currentIds) {
+                    if (mid > 0 && mid < allMoves.size()) {
+                        Move m = allMoves.get(mid);
+                        if (m != null && m.category != MoveCategory.STATUS && m.power > 1
+                                && TrainerMoveProgression.effectivePower(m) > ceiling) {
+                            needsCap = true;
+                            break;
+                        }
+                    }
+                }
+                if (!needsCap) {
+                    continue;
+                }
+
+                List<Move> kept = new ArrayList<>();
+                Set<Integer> usedIds = new HashSet<>();
+                int toReplace = 0;
+                for (int mid : currentIds) {
+                    if (mid <= 0 || mid >= allMoves.size()) {
+                        continue;
+                    }
+                    Move m = allMoves.get(mid);
+                    if (m != null && (m.category == MoveCategory.STATUS || m.power <= 1
+                            || TrainerMoveProgression.effectivePower(m) <= ceiling)) {
+                        if (usedIds.add(m.number)) {
+                            kept.add(m);
+                        }
+                    } else {
+                        toReplace++;
+                    }
+                }
+
+                // Prefer legal moves from the species' own ROM learnset at <= level.
+                List<MoveLearnt> learnt = romLearnsets == null ? null : romLearnsets.get(tp.getSpecies().getNumber());
+                List<Move> learnsetLegal = new ArrayList<>();
+                if (learnt != null) {
+                    for (MoveLearnt ml : learnt) {
+                        if (ml.level <= tp.getLevel() && ml.move > 0 && ml.move < allMoves.size()
+                                && !usedIds.contains(ml.move)) {
+                            Move m = allMoves.get(ml.move);
+                            if (m != null && (m.category == MoveCategory.STATUS || m.power <= 1
+                                    || TrainerMoveProgression.effectivePower(m) <= ceiling)) {
+                                learnsetLegal.add(m);
+                            }
+                        }
+                    }
+                }
+                Collections.shuffle(learnsetLegal, random);
+                for (Move m : learnsetLegal) {
+                    if (toReplace <= 0 || kept.size() >= 4) {
+                        break;
+                    }
+                    if (usedIds.add(m.number)) {
+                        kept.add(m);
+                        toReplace--;
+                    }
+                }
+
+                if (toReplace > 0 && kept.size() < 4) {
+                    List<Move> fallback = pickFallbackLegalMoves(tp.getSpecies(), ceiling, kept, toReplace);
+                    for (Move m : fallback) {
+                        if (kept.size() >= 4) {
+                            break;
+                        }
+                        if (usedIds.add(m.number)) {
+                            kept.add(m);
+                        }
+                    }
+                }
+
+                tp.setResetMoves(false);
+                for (int i = 0; i < 4; i++) {
+                    tp.getMoves()[i] = i < kept.size() ? kept.get(i).number : 0;
+                }
+                trainerModified = true;
+            }
+
+            if (trainerModified) {
+                // Materialize moves for any sibling Pokemon still marked resetMoves so logs and ROM stay in sync.
+                for (TrainerPokemon tp : t.getPokemon()) {
+                    if (tp.isResetMoves()) {
+                        int[] resolved = resolveCurrentMoves(tp, romLearnsets);
+                        tp.setResetMoves(false);
+                        for (int i = 0; i < 4; i++) {
+                            tp.getMoves()[i] = resolved[i];
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private int[] resolveCurrentMoves(TrainerPokemon tp, Map<Integer, List<MoveLearnt>> learnsets) {
+        int[] existing = tp.getMoves();
+        if (!tp.isResetMoves() && existing != null) {
+            for (int m : existing) {
+                if (m > 0) {
+                    return existing.clone();
+                }
+            }
+        }
+        int[] result = new int[4];
+        List<MoveLearnt> learnt = learnsets == null ? null : learnsets.get(tp.getSpecies().getNumber());
+        if (learnt == null) {
+            return result;
+        }
+        List<Integer> recent = new ArrayList<>();
+        for (MoveLearnt ml : learnt) {
+            if (ml.level <= tp.getLevel() && ml.move > 0 && !recent.contains(ml.move)) {
+                recent.add(ml.move);
+            }
+        }
+        int start = Math.max(0, recent.size() - 4);
+        for (int i = start; i < recent.size(); i++) {
+            result[i - start] = recent.get(i);
+        }
+        return result;
+    }
+
+    private List<Move> pickFallbackLegalMoves(Species pk, double ceiling, List<Move> existing, int needed) {
+        List<Move> allMoves = romHandler.getMoves();
+        Set<Integer> existingIds = new HashSet<>();
+        for (Move m : existing) {
+            existingIds.add(m.number);
+        }
+        List<Move> stab = new ArrayList<>();
+        List<Move> neutral = new ArrayList<>();
+        double floor = Math.max(20, ceiling * 0.45);
+        for (Move m : allMoves) {
+            if (m == null || m.number <= 0 || existingIds.contains(m.number)) {
+                continue;
+            }
+            if ((m.number < GlobalConstants.bannedRandomMoves.length && GlobalConstants.bannedRandomMoves[m.number])
+                    || (m.number < GlobalConstants.bannedForDamagingMove.length && GlobalConstants.bannedForDamagingMove[m.number])) {
+                continue;
+            }
+            if (m.category == MoveCategory.STATUS || m.power <= 1) {
+                continue;
+            }
+            double eff = TrainerMoveProgression.effectivePower(m);
+            if (eff <= ceiling && eff >= floor) {
+                if (m.type == pk.getPrimaryType(false) || m.type == pk.getSecondaryType(false)) {
+                    stab.add(m);
+                } else {
+                    neutral.add(m);
+                }
+            }
+        }
+        Collections.shuffle(stab, random);
+        Collections.shuffle(neutral, random);
+        List<Move> picked = new ArrayList<>();
+        for (Move m : stab) {
+            if (picked.size() >= needed) break;
+            picked.add(m);
+        }
+        for (Move m : neutral) {
+            if (picked.size() >= needed) break;
+            picked.add(m);
+        }
+        return picked;
     }
 
     private List<Move> updateMovesConsideringAbilitySynergies(TrainerPokemon tp, Species pk, List<Move> movesAtLevel, double hardAbilityMoveBias, double softAbilityMoveBias) {

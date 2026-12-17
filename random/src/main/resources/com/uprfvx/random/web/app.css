@@ -300,8 +300,12 @@ input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offs
    to one row (or, for a YAO card's own checkbox-plus-sliders block, one stack) instead of a whole card, since
    the parent toggle itself stays interactive. */
 .opt.dep-off, .dep-off { opacity: .5; pointer-events: none; }
-.opt .name { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.opt .name span.t { overflow-wrap: anywhere; }
+.name, .opt .name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.name span.t, .opt .name span.t { overflow-wrap: anywhere; }
+*:not(.name) > .infobtn { margin-left: 6px; }
+/* Global design rule (16/12/2026): never show ugly vertical or horizontal scrollbar drag bars. */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
 mark { background: rgba(255, 201, 74, 0.35); color: inherit; border-radius: 3px; padding: 0 1px; }
 /* Renamed from the generic ".info" (bug fix, 11/10/2026): it collided with toast(message, 'info'),
    whose toast div also carries a bare "info" class for its neutral/default kind, which made the

@@ -900,7 +900,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                     writeRelativePointer(newFile, offset, oldFile.length);
                     scriptNARC.files.set(romEntry.getIntValue("PokedexGivenFileOffset"), newFile);
                 }
-            } else {
+            } else if (romEntry.getRomType() == Gen5Constants.Type_BW) {
                 byte[] newScript = Gen5Constants.bw1NewStarterScript;
 
                 byte[] oldFile = scriptNARC.files.get(romEntry.getIntValue("PokedexGivenFileOffset"));
@@ -1486,7 +1486,12 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                 boolean readMovesets = (trainer[0] & 1) != 0;
                 boolean readItems = (trainer[0] & 2) != 0;
                 int clsIdx = trainer[1] & 0xFF;
-                tr.setTrainerclass(clsIdx < trainerClasses.size() ? trainerClasses.get(clsIdx) : trainerClasses.get(0));
+                TrainerClass tc = clsIdx < trainerClasses.size() ? trainerClasses.get(clsIdx) : trainerClasses.get(0);
+                // Added for YAO (17/12/2026): decode Gen 5 [PK][MN] ligature for display without mutating ROM class table.
+                if (tc.getName().contains("\\[PK]\\[MN]")) {
+                    tc = new TrainerClass(tc.getID(), tc.getName().replace("\\[PK]\\[MN]", "Pokémon"));
+                }
+                tr.setTrainerclass(tc);
                 int numPokes = trainer[3] & 0xFF;
                 int monSize = 8 + (readItems ? 2 : 0) + (readMovesets ? 8 : 0);
                 if (boundlessProfile && trpoke.length < numPokes * monSize) {
@@ -1595,11 +1600,66 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                 }
                 boolean isBlack2 = romEntry.getRomCode().startsWith("IRE");
                 Gen5Constants.tagTrainersBW2(trainers);
+                if (boundlessProfile) {
+                    tagBoundlessCustomTrainers(trainers);
+                }
                 Gen5Constants.setMultiBattleStatusBW2(trainers, isBlack2);
                 Gen5Constants.setForcedRivalStarterPositionsBW2(trainers);
             }
         } catch (IOException ex) {
             throw new RomIOException(ex);
+        }
+    }
+
+    /**
+     * Added for YAO (17/12/2026): Boundless Black 2 adds custom story rivals and bosses past vanilla
+     * BW2 index 813 (e.g. Xana, Benigno, Trovato in Aspertia/early routes, Lt. Surge, Valeria).
+     * Tag them so the guide, boss filters, and trainer moveset progression recognize them.
+     */
+    private void tagBoundlessCustomTrainers(List<Trainer> trainers) {
+        for (Trainer tr : trainers) {
+            if (tr.getIndex() <= 813 || tr.getTag() != null || tr.getPokemon().isEmpty()) {
+                continue;
+            }
+            String name = tr.getName() == null ? "" : tr.getName().toLowerCase(java.util.Locale.ROOT);
+            String cls = tr.getTrainerclass() == null ? "" : tr.getTrainerclass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("xana") || name.contains("benigno") || name.contains("trovato")
+                    || name.contains("serena") || name.contains("kalm") || name.contains("calem")
+                    || name.contains("blasco") || name.contains("wally")
+                    || name.contains("matís") || name.contains("hugh")
+                    || name.contains("bel") || name.contains("bianca")
+                    || name.contains("acromo") || name.contains("colress")
+                    || name.contains("gladio") || name.contains("gladion")
+                    || name.contains("plata") || name.contains("silver")
+                    || name.contains("lira") || name.contains("lyra")
+                    || name.contains("lucho") || name.contains("liza")
+                    || name.contains("eusine") || name.equals("a. z.")
+                    || name.equals("n") || name.contains("barry") || name.contains("hop")
+                    || name.contains("marnie") || name.contains("bede")
+                    || name.contains("aura") || name.contains("maya") || name.contains("león")) {
+                tr.setTag("RIVAL-BOUNDLESS");
+            } else if (cls.contains("líder") || cls.contains("leader") || cls.contains("teniente")
+                    || cls.contains("alto mando") || cls.contains("elite")
+                    || cls.contains("campeón") || cls.contains("campeona") || cls.contains("champion")
+                    || cls.contains("jefe") || cls.contains("boss")
+                    || cls.contains("comandante") || cls.contains("commander")
+                    || cls.contains("admin") || cls.contains("sabio") || cls.contains("sage")
+                    || cls.contains("chica kimono") || cls.contains("erico") || cls.contains("junco")
+                    || cls.contains("inverna")
+                    || name.contains("cintia") || name.contains("cynthia")
+                    || name.contains("rojo") || name.equals("red") || name.contains("azul") || name.equals("blue")
+                    || name.contains("mananti") || name.contains("erico") || name.contains("guzmán")
+                    || name.contains("francine") || name.contains("samina") || name.contains("helio")
+                    || name.contains("junco") || name.contains("misty") || name.contains("dianta")
+                    || name.contains("cathy") || name.contains("lionel") || name.contains("e-nigma")
+                    || name.contains("melia") || name.contains("begonia") || name.contains("protón")
+                    || name.contains("lysson") || name.contains("mento") || name.contains("koga")
+                    || name.contains("bruno") || name.contains("pippa") || name.contains("sakura")
+                    || name.contains("umeko") || name.contains("komomo") || name.contains("satsuki")
+                    || name.contains("tamao")
+                    || (tr.pokemonHaveItems() && tr.pokemonHaveCustomMoves() && tr.getPokemon().size() >= 5)) {
+                tr.setTag("LEADER");
+            }
         }
     }
 
@@ -1619,6 +1679,16 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
             return Gen5Constants.bw1MainPlaythroughTrainers;
         }
         else if (romEntry.getRomType() == Gen5Constants.Type_BW2) { // BW2
+            if (boundlessProfile && trainers != null) {
+                List<Integer> list = new ArrayList<>(Gen5Constants.bw2MainPlaythroughTrainers);
+                for (Trainer tr : trainers) {
+                    if (tr.getIndex() > 813 && tr.getTag() != null && !tr.getPokemon().isEmpty()
+                            && !list.contains(tr.getIndex())) {
+                        list.add(tr.getIndex());
+                    }
+                }
+                return list;
+            }
             return Gen5Constants.bw2MainPlaythroughTrainers;
         }
         else {
@@ -2967,6 +3037,11 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                 itemDescriptions.set(i + Gen5Constants.tmBlockTwoOffset,
                         moveDescriptions.get(moveIndexes.get(i + Gen5Constants.tmBlockOneCount)));
             }
+            // Added for YAO (17/12/2026): Boundless Black 2 stores extra TMs (MT96..MT194, items 1024..1122)
+            // in a separate 8-byte struct table {u16 itemId, u16 moveId, u16 tmNum, u16 tmIdx} in ARM9.
+            if (boundlessProfile) {
+                randomizeBoundlessExtraTMs(moveIndexes, itemDescriptions, moveDescriptions);
+            }
             // Save the new item descriptions
             setStrings(false, romEntry.getIntValue("ItemDescriptionsTextOffset"), itemDescriptions);
             // Palettes
@@ -3148,6 +3223,132 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
             for (int j = 0; j < 13; j++) {
                 data[Gen5Constants.bsTMHMCompatOffset + j] = getByteFromFlags(flags, j * 8 + 1);
             }
+        }
+        // Added for YAO (17/12/2026): also update Boundless Black 2's extra TM compatibility table
+        // (TML1 in a/0/2/5[1687]) for MT96..MT194 so Full and Random TM compatibility cover all 194 TMs.
+        if (boundlessProfile) {
+            updateBoundlessExtraTMCompatibility(compatData);
+        }
+    }
+
+    /**
+     * Added for YAO (17/12/2026): updates Boundless Black 2's "TML1" extra TM compatibility table
+     * stored in a/0/2/5[1687] (8-byte header: "TML1" + u16 speciesCount + u16 rowBytes, followed by
+     * TM-major bitmask rows starting at MT96 / tmIdx=101, where species pIdx is bit (pIdx & 7) of byte (pIdx >> 3)).
+     */
+    private void updateBoundlessExtraTMCompatibility(Map<Species, boolean[]> compatData) {
+        if (compatData == null || compatData.isEmpty()) {
+            return;
+        }
+        int tableOff = findBoundlessExtraTmTableOffset();
+        if (tableOff < 0) {
+            return;
+        }
+        List<Integer> extraMoveIds = new ArrayList<>();
+        while (tableOff + (extraMoveIds.size() + 1) * 8 <= arm9.length && extraMoveIds.size() < 120) {
+            int k = extraMoveIds.size();
+            if (readWord(arm9, tableOff + k * 8) != 1024 + k || readWord(arm9, tableOff + k * 8 + 4) != 96 + k) {
+                break;
+            }
+            extraMoveIds.add(readWord(arm9, tableOff + k * 8 + 2));
+        }
+        if (extraMoveIds.isEmpty()) {
+            return;
+        }
+        try {
+            NARCArchive tmlNarc = this.readNARC("a/0/2/5");
+            if (tmlNarc == null || tmlNarc.files == null || tmlNarc.files.size() <= 1687) {
+                return;
+            }
+            byte[] tml = tmlNarc.files.get(1687);
+            if (tml == null || tml.length < 8
+                    || tml[0] != 'T' || tml[1] != 'M' || tml[2] != 'L' || tml[3] != '1') {
+                return;
+            }
+            int speciesCount = readWord(tml, 4);
+            int rowBytes = readWord(tml, 6);
+            int extraCount = extraMoveIds.size();
+            if (speciesCount <= 0 || rowBytes <= 0 || tml.length < 8 + extraCount * rowBytes) {
+                return;
+            }
+
+            // Measure overall and STAB vs non-STAB compatibility rates from compatData.
+            List<Integer> stdTmMoves = getTMMoves();
+            long totalSlots = 0, totalTrue = 0;
+            long stabSlots = 0, stabTrue = 0, nonStabSlots = 0, nonStabTrue = 0;
+            long seed = 0xD1B54A32D192ED03L;
+            for (Map.Entry<Species, boolean[]> e : compatData.entrySet()) {
+                Species sp = e.getKey();
+                boolean[] fl = e.getValue();
+                if (sp == null || fl == null) continue;
+                int lim = Math.min(Gen5Constants.tmCount, fl.length - 1);
+                for (int i = 1; i <= lim; i++) {
+                    boolean can = fl[i];
+                    totalSlots++;
+                    if (can) totalTrue++;
+                    seed = seed * 31L + (can ? 1 : 0);
+                    if (stdTmMoves != null && i - 1 < stdTmMoves.size()) {
+                        int mid = stdTmMoves.get(i - 1);
+                        Move m = (mid > 0 && mid < moves.length) ? moves[mid] : null;
+                        boolean isStab = m != null && m.type != null
+                                && (m.type == sp.getPrimaryType(false) || m.type == sp.getSecondaryType(false));
+                        if (isStab) {
+                            stabSlots++;
+                            if (can) stabTrue++;
+                        } else {
+                            nonStabSlots++;
+                            if (can) nonStabTrue++;
+                        }
+                    }
+                }
+            }
+            boolean isFull = totalSlots > 0 && (double) totalTrue / totalSlots >= 0.98;
+            double stabRate = stabSlots > 0 ? (double) stabTrue / stabSlots : 0.90;
+            double nonStabRate = nonStabSlots > 0 ? (double) nonStabTrue / nonStabSlots : 0.25;
+            Random rng = new Random(seed);
+
+            for (Map.Entry<Species, boolean[]> e : compatData.entrySet()) {
+                Species sp = e.getKey();
+                boolean[] fl = e.getValue();
+                if (sp == null || fl == null) continue;
+                int pIdx = personalIndexFor(sp.getNumber());
+                if (pIdx <= 0 || pIdx >= speciesCount || (pIdx >> 3) >= rowBytes) continue;
+
+                // Check if this species (e.g. Mew) has near-universal compatibility.
+                int spTrue = 0;
+                int lim = Math.min(Gen5Constants.tmCount, fl.length - 1);
+                for (int i = 1; i <= lim; i++) {
+                    if (fl[i]) spTrue++;
+                }
+                boolean spAll = isFull || (lim > 0 && (double) spTrue / lim >= 0.98);
+                boolean spNone = !isFull && spTrue == 0;
+
+                int byteIdx = pIdx >> 3;
+                int bitMask = 1 << (pIdx & 7);
+                for (int k = 0; k < extraCount; k++) {
+                    boolean learn;
+                    if (spAll) {
+                        learn = true;
+                    } else if (spNone) {
+                        learn = false;
+                    } else {
+                        int mid = extraMoveIds.get(k);
+                        Move m = (mid > 0 && mid < moves.length) ? moves[mid] : null;
+                        boolean isStab = m != null && m.type != null
+                                && (m.type == sp.getPrimaryType(false) || m.type == sp.getSecondaryType(false));
+                        learn = rng.nextDouble() < (isStab ? stabRate : nonStabRate);
+                    }
+                    int off = 8 + k * rowBytes + byteIdx;
+                    if (learn) {
+                        tml[off] = (byte) (tml[off] | bitMask);
+                    } else {
+                        tml[off] = (byte) (tml[off] & ~bitMask);
+                    }
+                }
+            }
+            this.writeNARC("a/0/2/5", tmlNarc);
+        } catch (IOException ex) {
+            throw new RomIOException(ex);
         }
     }
 
@@ -3356,8 +3557,12 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                         // Toxtricity) as visible Evolution objects while keeping their exact raw bytes for save.
                         int baseSp = (species < pokes.length && pokes[species] != null) ? species : (species & 0x7FF);
                         EvolutionType mapped = mapBoundlessCustomEvolutionType(method);
+                        // Added (17/12/2026): unpack level byte for packed-param methods (34=Pancham, 45=Toxel)
+                        // and clear step count (1000) for method 38 (Let's Go steps) so level logic never sees 4128/286/1000.
+                        int decodedParam = (method == 34 || method == 45) ? (extraInfo & 0xFF)
+                                : (method == 38 ? 0 : extraInfo);
                         if (mapped != null && baseSp >= 1 && baseSp < pokes.length && pokes[baseSp] != null) {
-                            Evolution evol = new Evolution(pk, pokes[baseSp], mapped, extraInfo);
+                            Evolution evol = new Evolution(pk, pokes[baseSp], mapped, decodedParam);
                             if (!pk.getEvolutionsFrom().contains(evol)) {
                                 pk.getEvolutionsFrom().add(evol);
                                 pokes[baseSp].getEvolutionsTo().add(evol);
@@ -3385,11 +3590,11 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
             case 35 -> EvolutionType.LEVEL_RAIN;
             case 36 -> EvolutionType.HAPPINESS_DAY;
             case 37 -> EvolutionType.HAPPINESS_NIGHT;
-            case 38, 45 -> EvolutionType.LEVEL;
-            case 39 -> EvolutionType.HAPPINESS;
+            case 38, 39 -> EvolutionType.HAPPINESS;
             case 41, 44 -> EvolutionType.STONE;
             case 42 -> EvolutionType.FAIRY_AFFECTION;
             case 43 -> EvolutionType.LEVEL_DUSK;
+            case 45 -> EvolutionType.LEVEL;
             default -> null;
         };
     }
@@ -3413,13 +3618,18 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                     Gen5BoundlessProfile.RawEvolution raw = boundlessProfile ? boundlessRawByEvo.get(evo) : null;
                     int typeIdx = Gen5Constants.evolutionTypeToIndex(evo.getType());
                     if (raw != null && (typeIdx < 0
+                            || (raw.method() == 38 && evo.getType() == EvolutionType.HAPPINESS)
+                            || (raw.method() == 45 && evo.getType() == EvolutionType.LEVEL)
                             || (evo.getExtraInfo() == raw.extraInfo()
                                 && (evo.getTo().getNumber() == raw.target()
                                     || evo.getTo().getNumber() == (raw.target() & 0x7FF))))) {
                         int targetWord = (evo.getTo().getNumber() == (raw.target() & 0x7FF))
                                 ? raw.target() : evo.getTo().getNumber();
+                        int paramWord = (raw.method() == 34 || raw.method() == 45)
+                                ? ((raw.extraInfo() & 0xFF00) | (evo.getExtraInfo() & 0xFF))
+                                : (raw.method() == 38 ? raw.extraInfo() : evo.getExtraInfo());
                         writeWord(evoEntry, evosWritten * 6, raw.method());
-                        writeWord(evoEntry, evosWritten * 6 + 2, evo.getExtraInfo());
+                        writeWord(evoEntry, evosWritten * 6 + 2, paramWord);
                         writeWord(evoEntry, evosWritten * 6 + 4, targetWord);
                     } else if (typeIdx >= 0) {
                         writeWord(evoEntry, evosWritten * 6, typeIdx);
@@ -3991,6 +4201,194 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         }
 
         this.setFieldItemIds(fieldItemsIds);
+        // Added for YAO (17/12/2026): also randomize safe scripted NPC item gifts (including NPC-given TMs)
+        // while keeping Key Items, HMs, and tutorial Poke Balls untouched.
+        randomizeSafeScriptedNpcGifts(fieldItems);
+    }
+
+    /**
+     * Added for YAO (17/12/2026): Boundless Black 2 extra TM table {u16 itemId, u16 moveId, u16 tmNum, u16 tmIdx}
+     * starting at itemId=1024 (MT96, tmIdx=101) through itemId=1122 (MT194, tmIdx=199) in ARM9.
+     */
+    private void randomizeBoundlessExtraTMs(List<Integer> standardMoveIndexes,
+                                            List<String> itemDescriptions,
+                                            List<String> moveDescriptions) {
+        int tableOff = findBoundlessExtraTmTableOffset();
+        if (tableOff < 0) {
+            return;
+        }
+        int count = 0;
+        while (tableOff + (count + 1) * 8 <= arm9.length && count < 120) {
+            int itemId = readWord(arm9, tableOff + count * 8);
+            int tmNum = readWord(arm9, tableOff + count * 8 + 4);
+            if (itemId != 1024 + count || tmNum != 96 + count) {
+                break;
+            }
+            count++;
+        }
+        if (count == 0) {
+            return;
+        }
+
+        Set<Integer> excluded = new HashSet<>(standardMoveIndexes);
+        excluded.addAll(getHMMoves());
+        for (int b = 0; b < GlobalConstants.bannedRandomMoves.length; b++) {
+            if (GlobalConstants.bannedRandomMoves[b]) {
+                excluded.add(b);
+            }
+        }
+        excluded.add(MoveIDs.struggle);
+        excluded.add(MoveIDs.sketch);
+        excluded.add(MoveIDs.chatter);
+
+        List<Integer> candidates = new ArrayList<>();
+        if (this.moves != null) {
+            for (int id = 1; id < this.moves.length; id++) {
+                Move m = this.moves[id];
+                if (m == null || excluded.contains(id)) {
+                    continue;
+                }
+                if (m.name == null || m.name.isBlank() || m.name.startsWith("---")) {
+                    continue;
+                }
+                if (id >= moveDescriptions.size()) {
+                    continue;
+                }
+                candidates.add(id);
+            }
+        }
+        if (candidates.size() < count) {
+            return;
+        }
+
+        long seed = 0x9E3779B97F4A7C15L;
+        for (int m : standardMoveIndexes) {
+            seed = seed * 31L + m;
+        }
+        Collections.shuffle(candidates, new Random(seed));
+
+        for (int k = 0; k < count; k++) {
+            int entryOff = tableOff + k * 8;
+            int itemId = readWord(arm9, entryOff);
+            int newMoveId = candidates.get(k);
+            writeWord(arm9, entryOff + 2, newMoveId);
+            if (itemId >= 0 && itemId < itemDescriptions.size() && newMoveId < moveDescriptions.size()) {
+                itemDescriptions.set(itemId, moveDescriptions.get(newMoveId));
+            }
+        }
+    }
+
+    private int findBoundlessExtraTmTableOffset() {
+        if (arm9 == null || arm9.length < 32) {
+            return -1;
+        }
+        for (int off = 0; off + 16 <= arm9.length; off += 2) {
+            if (readWord(arm9, off) == 1024
+                    && readWord(arm9, off + 4) == 96
+                    && readWord(arm9, off + 6) == 101
+                    && readWord(arm9, off + 8) == 1025
+                    && readWord(arm9, off + 12) == 97
+                    && readWord(arm9, off + 14) == 102) {
+                return off;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Added for YAO (17/12/2026): randomize scripted NPC GiveItem calls across a/0/5/6 (skipping ground item
+     * balls and hidden items, already handled above). Matches the 16-byte Gen 5 sequence:
+     * 2A 00 00 80 [itemId:u16] 2A 00 01 80 [qty:u16] 1C 00 [0AF5|07E4|07E5].
+     * Protects Key Items, HMs, disallowed items, and Poke Balls (id 4, used in catching tutorials).
+     */
+    private void randomizeSafeScriptedNpcGifts(List<Item> fieldItems) {
+        if (scriptNarc == null || scriptNarc.files == null || fieldItems == null || fieldItems.isEmpty()) {
+            return;
+        }
+        List<Item> tmPool = new ArrayList<>();
+        List<Item> nonTmPool = new ArrayList<>();
+        for (Item it : fieldItems) {
+            if (it == null || !it.isAllowed()) {
+                continue;
+            }
+            if (it.isTM()) {
+                tmPool.add(it);
+            } else {
+                nonTmPool.add(it);
+            }
+        }
+        if (tmPool.isEmpty()) {
+            for (Item it : items) {
+                if (it != null && it.isAllowed() && it.isTM()) {
+                    tmPool.add(it);
+                }
+            }
+        }
+        if (nonTmPool.isEmpty()) {
+            for (Item it : items) {
+                if (it != null && it.isAllowed() && !it.isTM()) {
+                    nonTmPool.add(it);
+                }
+            }
+        }
+        if (nonTmPool.isEmpty()) {
+            return;
+        }
+
+        long seed = 0x517CC1B727220A95L;
+        for (Item it : fieldItems) {
+            seed = seed * 31L + (it == null ? 0 : it.getId());
+        }
+        Random rng = new Random(seed);
+        Collections.shuffle(tmPool, rng);
+        int tmCursor = 0;
+
+        int scriptFileNormal = romEntry.getIntValue("ItemBallsScriptOffset");
+        int scriptFileHidden = romEntry.getIntValue("HiddenItemsScriptOffset");
+
+        for (int fileIdx = 0; fileIdx < scriptNarc.files.size(); fileIdx++) {
+            if (fileIdx == scriptFileNormal || fileIdx == scriptFileHidden) {
+                continue;
+            }
+            byte[] scr = scriptNarc.files.get(fileIdx);
+            if (scr == null || scr.length < 16) {
+                continue;
+            }
+            for (int pos = 0; pos <= scr.length - 16; pos++) {
+                if (scr[pos] == 0x2A && scr[pos + 1] == 0x00
+                        && scr[pos + 2] == 0x00 && scr[pos + 3] == (byte) 0x80
+                        && scr[pos + 6] == 0x2A && scr[pos + 7] == 0x00
+                        && scr[pos + 8] == 0x01 && scr[pos + 9] == (byte) 0x80
+                        && scr[pos + 12] == 0x1C && scr[pos + 13] == 0x00) {
+                    int func = readWord(scr, pos + 14);
+                    if (func != 0x0AF5 && func != 0x07E4 && func != 0x07E5) {
+                        continue;
+                    }
+                    int origId = readWord(scr, pos + 4);
+                    int qty = readWord(scr, pos + 10);
+                    if (origId <= 0 || origId >= items.size() || qty < 1 || qty > 99) {
+                        continue;
+                    }
+                    // Keep Poke Balls (id 4) untouched so catching tutorials never break.
+                    if (origId == 4) {
+                        continue;
+                    }
+                    Item orig = items.get(origId);
+                    if (orig == null || !orig.isAllowed()) {
+                        continue;
+                    }
+                    Item replacement;
+                    if (orig.isTM() && !tmPool.isEmpty()) {
+                        replacement = tmPool.get(tmCursor % tmPool.size());
+                        tmCursor++;
+                    } else {
+                        replacement = nonTmPool.get(rng.nextInt(nonTmPool.size()));
+                    }
+                    writeWord(scr, pos + 4, replacement.getId());
+                    pos += 15;
+                }
+            }
+        }
     }
 
     @Override

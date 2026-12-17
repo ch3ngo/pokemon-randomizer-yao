@@ -1,6 +1,9 @@
 /* Pokemon Randomizer YAO Wiki - Flagship modern docs theme inspired by YAO's obsidian/red/cyan palette. */
 @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
+/* Global design rule (16/12/2026): no visible vertical or horizontal scrollbar drag bars. */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
 :root {
   --bg: #070911;
   --bg-elev: #0d1120;

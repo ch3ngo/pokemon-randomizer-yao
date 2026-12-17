@@ -64,6 +64,11 @@ public final class SettingsDocument {
         // difficulty
         m.put("levelModifier", new String[]{"general", "globalLevels"});
         m.put("incrementalMovesets", new String[]{"difficulty", "trainermoves"});
+        m.put("movesetCurveMode", new String[]{"difficulty", "trainermoves"});
+        m.put("movesetEarlyCeiling", new String[]{"difficulty", "trainermoves"});
+        m.put("movesetLateCeiling", new String[]{"difficulty", "trainermoves"});
+        m.put("movesetEarlyFloor", new String[]{"difficulty", "trainermoves"});
+        m.put("movesetLateFloor", new String[]{"difficulty", "trainermoves"});
         m.put("movesetsMatchStats", new String[]{"difficulty", "trainermoves"});
         m.put("movesetsDropWeakLate", new String[]{"difficulty", "trainermoves"});
         m.put("movesetsAllowStatus", new String[]{"difficulty", "trainermoves"});

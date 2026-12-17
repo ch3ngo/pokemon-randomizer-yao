@@ -165,7 +165,15 @@ final class YaoJson {
         yao.setKeepBasicShopItems(in.bool("keepBasicShopItems", false));
         // Added (13/10/2026): trainer moves and battle items. The defaults are on, so a page that never sends them
         // gets the incremental movesets and the tiered battle item rules.
-        yao.setIncrementalMovesets(in.bool("incrementalMovesets", true));
+        if (in.has("movesetCurveMode")) {
+            yao.setMovesetCurveMode(in.string("movesetCurveMode", "balanced"));
+        } else {
+            yao.setIncrementalMovesets(in.bool("incrementalMovesets", true));
+        }
+        if (in.has("movesetEarlyCeiling")) yao.setMovesetEarlyCeiling(in.integer("movesetEarlyCeiling", 64));
+        if (in.has("movesetLateCeiling")) yao.setMovesetLateCeiling(in.integer("movesetLateCeiling", 155));
+        if (in.has("movesetEarlyFloor")) yao.setMovesetEarlyFloor(in.integer("movesetEarlyFloor", 25));
+        if (in.has("movesetLateFloor")) yao.setMovesetLateFloor(in.integer("movesetLateFloor", 65));
         yao.setTrainerItemMode(in.string("trainerItems", "tiered"));
         yao.setRegularTrainersKeepItems(in.bool("regularTrainersKeepItems", false));
         for (Object id : in.list("protectedItems")) {
@@ -363,6 +371,11 @@ final class YaoJson {
         out.put("locke", yao.getLockeMode().name().toLowerCase(Locale.ROOT));
         out.put("keepBasicShopItems", yao.isKeepBasicShopItems());
         out.put("incrementalMovesets", yao.isIncrementalMovesets());
+        out.put("movesetCurveMode", yao.getMovesetCurveMode().name().toLowerCase(Locale.ROOT));
+        out.put("movesetEarlyCeiling", yao.getMovesetEarlyCeiling());
+        out.put("movesetLateCeiling", yao.getMovesetLateCeiling());
+        out.put("movesetEarlyFloor", yao.getMovesetEarlyFloor());
+        out.put("movesetLateFloor", yao.getMovesetLateFloor());
         out.put("trainerItems", yao.getTrainerItemMode().name().toLowerCase(Locale.ROOT));
         out.put("regularTrainersKeepItems", yao.isRegularTrainersKeepItems());
         out.put("protectedItems", new ArrayList<>(yao.getProtectedShopItems()));

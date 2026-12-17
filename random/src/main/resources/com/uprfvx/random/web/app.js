@@ -151,7 +151,7 @@ function defaultYao() {
   return {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
     boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
-    incrementalMovesets: true, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
+    incrementalMovesets: true, movesetCurveMode: 'balanced', movesetEarlyCeiling: 64, movesetLateCeiling: 155, movesetEarlyFloor: 25, movesetLateFloor: 65, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
     typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, earlyGameTeamCap: true, earlyGameTeamCapMode: 'safe', earlyGameProtectRival1: true, earlyGameCustomSteps: [
       { maxBaseLevel: 6, maxPokemon: 3 },
       { maxBaseLevel: 14, maxPokemon: 4 },
@@ -333,21 +333,26 @@ function wikiUrl(rel) {
   return WIKI_BASE + (I18N.lang === 'es' ? 'es/' : '') + rel;
 }
 
+function defaultWikiForTab(cat) {
+  const valid = ['general', 'pokemon', 'starters', 'moves', 'trainers', 'difficulty', 'wild', 'items'];
+  if (cat && valid.includes(cat)) return 'options/' + cat + '.html';
+  if (cat === 'extras') return 'yao-extras.html';
+  return 'index.html';
+}
+
 function infoButton(text, wiki) {
   if (!text && !wiki) return null;
-  // Renamed from the generic "info" class (bug fix, 11/10/2026): it collided with toast(message, 'info'),
-  // whose toast elements are also styled with a bare ".info" class token, which squashed the toast into
-  // this tiny 18x18 round button shape instead of the normal toast box. See .infobtn in app.css.
-  const shown = wiki ? (text ? text + '\n\n' : '') + 'Click the "i" to open the wiki page that explains this in detail.' : text;
-  const b = h('button', { class: 'infobtn' + (wiki ? ' wiki' : ''), type: 'button', 'aria-label': wiki ? 'More information (opens the wiki)' : 'More information', text: 'i' });
+  // Updated (16/12/2026): every info button links to the bilingual wiki (falling back to the active tab's page).
+  const targetWiki = wiki || defaultWikiForTab(S.cat);
+  const shown = (text ? text + '\n\n' : '') + 'Click the "i" to open the wiki page that explains this in detail.';
+  const b = h('button', { class: 'infobtn wiki', type: 'button', 'aria-label': 'More information (opens the wiki)', text: 'i' });
   b.addEventListener('mouseenter', () => showTip(b, shown));
   b.addEventListener('mouseleave', hideTip);
   b.addEventListener('focus', () => showTip(b, shown));
   b.addEventListener('blur', hideTip);
   b.addEventListener('click', (e) => {
     e.preventDefault();
-    if (wiki) window.open(wikiUrl(wiki), '_blank', 'noopener');
-    else showTip(b, shown);
+    window.open(wikiUrl(targetWiki), '_blank', 'noopener');
   });
   return b;
 }
@@ -1002,10 +1007,10 @@ const SUBGROUPS = {
     blocks: [
       { title: 'Moveset control & tuning', desc: 'Control both the early-game power ceiling and late-game floor for each trainer tier (including multi-hit effective power like Tachyon Cutter 50x2 = 100). Enable for Regular trainers too so early routes do not roll broken moves.',
         info: 'For each enabled trainer tier, builds the pool of moves the Pokemon can learn at its level and picks 4 synergistic moves (STAB, ability, and stat biases).\n\nWhen "Moves grow with level and stage" is on, YAO enforces both a tight early-game power ceiling (e.g. ~64 BP at Lv 5, ~86 BP at Gym 1, counting all hits of multi-hit moves) and a rising late-game floor (~85 center at the Elite Four).\n\nEnable for Regular trainers as well if you want early route trainers to respect the power ceiling.',
+        movesetCurve: true,
         yaoToggles: [
-          ['incrementalMovesets', 'Moves grow with the level and the stage of the game', 'Enforces both an early-game power ceiling (~64 BP at Lv 5, ~86 BP at Gym 1, counting multi-hit totals like 50x2=100) and a rising late-game floor (~85 center at the Elite Four).'],
           ['movesetsMatchStats', 'Match Physical, Special and Mixed stats', 'Physical attackers (Attack >= 1.25x Sp. Atk) stick to physical attacks, special attackers to special attacks, and mixed attackers keep both (when at least 2 matching moves exist).'],
-          ['movesetsDropWeakLate', 'Drop low-power moves in later stages', 'Removes weak filler moves (under 50% of stage power early, rising to 75% by level 45) whenever at least 4 stronger attacks remain.'],
+          ['movesetsDropWeakLate', 'Drop low-power moves in later stages', 'Removes weak filler moves below the active stage floor whenever at least 4 stronger attacks remain.'],
           ['movesetsAllowStatus', 'Allow status moves (max 2, min 2 attacks)', 'On: trainers can carry up to 2 status moves (e.g. Swords Dance, Spore) while always keeping at least 2 attacks. Off: attacking moves only whenever possible.'],
         ],
         tiers: ['betterBossTrainerMovesets', 'betterImportantTrainerMovesets', 'betterRegularTrainerMovesets'] },
@@ -1043,6 +1048,70 @@ function renderSubgroups(g, rerender) {
       ? h('div', { class: 'row', style: { gap: '6px', alignItems: 'center' } }, h('h4', { style: { margin: '0' }, text: block.title }), infoButton(block.info))
       : h('h4', { text: block.title });
     const el = h('div', { class: 'subblock stack', style: { gap: '10px' } }, h('div', null, titleRow, h('div', { class: 'faint', style: { fontSize: '13px' }, text: block.desc })));
+    if (block.movesetCurve) {
+      const curveBox = h('div', { class: 'stack', style: { gap: '6px' } });
+      const CURVE_MODES = [
+        { value: 'off', label: 'Off' },
+        { value: 'gentle', label: 'Gentle' },
+        { value: 'balanced', label: 'Balanced' },
+        { value: 'challenging', label: 'Challenging' },
+        { value: 'custom', label: 'Custom' },
+      ];
+      const CURVE_DESC = {
+        off: 'Off: no power ceiling or floor curve; trainers pick freely from any move they can learn at their level.',
+        gentle: 'Gentle: tight early ceiling (58 BP at Lv 5, ~78 at Gym 1, 130 at League) and softer floor (20 -> 55). Multi-hit moves count all hits.',
+        balanced: 'Balanced (recommended): fair early ceiling (64 BP at Lv 5, ~86 at Gym 1, 155 at League) and steady late floor (25 -> 65). Multi-hit moves count all hits.',
+        challenging: 'Challenging: higher ceiling (75 BP at Lv 5, ~98 at Gym 1, 165 at League) and tougher floor (35 -> 75). Multi-hit moves count all hits.',
+        custom: 'Custom: set your own early/late power ceiling and floor (counting all hits of multi-hit moves like 50x2 = 100).',
+      };
+      const drawCurve = () => {
+        const cm = S.yao.incrementalMovesets === false ? 'off' : (S.yao.movesetCurveMode || 'balanced');
+        let customEl = null;
+        if (cm === 'custom') {
+          const numField = (label, key, min, max, fallback) => {
+            const inp = h('input', {
+              type: 'number', min, max, step: 5, value: S.yao[key] ?? fallback,
+              style: { width: '100%', padding: '6px 8px' },
+              onchange: (e) => {
+                S.yao[key] = Math.max(min, Math.min(max, parseInt(e.target.value, 10) || fallback));
+                persist();
+              },
+            });
+            return h('div', { class: 'stack', style: { gap: '3px' } },
+              h('span', { class: 'muted', style: { fontSize: '12px' }, text: label }), inp);
+          };
+          customEl = h('div', {
+            class: 'stack',
+            style: { gap: '8px', padding: '10px 12px', border: '1px solid var(--border)', borderRadius: '10px', background: 'var(--bg-soft, rgba(255,255,255,0.02))' }
+          },
+            h('div', { class: 'row wrap', style: { gap: '6px', alignItems: 'center' } },
+              h('span', { class: 'muted', style: { fontSize: '12.5px' }, text: 'Start from preset:' }),
+              h('button', { type: 'button', class: 'chip', text: 'Gentle', onclick: () => { S.yao.movesetEarlyCeiling = 58; S.yao.movesetLateCeiling = 130; S.yao.movesetEarlyFloor = 20; S.yao.movesetLateFloor = 55; persist(); drawCurve(); } }),
+              h('button', { type: 'button', class: 'chip', text: 'Balanced', onclick: () => { S.yao.movesetEarlyCeiling = 64; S.yao.movesetLateCeiling = 155; S.yao.movesetEarlyFloor = 25; S.yao.movesetLateFloor = 65; persist(); drawCurve(); } }),
+              h('button', { type: 'button', class: 'chip', text: 'Challenging', onclick: () => { S.yao.movesetEarlyCeiling = 75; S.yao.movesetLateCeiling = 165; S.yao.movesetEarlyFloor = 35; S.yao.movesetLateFloor = 75; persist(); drawCurve(); } })),
+            h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px' } },
+              numField('Early ceiling (Lv 5)', 'movesetEarlyCeiling', 40, 250, 64),
+              numField('Late ceiling (Lv 50+)', 'movesetLateCeiling', 60, 250, 155),
+              numField('Early floor (Lv 5)', 'movesetEarlyFloor', 0, 100, 25),
+              numField('Late floor (Lv 45+)', 'movesetLateFloor', 0, 120, 65)));
+        }
+        curveBox.replaceChildren(
+          h('div', { class: 'name' },
+            h('span', { class: 't', text: 'Power floor & ceiling curve' }),
+            infoButton('Sets both the maximum attacking power early trainers can roll (counting multi-hit totals like 50x2 = 100) and the minimum power floor as levels climb.', 'options/difficulty.html')),
+          segControl(CURVE_MODES, cm, (v) => {
+            S.yao.movesetCurveMode = v;
+            S.yao.incrementalMovesets = (v !== 'off');
+            persist();
+            updateSideCounts();
+            drawCurve();
+          }, false),
+          h('div', { class: 'muted', style: { fontSize: '13px' }, text: CURVE_DESC[cm] || CURVE_DESC.balanced }),
+          customEl);
+      };
+      drawCurve();
+      el.append(curveBox);
+    }
     if (block.yaoToggles) {
       for (const [key, label, tip] of block.yaoToggles) {
         const i = h('input', { type: 'checkbox', 'aria-label': label }); i.checked = S.yao[key] !== false;
@@ -1866,16 +1935,22 @@ function buildYaoCards() {
   const movePpCard = (() => {
     const box = h('div', { class: 'stack' });
     const draw = () => {
-      box.replaceChildren(...[['healingMovePp', 'Recovery move PP'], ['boostingMovePp', 'Strong boosting move PP']].map(([key, label]) => {
-        const enabled = h('input', { type: 'checkbox', 'aria-label': label }); enabled.checked = y[key] > 0;
+      box.replaceChildren(...[
+        ['healingMovePp', 'Recovery move PP', 'Direct, delayed and conditional self-healing moves (including Rest). Draining attacks and team healing are excluded.'],
+        ['boostingMovePp', 'Strong boosting move PP', 'Status moves that raise the user by at least two stat stages in total, plus Belly Drum and Acupressure.'],
+      ].map(([key, label, tip]) => {
+        const enabled = h('input', { type: 'checkbox', 'aria-label': label });
+        enabled.checked = y[key] > 0;
         enabled.addEventListener('change', () => { y[key] = enabled.checked ? 5 : 0; save(); draw(); });
-        return h('div', { class: 'stack' }, h('label', { class: 'row' }, enabled, h('span', { text: label })),
+        return h('div', { class: 'stack', style: { gap: '6px' } },
+          h('div', { class: 'opt' },
+            h('div', { class: 'name' }, h('span', { class: 't', text: label }), infoButton(tip, 'options/moves.html')),
+            h('label', { class: 'switch' }, enabled, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
           slider({ min: 1, max: 63, step: 1, value: y[key] || 5, numberInput: true, disabled: !enabled.checked, onInput: v => { y[key] = v; save(); } }));
       }));
     };
     draw();
-    return h('div', { class: 'card stack' }, sectionHead('Move group PP', 'Optional base PP values. Individual move PP edits take priority.'),
-      h('p', { class: 'muted', text: 'Recovery includes direct, delayed and conditional self-healing, including Rest. Draining attacks and team healing are excluded. Strong boosting includes status moves that raise the user by at least two stat stages in total, plus Belly Drum and Acupressure. PP Ups still work normally.' }), box);
+    return h('div', { class: 'card stack' }, sectionHead('Move group PP', 'Optional base PP values. Individual move PP edits take priority. PP Ups still work normally.'), box);
   })();
 
   // --- mega finale

@@ -683,7 +683,51 @@ public class YaoSettings {
     // ---------------- trainer moves and battle items (added 13/10/2026) ----------------
 
     /** What "Better movesets" does with the strength of the moves chosen. */
+    public enum MovesetCurveMode {
+        OFF, GENTLE, BALANCED, CHALLENGING, CUSTOM
+    }
+
     private boolean incrementalMovesets = true;
+    private MovesetCurveMode movesetCurveMode = MovesetCurveMode.BALANCED;
+    private int movesetEarlyCeiling = 64;
+    private int movesetLateCeiling = 155;
+    private int movesetEarlyFloor = 25;
+    private int movesetLateFloor = 65;
+
+    public MovesetCurveMode getMovesetCurveMode() {
+        return incrementalMovesets ? movesetCurveMode : MovesetCurveMode.OFF;
+    }
+    public void setMovesetCurveMode(MovesetCurveMode mode) {
+        if (mode == null || mode == MovesetCurveMode.OFF) {
+            this.movesetCurveMode = MovesetCurveMode.OFF;
+            this.incrementalMovesets = false;
+        } else {
+            this.movesetCurveMode = mode;
+            this.incrementalMovesets = true;
+        }
+    }
+    public void setMovesetCurveMode(String mode) {
+        if (mode == null || mode.isBlank()) { setMovesetCurveMode(MovesetCurveMode.BALANCED); return; }
+        switch (mode.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "off", "none", "false", "0" -> setMovesetCurveMode(MovesetCurveMode.OFF);
+            case "gentle", "easy" -> setMovesetCurveMode(MovesetCurveMode.GENTLE);
+            case "balanced", "standard", "normal", "true", "1" -> setMovesetCurveMode(MovesetCurveMode.BALANCED);
+            case "challenging", "hard" -> setMovesetCurveMode(MovesetCurveMode.CHALLENGING);
+            case "custom" -> setMovesetCurveMode(MovesetCurveMode.CUSTOM);
+            default -> {
+                warnings.add("Invalid moveset curve \"" + mode + "\"; using balanced instead.");
+                setMovesetCurveMode(MovesetCurveMode.BALANCED);
+            }
+        }
+    }
+    public int getMovesetEarlyCeiling() { return movesetEarlyCeiling; }
+    public void setMovesetEarlyCeiling(int v) { movesetEarlyCeiling = Math.max(40, Math.min(250, v)); }
+    public int getMovesetLateCeiling() { return movesetLateCeiling; }
+    public void setMovesetLateCeiling(int v) { movesetLateCeiling = Math.max(60, Math.min(250, v)); }
+    public int getMovesetEarlyFloor() { return movesetEarlyFloor; }
+    public void setMovesetEarlyFloor(int v) { movesetEarlyFloor = Math.max(0, Math.min(100, v)); }
+    public int getMovesetLateFloor() { return movesetLateFloor; }
+    public void setMovesetLateFloor(int v) { movesetLateFloor = Math.max(0, Math.min(120, v)); }
 
     /** How trainers' battle items (Potion, Full Restore...) are handled. */
     public enum TrainerItemMode {
@@ -702,6 +746,11 @@ public class YaoSettings {
 
     public void setIncrementalMovesets(boolean on) {
         this.incrementalMovesets = on;
+        if (!on) {
+            this.movesetCurveMode = MovesetCurveMode.OFF;
+        } else if (this.movesetCurveMode == MovesetCurveMode.OFF) {
+            this.movesetCurveMode = MovesetCurveMode.BALANCED;
+        }
     }
 
     public TrainerItemMode getTrainerItemMode() {
@@ -1358,6 +1407,11 @@ public class YaoSettings {
         copy.battleStyleRules.addAll(battleStyleRules);
         copy.fullyEvolvedByLevel = fullyEvolvedByLevel;
         copy.incrementalMovesets = incrementalMovesets;
+        copy.movesetCurveMode = movesetCurveMode;
+        copy.movesetEarlyCeiling = movesetEarlyCeiling;
+        copy.movesetLateCeiling = movesetLateCeiling;
+        copy.movesetEarlyFloor = movesetEarlyFloor;
+        copy.movesetLateFloor = movesetLateFloor;
         copy.trainerItemMode = trainerItemMode;
         copy.regularTrainersKeepItems = regularTrainersKeepItems;
         copy.stoneEvolutionsAlsoLevel = stoneEvolutionsAlsoLevel;
@@ -1454,6 +1508,12 @@ public class YaoSettings {
         }
         if (!incrementalMovesets) {
             sb.append("moves.incremental=0\n");
+        } else if (movesetCurveMode != MovesetCurveMode.BALANCED) {
+            sb.append("moves.curve=").append(movesetCurveMode.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
+            if (movesetCurveMode == MovesetCurveMode.CUSTOM) {
+                sb.append("moves.bounds=").append(movesetEarlyCeiling).append(':').append(movesetLateCeiling)
+                        .append(':').append(movesetEarlyFloor).append(':').append(movesetLateFloor).append('\n');
+            }
         }
         if (trainerItemMode != TrainerItemMode.TIERED) {
             sb.append("trainer.items=").append(trainerItemMode.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
@@ -1816,7 +1876,21 @@ public class YaoSettings {
                     settings.setFullyEvolvedByLevel(level);
                 }
             } else if (key.equals("moves.incremental")) {
-                settings.incrementalMovesets = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
+                settings.setIncrementalMovesets(!("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip())));
+            } else if (key.equals("moves.curve")) {
+                settings.setMovesetCurveMode(value);
+            } else if (key.equals("moves.bounds")) {
+                String[] f = value.trim().split(":");
+                if (f.length == 4) {
+                    try {
+                        settings.setMovesetEarlyCeiling(Integer.parseInt(f[0].trim()));
+                        settings.setMovesetLateCeiling(Integer.parseInt(f[1].trim()));
+                        settings.setMovesetEarlyFloor(Integer.parseInt(f[2].trim()));
+                        settings.setMovesetLateFloor(Integer.parseInt(f[3].trim()));
+                    } catch (NumberFormatException ignored) {
+                        settings.warnings.add("Ignored invalid moves.bounds \"" + value + "\".");
+                    }
+                }
             } else if (key.equals("trainer.items")) {
                 settings.setTrainerItemMode(value);
             } else if (key.equals("trainer.items.regular")) {

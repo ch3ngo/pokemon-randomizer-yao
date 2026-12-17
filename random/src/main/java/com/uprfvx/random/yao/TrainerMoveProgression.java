@@ -57,16 +57,44 @@ public final class TrainerMoveProgression {
         return Math.min(base + bonus, 85);
     }
 
-    /**
-     * Updated (16/12/2026): Real progression power ceiling so early trainers cannot roll 90-100+ BP moves
-     * (including multi-hit equivalents like Tachyon Cutter 50x2=100):
-     * Lv 5: 64, Lv 10: 73, Lv 15 Gym 1: 86, Lv 20 Gym 2: 95, Lv 30: 113, Lv 45: 140, Lv 55 League: 155.
-     */
     public static double powerCeiling(int level, TrainerGroups.Group tier) {
+        return powerCeiling(level, tier, YaoSettings.MovesetCurveMode.BALANCED, 64, 155);
+    }
+
+    public static double powerCeiling(int level, TrainerGroups.Group tier,
+                                      YaoSettings.MovesetCurveMode mode, int customEarly, int customLate) {
+        double early;
+        double late;
+        switch (mode == null ? YaoSettings.MovesetCurveMode.BALANCED : mode) {
+            case GENTLE -> { early = 58; late = 130; }
+            case CHALLENGING -> { early = 75; late = 165; }
+            case CUSTOM -> { early = Math.max(40, customEarly); late = Math.max(early, customLate); }
+            default -> { early = 64; late = 155; }
+        }
+        double t = Math.max(0.0, Math.min(1.0, (level - 5) / 45.0));
+        double curved = Math.pow(t, 1.4);
         double bonus = tier == TrainerGroups.Group.LEAGUE ? 10
                 : tier == TrainerGroups.Group.EVIL_BOSSES || tier == TrainerGroups.Group.OTHER_BOSSES ? 6
                 : tier == TrainerGroups.Group.GYM_LEADERS ? 4 : 0;
-        return Math.min(155.0, 55.0 + 1.8 * level + bonus);
+        return Math.min(late, early + (late - early) * curved + bonus);
+    }
+
+    public static double powerFloor(int level, TrainerGroups.Group tier,
+                                    YaoSettings.MovesetCurveMode mode, int customEarly, int customLate) {
+        double early;
+        double late;
+        switch (mode == null ? YaoSettings.MovesetCurveMode.BALANCED : mode) {
+            case GENTLE -> { early = 20; late = 55; }
+            case CHALLENGING -> { early = 35; late = 75; }
+            case CUSTOM -> { early = Math.max(0, customEarly); late = Math.max(early, customLate); }
+            default -> {
+                double centre = centerPower(level, tier);
+                double floorFactor = 0.5 + 0.25 * Math.max(0, Math.min(1, (level - 25) / 20.0));
+                return floorFactor * centre;
+            }
+        }
+        double t = Math.max(0.0, Math.min(1.0, (level - 5) / 40.0));
+        return early + (late - early) * t;
     }
 
     /** The power as displayed in game: every hit of a multi-hit move counts, charge and recharge are not halved. */
@@ -98,12 +126,22 @@ public final class TrainerMoveProgression {
     /** Added (03/12/2026): granular toggles for stat-category matching, late-game weak-move drop, and status moves. */
     public static List<Move> narrow(List<Move> pool, int level, TrainerGroups.Group tier, double atkSpatkRatio,
                                     boolean matchStats, boolean dropWeakLate, boolean allowStatus) {
+        return narrow(pool, level, tier, atkSpatkRatio, matchStats, dropWeakLate, allowStatus, null);
+    }
+
+    /** Added (16/12/2026): preset/custom floor & ceiling curves from YaoSettings. */
+    public static List<Move> narrow(List<Move> pool, int level, TrainerGroups.Group tier, double atkSpatkRatio,
+                                    boolean matchStats, boolean dropWeakLate, boolean allowStatus, YaoSettings yao) {
         List<Move> result = new ArrayList<>(pool);
         if (result.isEmpty()) {
             return result;
         }
-        double centre = centerPower(level, tier);
-        double ceiling = powerCeiling(level, tier);
+        YaoSettings.MovesetCurveMode mode = yao == null ? YaoSettings.MovesetCurveMode.BALANCED : yao.getMovesetCurveMode();
+        int cEarlyCeil = yao == null ? 64 : yao.getMovesetEarlyCeiling();
+        int cLateCeil = yao == null ? 155 : yao.getMovesetLateCeiling();
+        int cEarlyFloor = yao == null ? 25 : yao.getMovesetEarlyFloor();
+        int cLateFloor = yao == null ? 65 : yao.getMovesetLateFloor();
+        double ceiling = powerCeiling(level, tier, mode, cEarlyCeil, cLateCeil);
 
         // 1. ceiling
         List<Move> attacks = new ArrayList<>();
@@ -126,10 +164,9 @@ public final class TrainerMoveProgression {
         }
         result.removeAll(tooStrong);
 
-        // 2. floor: from 0.5 times the centre early to 0.75 from level 45, only if four stronger attacks remain
+        // 2. floor: rises smoothly from early game to Lv 45+, only if four stronger attacks remain
         if (dropWeakLate) {
-            double floorFactor = 0.5 + 0.25 * Math.max(0, Math.min(1, (level - 25) / 20.0));
-            double floor = floorFactor * centre;
+            double floor = powerFloor(level, tier, mode, cEarlyFloor, cLateFloor);
             List<Move> filler = new ArrayList<>();
             int attackCount = 0;
             for (Move mv : result) {
