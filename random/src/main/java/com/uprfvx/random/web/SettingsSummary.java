@@ -62,7 +62,7 @@ public final class SettingsSummary {
                     for (Map<String, Object> field : fields) {
                         String key = String.valueOf(field.get("key"));
                         // Modified from FVX, 24/10/2026: suppressed individual percentages do not describe the run.
-                        if (settings.getYaoSettings().getLevelModifierPercent() != 0 && List.of(
+                        if (settings.getYaoSettings().isGlobalLevelModifierActive() && List.of(
                                 "trainersLevelModified", "trainersLevelModifier", "wildLevelsModified", "wildLevelModifier",
                                 "staticLevelModified", "staticLevelModifier", "totemLevelsModified", "totemLevelModifier").contains(key)) continue;
                         // Report the effective YAO evolution ceiling once, instead of its overridden native value.
@@ -235,9 +235,27 @@ public final class SettingsSummary {
             if (shopCount > 0) {
                 lines.add("Randomized shops hold " + shopCount + " items each");
             }
+            String lvlMode = o.string("levelModifierMode", "percent").toLowerCase(java.util.Locale.ROOT);
             int levelMod = o.integer("levelModifier", 0);
-            if (levelMod != 0) {
-                lines.add("Level modifier: " + (levelMod > 0 ? "+" : "") + levelMod + "% on every trainer, wild, static, gift and Totem Pokemon; overrides individual level modifiers");
+            int targetLeague = o.integer("levelTargetLeague", com.uprfvx.random.yao.YaoSettings.DEFAULT_LEVEL_TARGET_LEAGUE);
+            String curveShape = o.string("levelCurveShape", "gentle").toLowerCase(java.util.Locale.ROOT);
+            int flatDelta = o.integer("levelFlatDelta", 0);
+            boolean scaleWildStatic = o.bool("levelScaleWildAndStatic", true);
+            String targetScope = scaleWildStatic
+                    ? "on trainers, wild, static, gift and Totem Pokemon"
+                    : "on trainers and hard level caps (wild & static kept vanilla)";
+            if (lvlMode.equals("target_league") || lvlMode.equals("target")) {
+                lines.add("Level modifier: Target League Lv " + targetLeague + " (" + curveShape + " curve) " + targetScope);
+            } else if (lvlMode.equals("flat") && flatDelta != 0) {
+                lines.add("Level modifier: " + (flatDelta > 0 ? "+" : "") + flatDelta + " flat levels " + targetScope);
+            } else if (levelMod != 0) {
+                lines.add("Level modifier: " + (levelMod > 0 ? "+" : "") + levelMod + "% " + targetScope + "; overrides individual level modifiers");
+            }
+            int maxSpread = o.integer("trainerMaxLevelSpread", -1);
+            if (maxSpread >= 0) {
+                String spreadScope = o.string("trainerSpreadScope", "all").equalsIgnoreCase("important")
+                        ? "bosses & important trainers" : "all trainers";
+                lines.add("Trainer team level spread: max " + maxSpread + " level(s) below ace (" + spreadScope + ")");
             }
             String tmScope = o.string("tmScope", "follow_items");
             if (!tmScope.equals("follow_items") && !tmScope.equals("follow")) {

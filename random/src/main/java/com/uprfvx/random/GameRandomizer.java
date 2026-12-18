@@ -685,18 +685,37 @@ public class GameRandomizer {
         }
     }
 
-    // ---- Added for YAO (15/10/2026, v1.1.0): global level modifier, see GlobalLevelModifier ----
+    // ---- Added for YAO (15/10/2026, v1.1.0; expanded 18/12/2026): global level modifier, see GlobalLevelModifier ----
+
+    private int cachedVanillaLeagueLevel = -1;
+
+    private int getVanillaLeagueLevel() {
+        if (cachedVanillaLeagueLevel <= 0) {
+            cachedVanillaLeagueLevel = com.uprfvx.random.yao.GlobalLevelModifier.detectVanillaLeagueLevel(romHandler);
+        }
+        return cachedVanillaLeagueLevel;
+    }
 
     private void maybeApplyGlobalLevelsToTrainers() {
         com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
-        if (yao.getLevelModifierPercent() == 0) {
+        boolean scaleActive = yao.isGlobalLevelModifierActive();
+        boolean spreadActive = yao.getTrainerMaxLevelSpread() >= 0;
+        if (!scaleActive && !spreadActive) {
             return;
         }
         try {
-            yao.addRunNote(com.uprfvx.random.yao.GlobalLevelModifier.applyToTrainers(romHandler, yao.getLevelModifierPercent()));
-            String capNote = romHandler.scaleNativeLevelCaps(yao.getLevelModifierPercent());
-            if (capNote != null && !capNote.isBlank()) {
-                yao.addRunNote(capNote);
+            int anchor = getVanillaLeagueLevel();
+            String note = com.uprfvx.random.yao.GlobalLevelModifier.applyToTrainers(romHandler, yao, anchor);
+            if (note != null && !note.isBlank()) {
+                yao.addRunNote(note);
+            }
+            if (scaleActive) {
+                String capNote = romHandler.scaleNativeLevelCaps(
+                        com.uprfvx.random.yao.GlobalLevelModifier.scaler(yao, anchor),
+                        com.uprfvx.random.yao.GlobalLevelModifier.describe(yao));
+                if (capNote != null && !capNote.isBlank()) {
+                    yao.addRunNote(capNote);
+                }
             }
         } catch (RuntimeException e) {
             yao.addRunNote("The level modifier could not be applied to trainers (" + e + ").");
@@ -705,13 +724,14 @@ public class GameRandomizer {
 
     private void maybeApplyGlobalLevelsToWild() {
         com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
-        if (yao.getLevelModifierPercent() == 0) {
+        if (!yao.isGlobalLevelModifierActive() || !yao.isLevelScaleWildAndStatic()) {
             return;
         }
         try {
             yao.addRunNote(com.uprfvx.random.yao.GlobalLevelModifier.applyToWild(romHandler,
                     // Preserve every native time/season table when changing levels without species randomization.
-                    settings.isUseTimeBasedEncounters() || !settings.isRandomizeWildPokemon(), yao.getLevelModifierPercent()));
+                    settings.isUseTimeBasedEncounters() || !settings.isRandomizeWildPokemon(),
+                    yao, getVanillaLeagueLevel()));
         } catch (RuntimeException e) {
             yao.addRunNote("The level modifier could not be applied to wild Pokemon (" + e + ").");
         }
@@ -719,11 +739,12 @@ public class GameRandomizer {
 
     private void maybeApplyGlobalLevelsToStatics() {
         com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
-        if (yao.getLevelModifierPercent() == 0) {
+        if (!yao.isGlobalLevelModifierActive() || !yao.isLevelScaleWildAndStatic()) {
             return;
         }
         try {
-            yao.addRunNote(com.uprfvx.random.yao.GlobalLevelModifier.applyToStatics(romHandler, yao.getLevelModifierPercent()));
+            yao.addRunNote(com.uprfvx.random.yao.GlobalLevelModifier.applyToStatics(
+                    romHandler, yao, getVanillaLeagueLevel()));
         } catch (RuntimeException e) {
             yao.addRunNote("The level modifier could not be applied to static Pokemon (" + e + ").");
         }

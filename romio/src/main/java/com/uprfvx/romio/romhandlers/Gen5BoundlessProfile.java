@@ -35,6 +35,12 @@ final class Gen5BoundlessProfile {
     static final String ARM9_SHA256_V108 = "b9fe008578f0de692392f20f63f2af8b3dfd14860753bac9c5d394f66d6c6e2b";
     static final int FAIRY_TYPE_BYTE = 17;
     static final int ABILITY_HI_OFFSET = 0x35;
+    // Added 18/12/2026: Boundless Black 2's ITCM PML_PersonalGetParam hook (0x01FFA3B8) only
+    // reads the ability high bytes at personal[0x35..0x37] when personal[0x39..0x3B] == {'B', '2', 0x01}.
+    static final int ABILITY_HI_MAGIC_OFFSET = 0x39;
+    static final byte ABILITY_HI_MAGIC_0 = 0x42; // 'B'
+    static final byte ABILITY_HI_MAGIC_1 = 0x32; // '2'
+    static final byte ABILITY_HI_MAGIC_2 = 0x01;
     static final int SKIP_START = 650;
     static final int SKIP_END = 709;
 
@@ -73,15 +79,45 @@ final class Gen5BoundlessProfile {
         return Gen5Constants.typeToByte(t);
     }
 
+    static boolean hasAbilityHiMagic(byte[] stats) {
+        return stats != null && stats.length > ABILITY_HI_MAGIC_OFFSET + 2
+                && stats[ABILITY_HI_MAGIC_OFFSET] == ABILITY_HI_MAGIC_0
+                && stats[ABILITY_HI_MAGIC_OFFSET + 1] == ABILITY_HI_MAGIC_1
+                && stats[ABILITY_HI_MAGIC_OFFSET + 2] == ABILITY_HI_MAGIC_2;
+    }
+
     static int readAbility(byte[] stats, int slot) {
         int lo = stats[Gen5Constants.bsAbility1Offset + slot] & 0xFF;
-        int hi = stats[ABILITY_HI_OFFSET + slot] & 0xFF;
+        int hi = hasAbilityHiMagic(stats) ? (stats[ABILITY_HI_OFFSET + slot] & 0xFF) : 0;
         return lo | (hi << 8);
     }
 
     static void writeAbility(byte[] stats, int slot, int abilityId) {
         stats[Gen5Constants.bsAbility1Offset + slot] = (byte) (abilityId & 0xFF);
         stats[ABILITY_HI_OFFSET + slot] = (byte) ((abilityId >> 8) & 0xFF);
+        if (abilityId >= 256) {
+            stats[ABILITY_HI_MAGIC_OFFSET] = ABILITY_HI_MAGIC_0;
+            stats[ABILITY_HI_MAGIC_OFFSET + 1] = ABILITY_HI_MAGIC_1;
+            stats[ABILITY_HI_MAGIC_OFFSET + 2] = ABILITY_HI_MAGIC_2;
+        }
+    }
+
+    static void writeAbilities(byte[] stats, int a1, int a2, int a3) {
+        stats[Gen5Constants.bsAbility1Offset] = (byte) (a1 & 0xFF);
+        stats[Gen5Constants.bsAbility1Offset + 1] = (byte) (a2 & 0xFF);
+        stats[Gen5Constants.bsAbility1Offset + 2] = (byte) (a3 & 0xFF);
+        stats[ABILITY_HI_OFFSET] = (byte) ((a1 >> 8) & 0xFF);
+        stats[ABILITY_HI_OFFSET + 1] = (byte) ((a2 >> 8) & 0xFF);
+        stats[ABILITY_HI_OFFSET + 2] = (byte) ((a3 >> 8) & 0xFF);
+        if (a1 >= 256 || a2 >= 256 || a3 >= 256) {
+            stats[ABILITY_HI_MAGIC_OFFSET] = ABILITY_HI_MAGIC_0;
+            stats[ABILITY_HI_MAGIC_OFFSET + 1] = ABILITY_HI_MAGIC_1;
+            stats[ABILITY_HI_MAGIC_OFFSET + 2] = ABILITY_HI_MAGIC_2;
+        } else {
+            stats[ABILITY_HI_MAGIC_OFFSET] = 0;
+            stats[ABILITY_HI_MAGIC_OFFSET + 1] = 0;
+            stats[ABILITY_HI_MAGIC_OFFSET + 2] = 0;
+        }
     }
 
     static int highestAbilityIndex(List<String> abilityNames) {

@@ -162,7 +162,9 @@ function defaultYao() {
       { maxLevel: 32, minBst: 0, maxBst: 555, legendaries: 'none' },
       { maxLevel: 42, minBst: 0, maxBst: 610, legendaries: 'no_strong' },
       { maxLevel: 100, minBst: 0, maxBst: 9999, legendaries: 'all' },
-    ], hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0, levelModifier: 0, tmScope: 'follow',
+    ], hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0,
+    levelModifier: 0, levelModifierMode: 'percent', levelTargetLeague: 85, levelCurveShape: 'gentle',
+    levelFlatDelta: 0, levelScaleWildAndStatic: true, trainerMaxLevelSpread: -1, trainerSpreadScope: 'all', tmScope: 'follow',
     excludedAbilities: [], excludedMovesAll: [], excludedMovesTms: [], excludedMovesTutors: [], excludedMovesLearnsets: [],
     independentSectionSeeds: true, starterReroll: 0,
     eggBox: { count: 0, legendary: 'any', stages: [], basicOnly: false, duplicates: false },
@@ -262,7 +264,7 @@ function yaoCount() {
   if (y.hardLevelCaps) n++;
   if (y.spoilerFreeAbilityCapsule) n++;
   if (y.boostingMovePp > 0) n++;
-  if (y.shopItemCount > 0 || y.tmScope !== 'follow' || y.levelModifier !== 0) n++;
+  if (y.shopItemCount > 0 || y.tmScope !== 'follow' || globalLevelsOn() || (y.trainerMaxLevelSpread != null && y.trainerMaxLevelSpread >= 0)) n++;
   if (y.evolutions.length || y.removals.length || y.evolutionScale.percent > 0 || y.fullyEvolvedByLevel > 0 || y.stoneEvolutionsAlsoLevel) n++;
   if (y.excludedAbilities && y.excludedAbilities.length) n++;
   if ((y.excludedMovesAll && y.excludedMovesAll.length) || (y.excludedMovesTms && y.excludedMovesTms.length) || (y.excludedMovesTutors && y.excludedMovesTutors.length) || (y.excludedMovesLearnsets && y.excludedMovesLearnsets.length)) n++;
@@ -836,7 +838,14 @@ function setVal(key, v, rerenderGroup) {
 // Added 24/10/2026: the global control replaces the four individual battle-level percentages.
 const INDIVIDUAL_LEVEL_FLAGS = ['trainersLevelModified', 'wildLevelsModified', 'staticLevelModified', 'totemLevelsModified'];
 const INDIVIDUAL_LEVEL_FIELDS = new Set([...INDIVIDUAL_LEVEL_FLAGS, 'trainersLevelModifier', 'wildLevelModifier', 'staticLevelModifier', 'totemLevelModifier']);
-function globalLevelsOn() { return !!S.yao && (S.yao.levelModifier !== 0 || !!S.yao._levelOn); }
+function globalLevelsOn() {
+  if (!S.yao) return false;
+  const m = S.yao.levelModifierMode || 'percent';
+  return !!S.yao._levelOn
+    || m === 'target_league'
+    || (m === 'flat' && (S.yao.levelFlatDelta || 0) !== 0)
+    || (m === 'percent' && (S.yao.levelModifier || 0) !== 0);
+}
 function globalOverridesField(f) { return globalLevelsOn() && INDIVIDUAL_LEVEL_FIELDS.has(f.key); }
 function clearIndividualLevelFlags() { INDIVIDUAL_LEVEL_FLAGS.forEach(key => { S.values[key] = false; }); }
 
@@ -1835,46 +1844,207 @@ function buildYaoCards() {
   // --- global level modifier (15/10/2026, v1.1.0; live boss level caps added 03/12/2026)
   const levelCard = (() => {
     const box = h('div', { class: 'stack' });
-    const scale = (level, pct) => clamp(Math.round(level * (1 + pct / 100)), 1, 100);
+    const vanillaAnchor = () => {
+      const bosses = (S.progress || []);
+      let minChamp = Infinity, maxFirstLeague = 0, bossAny = 0;
+      bosses.forEach((b) => {
+        const nm = String(b.name || '').toLowerCase();
+        if (b.tier === 'league') {
+          if ((nm.includes('champion') || nm.includes('campe')) && b.level >= 20 && b.level < minChamp) {
+            minChamp = b.level;
+          }
+          if (b.level <= 80 && b.level > maxFirstLeague) maxFirstLeague = b.level;
+        }
+        if ((b.tier === 'gym' || b.tier === 'boss' || b.tier === 'evil' || b.tier === 'league') && b.level <= 80 && b.level > bossAny) {
+          bossAny = b.level;
+        }
+      });
+      if (minChamp !== Infinity) return minChamp;
+      if (maxFirstLeague >= 20) return maxFirstLeague;
+      if (bossAny >= 20) return bossAny;
+      return 60;
+    };
+    const scaleTarget = (level, targetLeague, shape, anchor) => {
+      const lv = clamp(level, 1, 100);
+      if (lv <= 5) return lv;
+      const a = clamp(anchor || 60, 20, 99);
+      const tgt = clamp(targetLeague || 85, 30, 100);
+      if (lv <= a) {
+        const t = (lv - 5) / (a - 5);
+        const exp = shape === 'steep' ? 0.7 : shape === 'balanced' ? 1.0 : 1.5;
+        return clamp(Math.round(lv + (tgt - a) * Math.pow(t, exp)), 1, 100);
+      }
+      const u = (lv - a) / Math.max(1, 100 - a);
+      return clamp(Math.round(tgt + u * (100 - tgt)), 1, 100);
+    };
+    const scale = (level) => {
+      if (!globalLevelsOn()) return clamp(level, 1, 100);
+      const m = y.levelModifierMode || 'percent';
+      if (m === 'target_league') return scaleTarget(level, y.levelTargetLeague ?? 85, y.levelCurveShape || 'gentle', vanillaAnchor());
+      if (m === 'flat') return clamp(level + (y.levelFlatDelta || 0), 1, 100);
+      return clamp(Math.round(level * (1 + (y.levelModifier || 0) / 100)), 1, 100);
+    };
+    const tightenSample = (team, maxSpread) => {
+      const ace = Math.max(...team), min = Math.min(...team);
+      if (maxSpread < 0 || ace - min <= maxSpread) return team;
+      const floor = Math.max(1, ace - maxSpread);
+      return team.map((lv) => maxSpread === 0 ? ace : clamp(Math.round(floor + ((lv - min) / (ace - min)) * (ace - floor)), 1, ace));
+    };
     const draw = () => {
       const on = globalLevelsOn();
+      const mode = y.levelModifierMode || 'percent';
+      const anchor = vanillaAnchor();
       const toggle = h('input', { type: 'checkbox', 'aria-label': 'Overall level modifier' });
       toggle.checked = on;
       toggle.addEventListener('change', () => {
-        y._levelOn = toggle.checked; y.levelModifier = toggle.checked ? 20 : 0;
-        if (toggle.checked) clearIndividualLevelFlags();
+        y._levelOn = toggle.checked;
+        if (toggle.checked) {
+          if (!y.levelModifierMode || y.levelModifierMode === 'percent') {
+            y.levelModifierMode = 'target_league';
+            y.levelTargetLeague = clamp(Math.max(85, anchor + 10), 30, 100);
+            y.levelCurveShape = y.levelCurveShape || 'gentle';
+          }
+          clearIndividualLevelFlags();
+        } else {
+          y.levelModifierMode = 'percent';
+          y.levelModifier = 0;
+          y.levelFlatDelta = 0;
+        }
         save(); renderRandomizerContent();
       });
+
+      const modePills = seg([
+        ['target_league', 'Target League'],
+        ['flat', 'Flat +Levels'],
+        ['percent', 'Percentage %'],
+      ], mode, (v) => {
+        y._levelOn = true;
+        y.levelModifierMode = v;
+        if (v === 'percent' && y.levelModifier === 0) y.levelModifier = 20;
+        if (v === 'flat' && (y.levelFlatDelta || 0) === 0) y.levelFlatDelta = 4;
+        if (v === 'target_league' && !y.levelTargetLeague) y.levelTargetLeague = clamp(Math.max(85, anchor + 10), 30, 100);
+        clearIndividualLevelFlags();
+        save(); draw(); S.refreshMegaLevel?.();
+      });
+
       const value = h('span', { class: 'mono', style: { color: 'var(--cyan)' } });
       const example = h('div', { class: 'faint', style: { fontSize: '13px' } });
       const capsBox = h('div', { class: 'row wrap', style: { gap: '6px', marginTop: '6px' } });
+
       const update = () => {
-        const percent = (y.levelModifier >= 0 ? '+' : '') + y.levelModifier + '%';
-        value.textContent = percent;
-        example.textContent = 'Example: ' + percent + ' changes level 50 to level ' + scale(50, y.levelModifier) + '.';
+        const m = y.levelModifierMode || 'percent';
+        if (m === 'target_league') {
+          const tgt = y.levelTargetLeague ?? 85;
+          value.textContent = 'Lv ' + tgt + ' (vanilla: Lv ' + anchor + ')';
+          example.textContent = 'Smoothly stretches Lv 5..' + anchor + ' to Lv 5..' + tgt + ' (' + (y.levelCurveShape || 'gentle') + ' curve). Lv 15 -> ' + scale(15) + ', Lv 40 -> ' + scale(40) + ', Lv ' + anchor + ' -> ' + scale(anchor) + '.';
+        } else if (m === 'flat') {
+          const d = y.levelFlatDelta || 0;
+          const sgn = (d >= 0 ? '+' : '') + d;
+          value.textContent = sgn + ' levels';
+          example.textContent = 'Adds ' + sgn + ' levels uniformly so gaps between consecutive trainers never widen. Lv 15 -> ' + scale(15) + ', Lv 50 -> ' + scale(50) + '.';
+        } else {
+          const percent = (y.levelModifier >= 0 ? '+' : '') + y.levelModifier + '%';
+          value.textContent = percent;
+          example.textContent = 'Example: ' + percent + ' changes level 50 to level ' + scale(50) + '.';
+        }
         const bosses = (S.progress || []).filter((it) => it.tier === 'gym' || it.tier === 'league' || it.tier === 'evil' || it.tier === 'boss');
         capsBox.replaceChildren();
         if (bosses.length) {
           bosses.forEach((b) => {
-            const newLvl = scale(b.level, on ? y.levelModifier : 0);
+            const newLvl = scale(b.level);
             capsBox.append(h('span', { class: 'pill', style: { fontSize: '12px' }, 'data-no-i18n': true, text: b.name + ': Lv ' + newLvl + (on && newLvl !== b.level ? ' (was ' + b.level + ')' : '') }));
           });
         }
       };
       update();
+
+      let modeControls = null;
+      if (on) {
+        let controlBody;
+        if (mode === 'target_league') {
+          const curvePills = seg([
+            ['gentle', 'Gentle Start'],
+            ['balanced', 'Balanced'],
+            ['steep', 'Steep Early'],
+          ], y.levelCurveShape || 'gentle', (v) => {
+            y.levelCurveShape = v; update(); save(); S.refreshMegaLevel?.();
+          });
+          controlBody = h('div', { class: 'stack', style: { gap: '8px' } },
+            h('div', { class: 'row spread' }, h('span', { class: 'muted', text: 'Target Champion / League level' }), value),
+            slider({ min: 30, max: 100, step: 1, value: y.levelTargetLeague ?? 85, format: (v) => 'Lv ' + v, numberInput: true, onInput: (v) => {
+              y._levelOn = true; y.levelTargetLeague = v; clearIndividualLevelFlags(); update(); save(); S.refreshMegaLevel?.();
+            } }),
+            h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Curve shape' }),
+              h('span', { class: 'd', text: 'Gentle Start keeps early Gyms close to vanilla and ramps smoothly into late game.' })), curvePills));
+        } else if (mode === 'flat') {
+          controlBody = h('div', { class: 'stack', style: { gap: '6px' } },
+            h('div', { class: 'row spread' }, h('span', { class: 'muted', text: 'Add flat levels' }), value),
+            slider({ min: -50, max: 50, step: 1, value: y.levelFlatDelta || 0, format: (v) => (v >= 0 ? '+' : '') + v, numberInput: true, onInput: (v) => {
+              y._levelOn = true; y.levelFlatDelta = v; clearIndividualLevelFlags(); update(); save(); S.refreshMegaLevel?.();
+            } }));
+        } else {
+          controlBody = h('div', { class: 'stack', style: { gap: '6px' } },
+            h('div', { class: 'row spread' }, h('span', { class: 'muted', text: 'Change every level by' }), value),
+            slider({ min: -90, max: 300, step: 1, value: y.levelModifier, format: (v) => (v >= 0 ? '+' : '') + v + '%', numberInput: true, onInput: (v) => {
+              y._levelOn = true; y.levelModifier = v; clearIndividualLevelFlags(); update(); save(); S.refreshMegaLevel?.();
+            } }));
+        }
+        const wildToggle = h('input', { type: 'checkbox', 'aria-label': 'Also scale wild and static Pokemon' });
+        wildToggle.checked = y.levelScaleWildAndStatic !== false;
+        wildToggle.addEventListener('change', () => { y.levelScaleWildAndStatic = wildToggle.checked; save(); });
+        modeControls = h('div', { class: 'stack', style: { gap: '10px', marginTop: '4px' } },
+          h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Scaling mode' })), modePills),
+          controlBody,
+          example,
+          h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Also scale wild & static Pokemon' }),
+            h('span', { class: 'd', text: 'Turn off to scale only trainers and hard level caps while keeping wild grass and statics vanilla.' })),
+            h('label', { class: 'switch' }, wildToggle, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
+      }
+
+      // Independent trainer team level spread control (works with or without overall level modifier).
+      const spreadOn = y.trainerMaxLevelSpread != null && y.trainerMaxLevelSpread >= 0;
+      const spreadToggle = h('input', { type: 'checkbox', 'aria-label': 'Tighten trainer team level spread' });
+      spreadToggle.checked = spreadOn;
+      spreadToggle.addEventListener('change', () => {
+        y.trainerMaxLevelSpread = spreadToggle.checked ? 2 : -1;
+        save(); draw();
+      });
+      const spreadPreview = h('div', { class: 'faint', style: { fontSize: '12.5px' }, 'data-no-i18n': true });
+      const updateSpreadPreview = () => {
+        if (!spreadOn) return;
+        const sample = [60, 62, 65, 70];
+        const tight = tightenSample(sample, y.trainerMaxLevelSpread);
+        spreadPreview.textContent = 'Team preview: [' + sample.join(', ') + '] -> [' + tight.join(', ') + ']';
+      };
+      updateSpreadPreview();
+      const spreadSection = h('div', { class: 'stack', style: { gap: '8px', paddingTop: '10px', borderTop: '1px solid var(--border)' } },
+        h('div', { class: 'opt' },
+          h('div', { class: 'name' },
+            h('span', { class: 't', text: 'Tighten trainer team level spread' }),
+            h('span', { class: 'd', text: 'Keep every teammate close to the trainer ace level so teams never have wide internal level gaps. Works with or without the overall level modifier.' })),
+          h('label', { class: 'switch' }, spreadToggle, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
+        spreadOn ? h('div', { class: 'stack', style: { gap: '8px' } },
+          h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Max gap below ace' })),
+            seg([['0', '0 (equal)'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], String(y.trainerMaxLevelSpread), (v) => {
+              y.trainerMaxLevelSpread = Number(v); updateSpreadPreview(); save();
+            })),
+          h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Apply team spread to' })),
+            seg([['all', 'All trainers'], ['important', 'Bosses & important']], y.trainerSpreadScope || 'all', (v) => {
+              y.trainerSpreadScope = v; save();
+            })),
+          spreadPreview) : null);
+
       box.replaceChildren(
         h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Overall level modifier for all Pokemon and trainers' })), h('label', { class: 'switch' }, toggle, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
-        on ? h('div', { class: 'stack', style: { gap: '6px' } }, h('div', { class: 'row spread' }, h('span', { class: 'muted', text: 'Change every level by' }), value),
-          slider({ min: -90, max: 300, step: 1, value: y.levelModifier, format: (v) => (v >= 0 ? '+' : '') + v + '%', numberInput: true, onInput: (v) => {
-            y._levelOn = true; y.levelModifier = v; clearIndividualLevelFlags(); update(); save(); S.refreshMegaLevel?.();
-          } }), example) : null,
+        modeControls,
         (S.progress && S.progress.length) ? h('div', { class: 'stack', style: { gap: '4px' } },
           h('div', { class: 'faint', style: { fontSize: '12.5px', fontWeight: '600' }, text: 'Live boss level caps preview:' }),
           capsBox) : null,
-        h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'Applies one percentage to trainer, wild, static, gift and Totem levels, and blocks the individual level modifiers. Levels stay between 1 and 100; the first rival battle is never raised.' }));
+        spreadSection,
+        h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'Overrides individual level modifiers when active. Levels stay between 1 and 100; the first rival battle is never raised.' }));
     };
     draw();
-    return h('div', { class: 'card stack' }, sectionHead('Overall level modifier', 'One percentage for every Pokemon and trainer, with live boss level caps.'), box);
+    return h('div', { class: 'card stack' }, sectionHead('Overall level modifier', 'Scale levels with a smooth League curve, flat offset, or percentage, plus live boss caps and team spread control.'), box);
   })();
 
   // --- move modifier (15/10/2026, v1.1.0, Phase 14)

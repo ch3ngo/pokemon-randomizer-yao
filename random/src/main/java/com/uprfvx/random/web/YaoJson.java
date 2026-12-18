@@ -240,6 +240,27 @@ final class YaoJson {
         if (in.has("levelModifier")) {
             yao.setLevelModifierPercent(in.integer("levelModifier", 0));
         }
+        if (in.has("levelModifierMode")) {
+            yao.setLevelModifierMode(in.string("levelModifierMode", "percent"));
+        }
+        if (in.has("levelTargetLeague")) {
+            yao.setLevelTargetLeague(in.integer("levelTargetLeague", YaoSettings.DEFAULT_LEVEL_TARGET_LEAGUE));
+        }
+        if (in.has("levelCurveShape")) {
+            yao.setLevelCurveShape(in.string("levelCurveShape", "gentle"));
+        }
+        if (in.has("levelFlatDelta")) {
+            yao.setLevelFlatDelta(in.integer("levelFlatDelta", 0));
+        }
+        if (in.has("levelScaleWildAndStatic")) {
+            yao.setLevelScaleWildAndStatic(in.bool("levelScaleWildAndStatic", true));
+        }
+        if (in.has("trainerMaxLevelSpread")) {
+            yao.setTrainerMaxLevelSpread(in.integer("trainerMaxLevelSpread", -1));
+        }
+        if (in.has("trainerSpreadScope")) {
+            yao.setTrainerSpreadScope(in.string("trainerSpreadScope", "all"));
+        }
         if (in.has("tmScope")) {
             yao.setTmScope(in.string("tmScope", "follow"));
         }
@@ -430,6 +451,13 @@ final class YaoJson {
         out.put("shopItemCount", yao.getShopItemCount());
         out.put("tmShopItemCount", yao.getTmShopItemCount());
         out.put("levelModifier", yao.getLevelModifierPercent());
+        out.put("levelModifierMode", yao.getLevelModifierMode().name().toLowerCase(Locale.ROOT));
+        out.put("levelTargetLeague", yao.getLevelTargetLeague());
+        out.put("levelCurveShape", yao.getLevelCurveShape().name().toLowerCase(Locale.ROOT));
+        out.put("levelFlatDelta", yao.getLevelFlatDelta());
+        out.put("levelScaleWildAndStatic", yao.isLevelScaleWildAndStatic());
+        out.put("trainerMaxLevelSpread", yao.getTrainerMaxLevelSpread());
+        out.put("trainerSpreadScope", yao.getTrainerSpreadScope().name().toLowerCase(Locale.ROOT));
         out.put("tmScope", yao.getTmScope().name().toLowerCase(Locale.ROOT));
         List<Object> evolutions = new ArrayList<>();
         for (YaoSettings.EvolutionEdit e : yao.getEvolutionEdits()) {

@@ -65,6 +65,13 @@ public final class SettingsDocument {
         m.put("excludedMovesLearnsets", new String[]{"moves", "exclusions"});
         // difficulty
         m.put("levelModifier", new String[]{"general", "globalLevels"});
+        m.put("levelModifierMode", new String[]{"general", "globalLevels"});
+        m.put("levelTargetLeague", new String[]{"general", "globalLevels"});
+        m.put("levelCurveShape", new String[]{"general", "globalLevels"});
+        m.put("levelFlatDelta", new String[]{"general", "globalLevels"});
+        m.put("levelScaleWildAndStatic", new String[]{"general", "globalLevels"});
+        m.put("trainerMaxLevelSpread", new String[]{"general", "globalLevels"});
+        m.put("trainerSpreadScope", new String[]{"general", "globalLevels"});
         m.put("incrementalMovesets", new String[]{"difficulty", "trainermoves"});
         m.put("movesetCurveMode", new String[]{"difficulty", "trainermoves"});
         m.put("movesetEarlyCeiling", new String[]{"difficulty", "trainermoves"});

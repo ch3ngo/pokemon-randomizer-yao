@@ -25,7 +25,7 @@ SETTINGS_JAVA_PATH = ROOT / "random/src/main/java/com/uprfvx/random/Settings.jav
 I18N_ES_PATH = ROOT / "random/src/main/resources/com/uprfvx/random/web/i18n-es.json"
 IMAGES_DIR = ROOT / "docs/images"
 
-VERSION_TAG = "v1.3.0"
+VERSION_TAG = "v1.4.0"
 DOMAIN = "pokerandom-yao.chengo.dev"
 
 # YAO-specific options per UI section (exact defaults matching YaoSettings.java & app.js)
@@ -33,12 +33,21 @@ YAO_SECTION_OPTIONS = {
     "general": [
         {
             "key": "levelModifier",
-            "en_label": "Overall level modifier",
-            "es_label": "Modificador de nivel global",
-            "default": "0% (Off)",
-            "type": "int (-90% to +300%)",
-            "en_desc": "Applies one percentage to trainer, wild, static, gift and Totem levels, with a live boss level caps preview. Overrides and blocks the four individual level modifiers so percentages never multiply together. The first rival battle is never raised. On Boundless Black 2, also scales the ROM's built-in ARM9 hard level cap table automatically so your in-game cap stays in sync with scaled gyms and League bosses.",
-            "es_desc": "Aplica un unico porcentaje a los niveles de entrenadores, salvajes, estaticos, regalos y Totems, con vista en vivo de los levelcaps de jefes. Sustituye y bloquea los cuatro modificadores individuales para que nunca se multipliquen entre si. El primer combate contra el rival nunca sube. En Boundless Black 2 tambien escala automaticamente la tabla interna de levelcaps en ARM9 para que tu limite en partida coincida con los gimnasios y la Liga.",
+            "en_label": "Overall level modifier (Target League / Flat / Percentage)",
+            "es_label": "Modificador de nivel global (Nivel de Liga / Fijo / Porcentaje)",
+            "default": "Off (percent: 0%)",
+            "type": "mode (target_league, flat, percent) + target (30..100) + curve (gentle, balanced, steep) + flat (-50..+50) + percent (-90%..+300%) + levelScaleWildAndStatic (boolean)",
+            "en_desc": "Scales trainer levels (and optionally wild, static, gift and Totem levels via 'Also scale wild & static Pokemon') with a live boss level caps preview in every mode. Choose between three modes: (1) Target League Level (recommended): pick your desired Champion/League ace level (e.g. 85 or 100) and smoothly stretch [Lv 5 .. vanilla Champion] using a Gentle Start (keeps early Gyms close to vanilla, ramps smoothly), Balanced (linear), or Steep Early curve, while compressing postgame bosses cleanly into [target .. 100]. (2) Flat +Levels: adds a fixed level offset uniformly so gaps between consecutive trainers never widen. (3) Percentage %: classic percentage scaling. Overrides and blocks the four individual level modifiers. The first rival battle is never raised. On Boundless Black 2, also scales the ROM's built-in ARM9 hard level cap table with the exact same curve so your in-game cap always matches the scaled gyms and League.",
+            "es_desc": "Escala los niveles de entrenadores (y opcionalmente salvajes, estaticos, regalos y Totems mediante 'Escalar tambien Pokemon salvajes y estaticos') con vista en vivo de los levelcaps de jefes en todos los modos. Tres modos disponibles: (1) Nivel de Liga (recomendado): elige el nivel objetivo del Campeon/Liga (por ejemplo 85 o 100) y estira suavemente [Nv 5 .. Campeon original] con curva Inicio suave (mantiene los primeros gimnasios cerca del original), Equilibrada (lineal) o Inicio fuerte, comprimiendo el postgame en [objetivo .. 100]. (2) +Niveles fijos: suma un numero fijo de niveles para que la diferencia entre entrenadores cercanos nunca crezca. (3) Porcentaje %: escalado porcentual clasico. Sustituye y bloquea los cuatro modificadores individuales. El primer combate rival nunca sube. En Boundless Black 2 tambien escala la tabla interna de levelcaps en ARM9 con la misma curva exacta.",
+        },
+        {
+            "key": "trainerMaxLevelSpread",
+            "en_label": "Tighten trainer team level spread",
+            "es_label": "Reducir diferencia de niveles en equipos rivales",
+            "default": "-1 (Off)",
+            "type": "int (-1 off, 0..10 max levels below ace) + trainerSpreadScope (all, important)",
+            "en_desc": "Keeps every Pokemon on a trainer's team within a chosen maximum level gap below the trainer's ace (0 = whole team equals the ace; 1 to 4 = teammates smoothly compressed within that many levels below the ace while preserving relative order). Works independently whether or not the Overall level modifier is active, and can apply to All trainers or Bosses & important trainers only.",
+            "es_desc": "Mantiene a todos los Pokemon del equipo de un entrenador dentro de una diferencia maxima de niveles respecto a su as (0 = todo el equipo al nivel del as; 1 a 4 = el resto del equipo se comprime suavemente dentro de ese margen conservando el orden relativo). Funciona de forma independiente al modificador global y puede aplicarse a Todos los entrenadores o solo a Jefes e importantes.",
         },
         {
             "key": "noPrematureEvos",
@@ -339,6 +348,24 @@ YAO_SECTION_OPTIONS = {
             "type": "enum (follow, shops, ground, both, neither)",
             "en_desc": "Independently control whether TM items are randomized in shops, on the ground, both, or neither.",
             "es_desc": "Controla de forma independiente si las MT se randomizan en tiendas, en el suelo, ambos o ninguno.",
+        },
+        {
+            "key": "npcGiftItemsMode",
+            "en_label": "NPC gift items mode",
+            "es_label": "Modo de objetos regalados por NPCs",
+            "default": "tms_only (Only TMs)",
+            "type": "enum (tms_only, all, items_only, off)",
+            "en_desc": "Controls which scripted NPC item gifts are randomized when field items are randomized: Only TMs (default, randomizes only TM gifts from NPCs), All (randomizes both TM and normal item gifts), Only items (normal items only, leaves TM gifts vanilla), or Off. Key Items, HMs, tutorial Poke Balls, and Boundless Black 2's room Wii / QoL items (Infinite Rare Candy, mints, Ability Capsule) are always protected.",
+            "es_desc": "Controla que regalos de objetos de NPCs se randomizan al activar objetos del suelo: Solo MTs (por defecto, solo randomiza las MTs entregadas por NPCs), Todos (MTs y objetos normales), Solo objetos (deja las MTs intactas) o Desactivado. Objetos clave, MOs, Poke Balls de tutorial y la Wii / objetos QoL de Boundless Black 2 (Caramelo Raro infinito, mentas, Capsula Habilidad) estan siempre protegidos.",
+        },
+        {
+            "key": "allowBerriesInBadItems",
+            "en_label": "Keep berries allowed with Ban Bad Items",
+            "es_label": "Permitir bayas con Banear Objetos Malos",
+            "default": "false (Off)",
+            "type": "boolean",
+            "en_desc": "Separates Berries from Mail and junk when 'Ban Bad Items' is enabled for field items, shops, Pickup, or wild held items. Turn on to keep Berries in the pool while still banning Mail and useless junk items.",
+            "es_desc": "Separa las Bayas de las Cartas y objetos inutiles cuando 'Banear Objetos Malos' esta activo en suelo, tiendas, Recogida o equipados salvajes. Activalo para mantener las Bayas en el pool siguiendo baneando Cartas y chatarra.",
         },
         {
             "key": "spoilerFreeAbilityCapsule",

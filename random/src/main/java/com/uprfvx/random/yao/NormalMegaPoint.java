@@ -23,13 +23,16 @@ public final class NormalMegaPoint {
         return 0;
     }
 
-    /** Same single effective percentage and rounding/clamping as trainer levels. */
+    /** Same effective curve / percentage and rounding/clamping as trainer levels. */
     public static int level(int generation, int romType, Settings settings) {
-        int base = baseLevel(generation,romType);
+        int base = baseLevel(generation, romType);
         if (base == 0) return 0;
-        int global = settings.getYaoSettings().getLevelModifierPercent();
-        int percent = global != 0 ? global : GlobalLevelModifier.individualPercent(settings,
+        YaoSettings yao = settings.getYaoSettings();
+        if (yao.isGlobalLevelModifierActive()) {
+            return GlobalLevelModifier.modify(base, yao, GlobalLevelModifier.DEFAULT_VANILLA_LEAGUE_LEVEL);
+        }
+        int percent = GlobalLevelModifier.individualPercent(settings,
                 settings.isTrainersLevelModified(), settings.getTrainersLevelModifier());
-        return GlobalLevelModifier.modify(base,percent);
+        return GlobalLevelModifier.modify(base, percent);
     }
 }

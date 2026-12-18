@@ -790,9 +790,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         stats[Gen5Constants.bsGrowthCurveOffset] = pkmn.getGrowthCurve().toByte();
 
         if (boundlessProfile) {
-            Gen5BoundlessProfile.writeAbility(stats, 0, pkmn.getAbility1());
-            Gen5BoundlessProfile.writeAbility(stats, 1, pkmn.getAbility2());
-            Gen5BoundlessProfile.writeAbility(stats, 2, pkmn.getAbility3());
+            Gen5BoundlessProfile.writeAbilities(stats, pkmn.getAbility1(), pkmn.getAbility2(), pkmn.getAbility3());
         } else {
             stats[Gen5Constants.bsAbility1Offset] = (byte) pkmn.getAbility1();
             stats[Gen5Constants.bsAbility2Offset] = (byte) pkmn.getAbility2();
@@ -5466,8 +5464,8 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     // Added (16/12/2026): scale Boundless Black 2's native ARM9 in-game hard level cap table when trainer/global
     // level modifiers are active, so the player's hard cap matches the scaled Gym and League levels.
     @Override
-    public String scaleNativeLevelCaps(int levelModifierPercent) {
-        if (!boundlessProfile || levelModifierPercent == 0 || arm9 == null || arm9.length < 0x1000) {
+    public String scaleNativeLevelCaps(java.util.function.IntUnaryOperator scaler, String label) {
+        if (!boundlessProfile || scaler == null || arm9 == null || arm9.length < 0x1000) {
             return null;
         }
         final byte[] sig = new byte[]{15, 21, 28, 34, 38, 45, 53, 58, 74, 0, 0, 0};
@@ -5497,16 +5495,19 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
         StringBuilder before = new StringBuilder();
         StringBuilder after = new StringBuilder();
+        boolean anyChanged = false;
         for (int j = 0; j < 9; j++) {
             int orig = sig[j] & 0xFF;
-            int scaled = Math.clamp((int) Math.round(orig * (1.0 + levelModifierPercent / 100.0)), 1, 100);
+            int scaled = Math.clamp(scaler.applyAsInt(orig), 1, 100);
+            if (scaled != orig) anyChanged = true;
             arm9[match + j] = (byte) scaled;
             if (j > 0) { before.append(','); after.append(','); }
             before.append(orig);
             after.append(scaled);
         }
-        String sign = levelModifierPercent > 0 ? "+" : "";
-        return "Boundless Black 2 native in-game level caps scaled (" + sign + levelModifierPercent + "%): "
+        if (!anyChanged) return null;
+        String desc = (label != null && !label.isBlank()) ? " (" + label + ")" : "";
+        return "Boundless Black 2 native in-game level caps scaled" + desc + ": "
                 + before + " -> " + after + ".";
     }
 }

@@ -1150,9 +1150,32 @@ public class YaoSettings {
 
     public static final int MIN_LEVEL_MODIFIER = -90;
     public static final int MAX_LEVEL_MODIFIER = 300;
+    public static final int MIN_LEVEL_TARGET_LEAGUE = 30;
+    public static final int MAX_LEVEL_TARGET_LEAGUE = 100;
+    public static final int DEFAULT_LEVEL_TARGET_LEAGUE = 85;
+    public static final int MIN_LEVEL_FLAT_DELTA = -50;
+    public static final int MAX_LEVEL_FLAT_DELTA = 50;
+    public static final int MAX_TRAINER_LEVEL_SPREAD = 10;
+
+    /** Added 18/12/2026: how the global level modifier computes scaled levels. */
+    public enum LevelModifierMode { PERCENT, TARGET_LEAGUE, FLAT }
+
+    /** Added 18/12/2026: curve shape used by TARGET_LEAGUE mode between Lv 5 and the vanilla Champion. */
+    public enum LevelCurveShape { GENTLE, BALANCED, STEEP }
+
+    /** Added 18/12/2026: which trainers have their internal team level spread tightened. */
+    public enum TrainerSpreadScope { ALL, IMPORTANT }
 
     /** Percentage added to the level of every trainer, wild, static and gift Pokemon. 0 changes nothing. */
     private int levelModifierPercent = 0;
+    private LevelModifierMode levelModifierMode = LevelModifierMode.PERCENT;
+    private int levelTargetLeague = DEFAULT_LEVEL_TARGET_LEAGUE;
+    private LevelCurveShape levelCurveShape = LevelCurveShape.GENTLE;
+    private int levelFlatDelta = 0;
+    private boolean levelScaleWildAndStatic = true;
+    /** -1 = off; 0..10 = max level gap below a trainer's ace. */
+    private int trainerMaxLevelSpread = -1;
+    private TrainerSpreadScope trainerSpreadScope = TrainerSpreadScope.ALL;
 
     public int getLevelModifierPercent() {
         return levelModifierPercent;
@@ -1164,6 +1187,134 @@ public class YaoSettings {
             warnings.add("Level modifier " + percent + "% is not valid; using " + fixed + "% instead.");
         }
         this.levelModifierPercent = fixed;
+    }
+
+    public LevelModifierMode getLevelModifierMode() {
+        return levelModifierMode;
+    }
+
+    public void setLevelModifierMode(LevelModifierMode mode) {
+        this.levelModifierMode = mode != null ? mode : LevelModifierMode.PERCENT;
+    }
+
+    public void setLevelModifierMode(String name) {
+        if (name == null || name.isBlank()) {
+            this.levelModifierMode = LevelModifierMode.PERCENT;
+            return;
+        }
+        switch (name.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "percent", "pct" -> this.levelModifierMode = LevelModifierMode.PERCENT;
+            case "target", "target_league", "league" -> this.levelModifierMode = LevelModifierMode.TARGET_LEAGUE;
+            case "flat", "additive" -> this.levelModifierMode = LevelModifierMode.FLAT;
+            default -> {
+                warnings.add("Unknown level modifier mode \"" + name + "\"; using percent instead.");
+                this.levelModifierMode = LevelModifierMode.PERCENT;
+            }
+        }
+    }
+
+    public int getLevelTargetLeague() {
+        return levelTargetLeague;
+    }
+
+    public void setLevelTargetLeague(int target) {
+        int fixed = Math.max(MIN_LEVEL_TARGET_LEAGUE, Math.min(MAX_LEVEL_TARGET_LEAGUE, target));
+        if (fixed != target) {
+            warnings.add("Target League level " + target + " is not valid; using " + fixed + " instead.");
+        }
+        this.levelTargetLeague = fixed;
+    }
+
+    public LevelCurveShape getLevelCurveShape() {
+        return levelCurveShape;
+    }
+
+    public void setLevelCurveShape(LevelCurveShape shape) {
+        this.levelCurveShape = shape != null ? shape : LevelCurveShape.GENTLE;
+    }
+
+    public void setLevelCurveShape(String name) {
+        if (name == null || name.isBlank()) {
+            this.levelCurveShape = LevelCurveShape.GENTLE;
+            return;
+        }
+        switch (name.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "gentle", "gradual" -> this.levelCurveShape = LevelCurveShape.GENTLE;
+            case "balanced", "linear" -> this.levelCurveShape = LevelCurveShape.BALANCED;
+            case "steep", "front", "front_loaded" -> this.levelCurveShape = LevelCurveShape.STEEP;
+            default -> {
+                warnings.add("Unknown level curve shape \"" + name + "\"; using gentle instead.");
+                this.levelCurveShape = LevelCurveShape.GENTLE;
+            }
+        }
+    }
+
+    public int getLevelFlatDelta() {
+        return levelFlatDelta;
+    }
+
+    public void setLevelFlatDelta(int delta) {
+        int fixed = Math.max(MIN_LEVEL_FLAT_DELTA, Math.min(MAX_LEVEL_FLAT_DELTA, delta));
+        if (fixed != delta) {
+            warnings.add("Flat level delta " + delta + " is not valid; using " + fixed + " instead.");
+        }
+        this.levelFlatDelta = fixed;
+    }
+
+    public boolean isLevelScaleWildAndStatic() {
+        return levelScaleWildAndStatic;
+    }
+
+    public void setLevelScaleWildAndStatic(boolean scale) {
+        this.levelScaleWildAndStatic = scale;
+    }
+
+    public int getTrainerMaxLevelSpread() {
+        return trainerMaxLevelSpread;
+    }
+
+    public void setTrainerMaxLevelSpread(int spread) {
+        if (spread < 0) {
+            this.trainerMaxLevelSpread = -1;
+            return;
+        }
+        int fixed = Math.min(MAX_TRAINER_LEVEL_SPREAD, spread);
+        if (fixed != spread) {
+            warnings.add("Trainer max level spread " + spread + " is not valid; using " + fixed + " instead.");
+        }
+        this.trainerMaxLevelSpread = fixed;
+    }
+
+    public TrainerSpreadScope getTrainerSpreadScope() {
+        return trainerSpreadScope;
+    }
+
+    public void setTrainerSpreadScope(TrainerSpreadScope scope) {
+        this.trainerSpreadScope = scope != null ? scope : TrainerSpreadScope.ALL;
+    }
+
+    public void setTrainerSpreadScope(String name) {
+        if (name == null || name.isBlank()) {
+            this.trainerSpreadScope = TrainerSpreadScope.ALL;
+            return;
+        }
+        switch (name.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "all" -> this.trainerSpreadScope = TrainerSpreadScope.ALL;
+            case "important", "bosses", "boss" -> this.trainerSpreadScope = TrainerSpreadScope.IMPORTANT;
+            default -> {
+                warnings.add("Unknown trainer spread scope \"" + name + "\"; using all instead.");
+                this.trainerSpreadScope = TrainerSpreadScope.ALL;
+            }
+        }
+    }
+
+    /** True when the global level modifier is active in any mode (percent, target league, or flat delta). */
+    public boolean isGlobalLevelModifierActive() {
+        return switch (levelModifierMode) {
+            case PERCENT -> levelModifierPercent != 0;
+            case TARGET_LEAGUE -> levelTargetLeague > 0;
+            case FLAT -> levelFlatDelta != 0;
+        };
     }
 
     // ---------------- TM scope (added 15/10/2026, v1.1.0) ----------------
@@ -1391,7 +1542,9 @@ public class YaoSettings {
                 && evolutionEdits.isEmpty() && evolutionRemovals.isEmpty() && evolutionScalePercent == 0
                 && statEdits.isEmpty() && incrementalMovesets && trainerItemMode == TrainerItemMode.TIERED
                 && !regularTrainersKeepItems
-                && typeEdits.isEmpty() && moveEdits.isEmpty() && shopItemCount == 0 && tmShopItemCount == 0 && levelModifierPercent == 0
+                && typeEdits.isEmpty() && moveEdits.isEmpty() && shopItemCount == 0 && tmShopItemCount == 0
+                && !isGlobalLevelModifierActive() && levelScaleWildAndStatic && trainerMaxLevelSpread < 0
+                && trainerSpreadScope == TrainerSpreadScope.ALL
                 && tmScope == TmScope.FOLLOW_ITEMS && healingMovePp == 0 && boostingMovePp == 0 && !tradeAnyPokemon
                 && !staticNoLegendaries && !staticNoUltraBeasts && !tradeNoLegendaries && !tradeNoUltraBeasts
                 && gauntletMode == GauntletMode.CAP && gauntletCap == GauntletRules.DEFAULT_CAP
@@ -1417,6 +1570,13 @@ public class YaoSettings {
         copy.shopItemCount = shopItemCount;
         copy.tmShopItemCount = tmShopItemCount;
         copy.levelModifierPercent = levelModifierPercent;
+        copy.levelModifierMode = levelModifierMode;
+        copy.levelTargetLeague = levelTargetLeague;
+        copy.levelCurveShape = levelCurveShape;
+        copy.levelFlatDelta = levelFlatDelta;
+        copy.levelScaleWildAndStatic = levelScaleWildAndStatic;
+        copy.trainerMaxLevelSpread = trainerMaxLevelSpread;
+        copy.trainerSpreadScope = trainerSpreadScope;
         copy.tmScope = tmScope;
         copy.eggBoxCount = eggBoxCount;
         copy.megaGymLeaders = megaGymLeaders;
@@ -1670,6 +1830,27 @@ public class YaoSettings {
         }
         if (levelModifierPercent != 0) {
             sb.append("levelmod=").append(levelModifierPercent).append('\n');
+        }
+        if (levelModifierMode != LevelModifierMode.PERCENT) {
+            sb.append("levelmod.mode=").append(levelModifierMode.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
+        }
+        if (levelModifierMode == LevelModifierMode.TARGET_LEAGUE || levelTargetLeague != DEFAULT_LEVEL_TARGET_LEAGUE) {
+            sb.append("levelmod.target=").append(levelTargetLeague).append('\n');
+        }
+        if (levelCurveShape != LevelCurveShape.GENTLE) {
+            sb.append("levelmod.curve=").append(levelCurveShape.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
+        }
+        if (levelFlatDelta != 0) {
+            sb.append("levelmod.flat=").append(levelFlatDelta).append('\n');
+        }
+        if (!levelScaleWildAndStatic) {
+            sb.append("levelmod.wildstatic=0\n");
+        }
+        if (trainerMaxLevelSpread >= 0) {
+            sb.append("trainer.spread=").append(trainerMaxLevelSpread).append('\n');
+        }
+        if (trainerSpreadScope != TrainerSpreadScope.ALL) {
+            sb.append("trainer.spread.scope=").append(trainerSpreadScope.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
         }
         if (tmScope != TmScope.FOLLOW_ITEMS) {
             sb.append("tmscope=").append(tmScope.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
@@ -2042,6 +2223,35 @@ public class YaoSettings {
                 } else {
                     settings.setLevelModifierPercent(percent);
                 }
+            } else if (key.equals("levelmod.mode")) {
+                settings.setLevelModifierMode(value);
+            } else if (key.equals("levelmod.target")) {
+                Integer target = parseInt(value);
+                if (target == null) {
+                    settings.warnings.add("Unreadable target League level skipped: \"" + abbreviate(line) + "\".");
+                } else {
+                    settings.setLevelTargetLeague(target);
+                }
+            } else if (key.equals("levelmod.curve")) {
+                settings.setLevelCurveShape(value);
+            } else if (key.equals("levelmod.flat")) {
+                Integer delta = parseInt(value);
+                if (delta == null) {
+                    settings.warnings.add("Unreadable flat level delta skipped: \"" + abbreviate(line) + "\".");
+                } else {
+                    settings.setLevelFlatDelta(delta);
+                }
+            } else if (key.equals("levelmod.wildstatic")) {
+                settings.setLevelScaleWildAndStatic(!"0".equals(value) && !"false".equalsIgnoreCase(value));
+            } else if (key.equals("trainer.spread")) {
+                Integer spread = parseInt(value);
+                if (spread == null) {
+                    settings.warnings.add("Unreadable trainer max level spread skipped: \"" + abbreviate(line) + "\".");
+                } else {
+                    settings.setTrainerMaxLevelSpread(spread);
+                }
+            } else if (key.equals("trainer.spread.scope")) {
+                settings.setTrainerSpreadScope(value);
             } else if (key.equals("tmscope")) {
                 settings.setTmScope(value);
             } else if (key.startsWith("evoremove.")) {

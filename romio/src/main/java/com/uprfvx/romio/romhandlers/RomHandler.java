@@ -1202,6 +1202,16 @@ public interface RomHandler {
      * below scaled boss levels. Returns a human-readable run note when applied, or null if not applicable.
      */
     default String scaleNativeLevelCaps(int levelModifierPercent) {
+        if (levelModifierPercent == 0) return null;
+        String label = (levelModifierPercent > 0 ? "+" : "") + levelModifierPercent + "%";
+        return scaleNativeLevelCaps(lv -> (int) Math.round(lv * (1.0 + levelModifierPercent / 100.0)), label);
+    }
+
+    /**
+     * Added for YAO (18/12/2026): scales hardcoded in-game EXP level caps using an arbitrary level curve
+     * (percentage, target League level, or flat delta) so hard caps match the exact scaled Gym and League levels.
+     */
+    default String scaleNativeLevelCaps(java.util.function.IntUnaryOperator scaler, String label) {
         return null;
     }
 
