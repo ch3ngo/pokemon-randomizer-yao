@@ -71,6 +71,7 @@ public final class SettingsDocument {
         m.put("levelFlatDelta", new String[]{"general", "globalLevels"});
         m.put("levelCustomCaps", new String[]{"general", "globalLevels"});
         m.put("levelScaleWildAndStatic", new String[]{"general", "globalLevels"});
+        m.put("removeNativeLevelCaps", new String[]{"general", "globalLevels"});
         m.put("trainerMaxLevelSpread", new String[]{"general", "globalLevels"});
         m.put("trainerSpreadScope", new String[]{"general", "globalLevels"});
         m.put("incrementalMovesets", new String[]{"difficulty", "trainermoves"});

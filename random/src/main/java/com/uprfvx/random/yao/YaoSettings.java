@@ -1174,6 +1174,7 @@ public class YaoSettings {
     private int levelFlatDelta = 0;
     private java.util.List<Integer> levelCustomCaps = new java.util.ArrayList<>();
     private boolean levelScaleWildAndStatic = true;
+    private boolean removeNativeLevelCaps = false;
     /** -1 = off; 0..10 = max level gap below a trainer's ace. */
     private int trainerMaxLevelSpread = -1;
     private TrainerSpreadScope trainerSpreadScope = TrainerSpreadScope.ALL;
@@ -1282,6 +1283,14 @@ public class YaoSettings {
 
     public void setLevelScaleWildAndStatic(boolean scale) {
         this.levelScaleWildAndStatic = scale;
+    }
+
+    public boolean isRemoveNativeLevelCaps() {
+        return removeNativeLevelCaps;
+    }
+
+    public void setRemoveNativeLevelCaps(boolean remove) {
+        this.removeNativeLevelCaps = remove;
     }
 
     public int getTrainerMaxLevelSpread() {
@@ -1559,7 +1568,7 @@ public class YaoSettings {
                 && statEdits.isEmpty() && incrementalMovesets && trainerItemMode == TrainerItemMode.TIERED
                 && !regularTrainersKeepItems
                 && typeEdits.isEmpty() && moveEdits.isEmpty() && shopItemCount == 0 && tmShopItemCount == 0
-                && !isGlobalLevelModifierActive() && levelScaleWildAndStatic && trainerMaxLevelSpread < 0
+                && !isGlobalLevelModifierActive() && levelScaleWildAndStatic && !removeNativeLevelCaps && trainerMaxLevelSpread < 0
                 && trainerSpreadScope == TrainerSpreadScope.ALL
                 && tmScope == TmScope.FOLLOW_ITEMS && healingMovePp == 0 && boostingMovePp == 0 && !tradeAnyPokemon
                 && !staticNoLegendaries && !staticNoUltraBeasts && !tradeNoLegendaries && !tradeNoUltraBeasts
@@ -1592,6 +1601,7 @@ public class YaoSettings {
         copy.levelFlatDelta = levelFlatDelta;
         copy.levelCustomCaps.addAll(levelCustomCaps);
         copy.levelScaleWildAndStatic = levelScaleWildAndStatic;
+        copy.removeNativeLevelCaps = removeNativeLevelCaps;
         copy.trainerMaxLevelSpread = trainerMaxLevelSpread;
         copy.trainerSpreadScope = trainerSpreadScope;
         copy.tmScope = tmScope;
@@ -1870,6 +1880,9 @@ public class YaoSettings {
         }
         if (!levelScaleWildAndStatic) {
             sb.append("levelmod.wildstatic=0\n");
+        }
+        if (removeNativeLevelCaps) {
+            sb.append("levelmod.removenativecaps=1\n");
         }
         if (trainerMaxLevelSpread >= 0) {
             sb.append("trainer.spread=").append(trainerMaxLevelSpread).append('\n');
@@ -2275,6 +2288,8 @@ public class YaoSettings {
                 settings.setLevelCustomCaps(parsedCaps);
             } else if (key.equals("levelmod.wildstatic")) {
                 settings.setLevelScaleWildAndStatic(!"0".equals(value) && !"false".equalsIgnoreCase(value));
+            } else if (key.equals("levelmod.removenativecaps")) {
+                settings.setRemoveNativeLevelCaps("1".equals(value) || "true".equalsIgnoreCase(value));
             } else if (key.equals("trainer.spread")) {
                 Integer spread = parseInt(value);
                 if (spread == null) {

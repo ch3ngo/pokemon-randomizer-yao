@@ -708,17 +708,25 @@ public class GameRandomizer {
         com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
         boolean scaleActive = yao.isGlobalLevelModifierActive();
         boolean spreadActive = yao.getTrainerMaxLevelSpread() >= 0;
-        if (!scaleActive && !spreadActive) {
+        boolean removeCaps = yao.isRemoveNativeLevelCaps();
+        if (!scaleActive && !spreadActive && !removeCaps) {
             return;
         }
         try {
             int anchor = getVanillaLeagueLevel();
             java.util.List<Integer> hardCaps = getVanillaHardCaps();
-            String note = com.uprfvx.random.yao.GlobalLevelModifier.applyToTrainers(romHandler, yao, anchor, hardCaps);
-            if (note != null && !note.isBlank()) {
-                yao.addRunNote(note);
+            if (scaleActive || spreadActive) {
+                String note = com.uprfvx.random.yao.GlobalLevelModifier.applyToTrainers(romHandler, yao, anchor, hardCaps);
+                if (note != null && !note.isBlank()) {
+                    yao.addRunNote(note);
+                }
             }
-            if (scaleActive) {
+            if (removeCaps) {
+                String capNote = romHandler.scaleNativeLevelCaps(lv -> 100, "removed -> Lv 100");
+                if (capNote != null && !capNote.isBlank()) {
+                    yao.addRunNote(capNote);
+                }
+            } else if (scaleActive) {
                 String capNote = romHandler.scaleNativeLevelCaps(
                         com.uprfvx.random.yao.GlobalLevelModifier.scaler(yao, anchor, hardCaps),
                         com.uprfvx.random.yao.GlobalLevelModifier.describe(yao));

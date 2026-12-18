@@ -253,6 +253,9 @@ public final class SettingsSummary {
             } else if (levelMod != 0) {
                 lines.add("Level modifier: " + (levelMod > 0 ? "+" : "") + levelMod + "% " + targetScope + "; overrides individual level modifiers");
             }
+            if (o.bool("removeNativeLevelCaps", false)) {
+                lines.add("Native in-game hard level caps removed (unlocked to Lv 100)");
+            }
             int maxSpread = o.integer("trainerMaxLevelSpread", -1);
             if (maxSpread >= 0) {
                 String spreadScope = o.string("trainerSpreadScope", "all").equalsIgnoreCase("important")

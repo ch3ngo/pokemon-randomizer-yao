@@ -1368,5 +1368,8 @@
   "Direct Gym & League hard level caps": "Level caps duros directos de Gimnasios y Liga",
   "Reset to vanilla": "Restaurar originales",
   "Boundless Black 2 enforces these exact hard caps natively in-game (unskippable).": "Boundless Black 2 aplica estos level caps exactos de forma nativa en el juego (no saltables).",
-  "Enforce these hard caps in-game (unskippable)": "Aplicar estos level caps duros en el juego (no saltables)"
+  "Enforce these hard caps in-game (unskippable)": "Aplicar estos level caps duros en el juego (no saltables)",
+  "Remove native in-game hard level caps (unlock Lv 100)": "Eliminar los level caps duros nativos del juego (desbloquear Nv 100)",
+  "In-game hard level caps (unskippable, auto-substituted in ROM):": "Level caps duros en el juego (no saltables, sustituidos en la ROM):",
+  "In-game hard level caps (used when Strict EXP level caps is enabled):": "Level caps duros en el juego (usados al activar Levelcaps estrictos):"
 }

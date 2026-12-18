@@ -262,6 +262,9 @@ final class YaoJson {
         if (in.has("levelScaleWildAndStatic")) {
             yao.setLevelScaleWildAndStatic(in.bool("levelScaleWildAndStatic", true));
         }
+        if (in.has("removeNativeLevelCaps")) {
+            yao.setRemoveNativeLevelCaps(in.bool("removeNativeLevelCaps", false));
+        }
         if (in.has("trainerMaxLevelSpread")) {
             yao.setTrainerMaxLevelSpread(in.integer("trainerMaxLevelSpread", -1));
         }
@@ -464,6 +467,7 @@ final class YaoJson {
         out.put("levelFlatDelta", yao.getLevelFlatDelta());
         out.put("levelCustomCaps", new ArrayList<>(yao.getLevelCustomCaps()));
         out.put("levelScaleWildAndStatic", yao.isLevelScaleWildAndStatic());
+        out.put("removeNativeLevelCaps", yao.isRemoveNativeLevelCaps());
         out.put("trainerMaxLevelSpread", yao.getTrainerMaxLevelSpread());
         out.put("trainerSpreadScope", yao.getTrainerSpreadScope().name().toLowerCase(Locale.ROOT));
         out.put("tmScope", yao.getTmScope().name().toLowerCase(Locale.ROOT));

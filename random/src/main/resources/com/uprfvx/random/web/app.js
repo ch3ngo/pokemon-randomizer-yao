@@ -164,7 +164,7 @@ function defaultYao() {
       { maxLevel: 100, minBst: 0, maxBst: 9999, legendaries: 'all' },
     ], hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0,
     levelModifier: 0, levelModifierMode: 'percent', levelTargetLeague: 85, levelCurveShape: 'gentle',
-    levelFlatDelta: 0, levelCustomCaps: [], levelScaleWildAndStatic: true, trainerMaxLevelSpread: -1, trainerSpreadScope: 'all', tmScope: 'follow',
+    levelFlatDelta: 0, levelCustomCaps: [], levelScaleWildAndStatic: true, removeNativeLevelCaps: false, trainerMaxLevelSpread: -1, trainerSpreadScope: 'all', tmScope: 'follow',
     excludedAbilities: [], excludedMovesAll: [], excludedMovesTms: [], excludedMovesTutors: [], excludedMovesLearnsets: [],
     independentSectionSeeds: true, starterReroll: 0,
     eggBox: { count: 0, legendary: 'any', stages: [], basicOnly: false, duplicates: false },
@@ -264,7 +264,7 @@ function yaoCount() {
   if (y.hardLevelCaps) n++;
   if (y.spoilerFreeAbilityCapsule) n++;
   if (y.boostingMovePp > 0) n++;
-  if (y.shopItemCount > 0 || y.tmScope !== 'follow' || globalLevelsOn() || (y.trainerMaxLevelSpread != null && y.trainerMaxLevelSpread >= 0)) n++;
+  if (y.shopItemCount > 0 || y.tmScope !== 'follow' || globalLevelsOn() || y.removeNativeLevelCaps || (y.trainerMaxLevelSpread != null && y.trainerMaxLevelSpread >= 0)) n++;
   if (y.evolutions.length || y.removals.length || y.evolutionScale.percent > 0 || y.fullyEvolvedByLevel > 0 || y.stoneEvolutionsAlsoLevel) n++;
   if (y.excludedAbilities && y.excludedAbilities.length) n++;
   if ((y.excludedMovesAll && y.excludedMovesAll.length) || (y.excludedMovesTms && y.excludedMovesTms.length) || (y.excludedMovesTutors && y.excludedMovesTutors.length) || (y.excludedMovesLearnsets && y.excludedMovesLearnsets.length)) n++;
@@ -1947,27 +1947,21 @@ function buildYaoCards() {
 
       const modePills = segControl([
         { value: 'target_league', label: 'Target League' },
-        { value: 'hard_caps', label: 'Hard Level Caps' },
         { value: 'flat', label: 'Flat +Levels' },
         { value: 'percent', label: 'Percentage %' },
-      ], mode, (v) => {
+      ], mode === 'hard_caps' ? 'target_league' : mode, (v) => {
         y._levelOn = true;
         y.levelModifierMode = v;
         if (v === 'percent' && y.levelModifier === 0) y.levelModifier = 20;
         if (v === 'flat' && (y.levelFlatDelta || 0) === 0) y.levelFlatDelta = 4;
         if (v === 'target_league' && !y.levelTargetLeague) y.levelTargetLeague = clamp(Math.max(85, anchor + 10), 30, 100);
-        if (v === 'hard_caps') {
-          const vc = vanillaHardCaps();
-          if (!Array.isArray(y.levelCustomCaps) || y.levelCustomCaps.length !== vc.length) {
-            y.levelCustomCaps = vc.slice();
-          }
-        }
         clearIndividualLevelFlags();
         save(); draw(); S.refreshMegaLevel?.();
       });
 
       const value = h('span', { class: 'mono', style: { color: 'var(--cyan)' } });
       const example = h('div', { class: 'faint', style: { fontSize: '13px' } });
+      const hardCapsBox = h('div', { class: 'row wrap', style: { gap: '6px', marginTop: '4px' } });
       const capsBox = h('div', { class: 'row wrap', style: { gap: '6px', marginTop: '6px' } });
 
       const update = () => {
@@ -1991,6 +1985,15 @@ function buildYaoCards() {
           example.textContent = 'Example: ' + percent + ' changes level 50 to level ' + scale(50) + '.';
         }
         const bosses = (S.progress || []).filter((it) => it.tier === 'gym' || it.tier === 'league' || it.tier === 'evil' || it.tier === 'boss');
+        const vHard = vanillaHardCaps();
+        const removed = !!y.removeNativeLevelCaps;
+        hardCapsBox.replaceChildren();
+        vHard.forEach((origCap, idx) => {
+          const scaledCap = removed ? 100 : scale(origCap);
+          const lbl = idx === vHard.length - 1 ? 'League' : ('Gym ' + (idx + 1));
+          const suffix = removed ? ' (removed)' : (on && scaledCap !== origCap ? ' (was ' + origCap + ')' : '');
+          hardCapsBox.append(h('span', { class: 'pill', style: { fontSize: '12px', borderColor: 'rgba(38,230,255,0.45)', color: 'var(--cyan)' }, 'data-no-i18n': true, text: lbl + ': Lv ' + scaledCap + suffix }));
+        });
         capsBox.replaceChildren();
         if (bosses.length) {
           bosses.forEach((b) => {
@@ -2121,10 +2124,27 @@ function buildYaoCards() {
             })),
           spreadPreview) : null);
 
+      const isBoundlessRom = String(S.rom?.name || '').toLowerCase().includes('boundless');
+      const hasHardCapSupport = isBoundlessRom || !!(f.hardLevelCaps && f.hardLevelCaps.available);
+      let removeNativeRow = null;
+      if (isBoundlessRom) {
+        const rmToggle = h('input', { type: 'checkbox', 'aria-label': 'Remove native in-game hard level caps' });
+        rmToggle.checked = !!y.removeNativeLevelCaps;
+        rmToggle.addEventListener('change', () => { y.removeNativeLevelCaps = rmToggle.checked; update(); save(); });
+        removeNativeRow = h('div', { class: 'opt' },
+          h('div', { class: 'name' },
+            h('span', { class: 't', text: 'Remove native in-game hard level caps (unlock Lv 100)' }),
+            infoButton('Sets all 9 of Boundless Black 2\'s built-in ARM9 hard level caps to Lv 100 from the start of the game (Battle EXP, Rare Candy, and Daycare). Shown only for games with built-in hard level caps.', 'options/general.html#removeNativeLevelCaps')),
+          h('label', { class: 'switch' }, rmToggle, h('span', { class: 'track' }), h('span', { class: 'thumb' })));
+      }
       box.replaceChildren(
         h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Overall level modifier for all Pokemon and trainers' }),
-          infoButton('Scales trainer levels (and optionally wild, static, gift and Totem levels) with a live boss level caps preview and automatic Boundless Black 2 ARM9 hard cap scaling. Overrides individual level modifiers.', 'options/general.html#levelModifier')), h('label', { class: 'switch' }, toggle, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
+          infoButton('Scales trainer levels (and optionally wild, static, gift and Totem levels) with a live boss level caps preview and automatic in-game hard level cap substitution. Overrides individual level modifiers.', 'options/general.html#levelModifier')), h('label', { class: 'switch' }, toggle, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
         modeControls,
+        removeNativeRow,
+        hasHardCapSupport ? h('div', { class: 'stack', style: { gap: '4px' } },
+          h('div', { class: 'faint', style: { fontSize: '12.5px', fontWeight: '600', color: 'var(--cyan)' }, text: isBoundlessRom ? 'In-game hard level caps (unskippable, auto-substituted in ROM):' : 'In-game hard level caps (used when Strict EXP level caps is enabled):' }),
+          hardCapsBox) : null,
         (S.progress && S.progress.length) ? h('div', { class: 'stack', style: { gap: '4px' } },
           h('div', { class: 'faint', style: { fontSize: '12.5px', fontWeight: '600' }, text: 'Live boss level caps preview:' }),
           capsBox) : null,
