@@ -3533,39 +3533,47 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         // Read NARC
         try {
             NARCArchive evoNARC = readNARC(romEntry.getFile("PokemonEvolutions"));
-            int limit = Math.min(baseSpeciesLimit, evoNARC.files.size() - 1);
+            int limit = boundlessProfile ? pokes.length - 1 : Math.min(baseSpeciesLimit, evoNARC.files.size() - 1);
             for (int i = 1; i <= limit; i++) {
                 Species pk = pokes[i];
                 if (pk == null) continue;
-                byte[] evoEntry = evoNARC.files.get(i);
+                int narcIdx = personalIndexFor(i);
+                if (narcIdx < 0 || narcIdx >= evoNARC.files.size()) continue;
+                byte[] evoEntry = evoNARC.files.get(narcIdx);
+                if (evoEntry == null) continue;
                 for (int evo = 0; evo < 7 && evo * 6 + 6 <= evoEntry.length; evo++) {
                     int method = readWord(evoEntry, evo * 6);
                     int extraInfo = readWord(evoEntry, evo * 6 + 2);
                     int species = readWord(evoEntry, evo * 6 + 4);
-                    if (method >= 1 && method <= Gen5Constants.evolutionMethodCount
-                            && species >= 1 && species < pokes.length && pokes[species] != null) {
-                        EvolutionType et = Gen5Constants.evolutionTypeFromIndex(method);
-                        if (et.equals(EvolutionType.HIGH_BEAUTY)) continue; // Remove Feebas "split" evolution
-                        Evolution evol = new Evolution(pk, pokes[species], et, extraInfo);
-                        if (!pk.getEvolutionsFrom().contains(evol)) {
-                            pk.getEvolutionsFrom().add(evol);
-                            pokes[species].getEvolutionsTo().add(evol);
+                    if (method >= 1 && method <= Gen5Constants.evolutionMethodCount && species >= 1) {
+                        Species target = resolveEvolutionTarget(pk, species);
+                        if (target != null) {
+                            EvolutionType et = Gen5Constants.evolutionTypeFromIndex(method);
+                            if (et.equals(EvolutionType.HIGH_BEAUTY)) continue; // Remove Feebas "split" evolution
+                            Evolution evol = new Evolution(pk, target, et, extraInfo);
+                            if (!pk.getEvolutionsFrom().contains(evol)) {
+                                pk.getEvolutionsFrom().add(evol);
+                                target.getEvolutionsTo().add(evol);
+                                if (boundlessProfile && (species >= 2048 || i > baseSpeciesLimit)) {
+                                    boundlessRawByEvo.put(evol, new Gen5BoundlessProfile.RawEvolution(method, extraInfo, species));
+                                }
+                            }
                         }
                     } else if (boundlessProfile && method > Gen5Constants.evolutionMethodCount && species >= 1) {
                         // Added (14/12/2026): load Boundless Black 2 Gen 6-9 custom evolution methods (32..45,
                         // e.g. Sylveon, Espeon, Umbreon, Crobat, Blissey, Lucario, Lycanroc, Goodra, Ursaluna,
                         // Toxtricity) as visible Evolution objects while keeping their exact raw bytes for save.
-                        int baseSp = (species < pokes.length && pokes[species] != null) ? species : (species & 0x7FF);
+                        Species target = resolveEvolutionTarget(pk, species);
                         EvolutionType mapped = mapBoundlessCustomEvolutionType(method);
                         // Added (17/12/2026): unpack level byte for packed-param methods (34=Pancham, 45=Toxel)
                         // and clear step count (1000) for method 38 (Let's Go steps) so level logic never sees 4128/286/1000.
                         int decodedParam = (method == 34 || method == 45) ? (extraInfo & 0xFF)
                                 : (method == 38 ? 0 : extraInfo);
-                        if (mapped != null && baseSp >= 1 && baseSp < pokes.length && pokes[baseSp] != null) {
-                            Evolution evol = new Evolution(pk, pokes[baseSp], mapped, decodedParam);
+                        if (mapped != null && target != null) {
+                            Evolution evol = new Evolution(pk, target, mapped, decodedParam);
                             if (!pk.getEvolutionsFrom().contains(evol)) {
                                 pk.getEvolutionsFrom().add(evol);
-                                pokes[baseSp].getEvolutionsTo().add(evol);
+                                target.getEvolutionsTo().add(evol);
                                 boundlessRawByEvo.put(evol, new Gen5BoundlessProfile.RawEvolution(method, extraInfo, species));
                             }
                         } else {
@@ -3580,6 +3588,45 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
             throw new RomIOException(e);
         }
         addBurmyAltFormeEvolutions();
+    }
+
+    /**
+     * Added for YAO (17/12/2026): resolves Boundless Black 2 form-encoded evolution targets
+     * where bits 11..15 carry the target form number (e.g. Quilava + Dusk Stone -> Hisuian Typhlosion).
+     */
+    private Species resolveEvolutionTarget(Species from, int rawSpecies) {
+        if (rawSpecies >= 1 && rawSpecies < pokes.length && pokes[rawSpecies] != null) {
+            Species base = pokes[rawSpecies];
+            // Regional alt forms (e.g. Alolan Vulpix -> Alolan Ninetales) preserve their form when
+            // evolving into a target species that carries the same non-Mega form number.
+            if (boundlessProfile && from != null && from.getFormeNumber() > 0 && !from.isMegaEvolution()) {
+                int fn = from.getFormeNumber();
+                if (base.isValidFormeNumber(fn)) {
+                    Species f = base.getForme(fn);
+                    if (f != null && !f.isMegaEvolution()) {
+                        return f;
+                    }
+                }
+            }
+            return base;
+        }
+        if (boundlessProfile && rawSpecies >= 2048) {
+            int baseSp = rawSpecies & 0x7FF;
+            int targetForm = (rawSpecies >>> 11) & 0x1F;
+            if (baseSp >= 1 && baseSp < pokes.length && pokes[baseSp] != null) {
+                Species base = pokes[baseSp];
+                if (targetForm > 0) {
+                    if (base.isValidFormeNumber(targetForm)) {
+                        return base.getForme(targetForm);
+                    }
+                    if (targetForm > 1 && base.isValidFormeNumber(targetForm - 1)) {
+                        return base.getForme(targetForm - 1);
+                    }
+                }
+                return base;
+            }
+        }
+        return null;
     }
 
     private static EvolutionType mapBoundlessCustomEvolutionType(int method) {
@@ -3622,8 +3669,8 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                             || (raw.method() == 45 && evo.getType() == EvolutionType.LEVEL)
                             || (evo.getExtraInfo() == raw.extraInfo()
                                 && (evo.getTo().getNumber() == raw.target()
-                                    || evo.getTo().getNumber() == (raw.target() & 0x7FF))))) {
-                        int targetWord = (evo.getTo().getNumber() == (raw.target() & 0x7FF))
+                                    || evo.getTo().getBaseNumber() == (raw.target() & 0x7FF))))) {
+                        int targetWord = (evo.getTo().getBaseNumber() == (raw.target() & 0x7FF))
                                 ? raw.target() : evo.getTo().getNumber();
                         int paramWord = (raw.method() == 34 || raw.method() == 45)
                                 ? ((raw.extraInfo() & 0xFF00) | (evo.getExtraInfo() & 0xFF))
@@ -4186,6 +4233,28 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
     }
 
     @Override
+    public Map<Integer, String> getItemDescriptions() {
+        Map<Integer, String> out = new LinkedHashMap<>();
+        try {
+            int offset = romEntry.getIntValue("ItemDescriptionsTextOffset");
+            if (offset <= 0) return out;
+            List<String> descs = getStrings(false, offset);
+            if (descs == null) return out;
+            for (int i = 1; i < descs.size(); i++) {
+                String d = descs.get(i);
+                if (d == null) continue;
+                String clean = d.replace("\\xFFFE", " ").replace("\\xFFFF", " ").replace("\\n", " ")
+                        .replace('\n', ' ').replace('\r', ' ').replaceAll("\\s+", " ").trim();
+                if (!clean.isEmpty() && !clean.equals("???") && !clean.equals("---")) {
+                    out.put(i, clean);
+                }
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return out;
+    }
+
+    @Override
     public void setFieldItems(List<Item> fieldItems) {
         checkFieldItemsTMsReplaceTMs(fieldItems);
 
@@ -4302,9 +4371,12 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
      * Protects Key Items, HMs, disallowed items, and Poke Balls (id 4, used in catching tutorials).
      */
     private void randomizeSafeScriptedNpcGifts(List<Item> fieldItems) {
-        if (scriptNarc == null || scriptNarc.files == null || fieldItems == null || fieldItems.isEmpty()) {
+        String mode = getNpcGiftItemsMode();
+        if ("off".equals(mode) || scriptNarc == null || scriptNarc.files == null || fieldItems == null || fieldItems.isEmpty()) {
             return;
         }
+        boolean doTms = "tms_only".equals(mode) || "all".equals(mode);
+        boolean doItems = "items_only".equals(mode) || "all".equals(mode);
         List<Item> tmPool = new ArrayList<>();
         List<Item> nonTmPool = new ArrayList<>();
         for (Item it : fieldItems) {
@@ -4350,6 +4422,11 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
             if (fileIdx == scriptFileNormal || fileIdx == scriptFileHidden) {
                 continue;
             }
+            // Added for YAO (17/12/2026): Boundless Black 2 script file 856 is the player's room Wii
+            // QoL menu (Infinite Rare Candy, Mints, Ability Capsules, etc.) and must never be modified.
+            if (boundlessProfile && fileIdx == 856) {
+                continue;
+            }
             byte[] scr = scriptNarc.files.get(fileIdx);
             if (scr == null || scr.length < 16) {
                 continue;
@@ -4373,15 +4450,28 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                     if (origId == 4) {
                         continue;
                     }
+                    // Added for YAO (17/12/2026): never randomize Boundless Black 2 QoL items
+                    // (Nature Mints 749-769, Ability Capsule 770, Ability Patch 771, Bottle Caps 811-812,
+                    // Infinite Rare Candy 887) in scripted gifts.
+                    if (boundlessProfile && ((origId >= 749 && origId <= 771)
+                            || origId == 811 || origId == 812 || origId == 887)) {
+                        continue;
+                    }
                     Item orig = items.get(origId);
                     if (orig == null || !orig.isAllowed()) {
                         continue;
                     }
                     Item replacement;
-                    if (orig.isTM() && !tmPool.isEmpty()) {
+                    if (orig.isTM()) {
+                        if (!doTms || tmPool.isEmpty()) {
+                            continue;
+                        }
                         replacement = tmPool.get(tmCursor % tmPool.size());
                         tmCursor++;
                     } else {
+                        if (!doItems) {
+                            continue;
+                        }
                         replacement = nonTmPool.get(rng.nextInt(nonTmPool.size()));
                     }
                     writeWord(scr, pos + 4, replacement.getId());

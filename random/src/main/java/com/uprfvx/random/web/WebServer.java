@@ -367,7 +367,16 @@ public final class WebServer {
                     sendJson(ex, 404, error("There is no guide for this run."));
                     return;
                 }
-                send(ex, 200, "text/html; charset=utf-8", Files.readAllBytes(guide.toPath()));
+                String page = query.getOrDefault("page", "hub");
+                java.nio.file.Path target = switch (page) {
+                    case "pokedex" -> com.uprfvx.random.yao.guide.HtmlGuideWriter.pokedexPath(guide.toPath());
+                    case "tracker" -> com.uprfvx.random.yao.guide.HtmlGuideWriter.trackerPath(guide.toPath());
+                    default -> guide.toPath();
+                };
+                if (!Files.isRegularFile(target)) {
+                    target = guide.toPath();
+                }
+                send(ex, 200, "text/html; charset=utf-8", Files.readAllBytes(target));
             }
             case "/api/job/spoilers" -> {
                 JobRunner.Job job = jobs.get(query.get("id"));

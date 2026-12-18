@@ -114,6 +114,7 @@ public class ItemRandomizer extends Randomizer {
             combined.add((item.isTM() ? tms : nonTMs).pop());
         }
 
+        romHandler.setNpcGiftItemsMode(settings.getYaoSettings().getNpcGiftItemsMode());
         romHandler.setFieldItems(combined);
         fieldChangesMade = true;
     }

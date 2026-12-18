@@ -1,0 +1,1206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pokemon Randomizer YAO Pokedex</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff4a3d'/%3E%3Cstop offset='1' stop-color='%238b6bff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='28' fill='%2306070d' stroke='url(%23g)' stroke-width='4'/%3E%3Cpath d='M5 32a27 27 0 0 1 54 0z' fill='url(%23g)'/%3E%3Crect x='5' y='29' width='54' height='6' fill='%2306070d'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%2306070d' stroke='url(%23g)' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #06070d; --bg2: #0b0d18;
+    --panel: rgba(15, 18, 34, 0.84); --panel-hi: rgba(26, 31, 58, 0.92);
+    --line: rgba(124, 146, 255, 0.16); --line-hi: rgba(124, 146, 255, 0.38);
+    --text: #e9edff; --muted: #8f98c2; --faint: #5d6590;
+    --cyan: #26e6ff; --amber: #ffc94a; --violet: #8b6bff;
+    --accent: #ff4a3d; --accent-dim: rgba(255, 74, 61, 0.14);
+    --led: #35e38a; --led-dim: rgba(53, 227, 138, 0.16);
+    --radius: 16px;
+    --font: "Inter", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --display: "Chakra Petch", "Inter", sans-serif;
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #eef1fb; --bg2: #e4e9f8;
+    --panel: rgba(255, 255, 255, 0.88); --panel-hi: rgba(255, 255, 255, 0.98);
+    --line: rgba(80, 96, 190, 0.2); --line-hi: rgba(80, 96, 190, 0.45);
+    --text: #141833; --muted: #55608f; --faint: #8890b8;
+    --cyan: #0a8fb5; --amber: #a56a00; --violet: #5a3fe0;
+    --accent: #b72b22; --accent-dim: rgba(183, 43, 34, 0.1);
+    --led: #0d713e; --led-dim: rgba(13, 113, 62, 0.14);
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; }
+  html, body { margin: 0; padding: 0; overflow-x: clip; min-height: 100vh; display: flex; flex-direction: column; scroll-behavior: smooth; }
+  body {
+    font-family: var(--font);
+    background: radial-gradient(1100px 650px at 80% -10%, rgba(139, 107, 255, 0.16), transparent 60%),
+                radial-gradient(850px 550px at -10% 18%, rgba(38, 230, 255, 0.09), transparent 60%), var(--bg);
+    color: var(--text); font-size: 14.5px; line-height: 1.5;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    background: color-mix(in srgb, var(--bg2) 94%, transparent);
+    backdrop-filter: blur(12px); border-bottom: 1px solid var(--line);
+  }
+  .topbar-inner {
+    max-width: 1260px; margin: 0 auto; padding: 12px 24px;
+    display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px;
+  }
+  @media (max-width: 960px) { .topbar-inner { grid-template-columns: 1fr; gap: 10px; } }
+  .brand-title { font-family: var(--display); font-size: 1.12rem; font-weight: 700; }
+  .brand-sub { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+  .header-center { display: flex; align-items: center; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .page-links { display: inline-flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 11px; border: 1px solid var(--line); }
+  .page-link { padding: 6px 14px; border-radius: 8px; font-size: 0.84rem; font-weight: 600; color: var(--muted); }
+  .page-link.active { background: var(--panel-hi); color: var(--text); border: 1px solid var(--line-hi); }
+
+  .omni-wrap { position: relative; flex: 1 1 240px; max-width: 360px; }
+  .omni-input { width: 100%; border: 1px solid var(--line-hi); background: var(--bg); color: var(--text); padding: 7px 12px 7px 34px; border-radius: 10px; font-size: 0.84rem; outline: none; }
+  .omni-ico { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .omni-drop { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 60; background: var(--bg2); border: 1px solid var(--line-hi); border-radius: 12px; padding: 6px; display: none; box-shadow: 0 12px 32px rgba(0,0,0,0.5); }
+  .omni-drop.open { display: grid; gap: 3px; }
+  .omni-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--text); font-size: 0.84rem; background: transparent; border: 0; cursor: pointer; text-align: left; width: 100%; }
+  .omni-item:hover { background: var(--panel-hi); }
+  .omni-left { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+  .omni-left img { width: 28px; height: 28px; image-rendering: pixelated; }
+
+  .top-right { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .spoiler-seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+  .sp-mode { border: 0; background: transparent; color: var(--muted); font-size: 0.74rem; font-weight: 600; padding: 5px 9px; border-radius: 7px; cursor: pointer; }
+  .sp-mode.active[data-mode="strict"] { background: var(--led-dim); color: var(--led); }
+  .sp-mode.active[data-mode="soft"] { background: rgba(38, 230, 255, 0.16); color: var(--cyan); }
+  .sp-mode.active[data-mode="off"] { background: rgba(255, 201, 74, 0.16); color: var(--amber); }
+  .btn-sm { padding: 6px 11px; border-radius: 9px; font-size: 0.78rem; font-weight: 600; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; }
+
+  .container { max-width: 1260px; width: 100%; margin: 0 auto; padding: 24px 24px 56px; flex: 1; }
+
+  /* REFINED POKEDEX FILTER BAR (structured labeled fields + live count + reset) */
+  .toolbar {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px 20px; margin-bottom: 20px; display: grid; gap: 14px;
+  }
+  .filter-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr; gap: 10px; align-items: end; }
+  @media (max-width: 960px) { .filter-grid { grid-template-columns: repeat(2, 1fr); } }
+  .f-field label { display: block; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+  .search-input { width: 100%; height: 38px; border: 1px solid var(--line-hi); background: var(--bg2); color: var(--text); padding: 0 13px; border-radius: 9px; font-size: 0.86rem; outline: none; }
+  .search-input:focus { border-color: var(--cyan); }
+  .sel { width: 100%; height: 38px; border: 1px solid var(--line); background: var(--bg2); color: var(--text); padding: 0 11px; border-radius: 9px; font-size: 0.83rem; cursor: pointer; }
+  .toolbar-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--line); }
+  .chip-group { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: var(--bg2); color: var(--muted); font-size: 0.78rem; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+  .chip.active { background: var(--accent-dim); border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--text); }
+
+  .dex-index { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 960px) { .dex-index { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 600px) { .dex-index { grid-template-columns: 1fr; } }
+  .dex-tile {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 15px 16px; cursor: pointer; transition: all 140ms ease;
+    display: flex; flex-direction: column; gap: 10px; text-align: left; color: var(--text); height: 100%;
+  }
+  .dex-tile:hover { border-color: var(--cyan); transform: translateY(-2px); }
+  .dex-tile-top { display: flex; align-items: center; justify-content: space-between; }
+  .dex-tile-mid { display: flex; align-items: center; gap: 14px; }
+  .dex-tile-mid img { width: 64px; height: 64px; image-rendering: pixelated; object-fit: contain; }
+  .dex-tile-name { font-family: var(--display); font-size: 1.06rem; font-weight: 700; margin-bottom: 5px; }
+  .dex-tile-loc { margin-top: auto; font-size: 0.75rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+
+  .back-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  .back-btn { border: 1px solid var(--line-hi); background: var(--panel-hi); color: var(--text); font-family: var(--display); font-size: 0.9rem; font-weight: 700; padding: 8px 14px; border-radius: 10px; cursor: pointer; }
+
+  .wiki-layout { display: grid; grid-template-columns: 1fr 360px; gap: 22px; align-items: start; }
+  @media (max-width: 960px) { .wiki-layout { grid-template-columns: 1fr; } .infobox { order: -1; } }
+  .article-main { display: grid; gap: 18px; }
+  .wiki-sec { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; }
+  .wiki-h2 { font-family: var(--display); font-size: 1.14rem; font-weight: 700; margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
+  /* PERFECTLY CENTERED WIKIDEX INFOBOX SPRITE + CENTERED NORMAL/SHINY */
+  .infobox { background: var(--panel); border: 1px solid var(--line-hi); border-radius: var(--radius); overflow: hidden; }
+  .infobox-hdr { background: var(--panel-hi); padding: 15px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; }
+  .infobox-stage {
+    padding: 28px 20px 20px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    background: radial-gradient(circle at 50% 42%, rgba(124, 146, 255, 0.22), transparent 68%), var(--bg2);
+    border-bottom: 1px solid var(--line);
+  }
+  .infobox-stage img {
+    display: block; margin: 0 auto;
+    width: 144px; height: 144px; image-rendering: pixelated; object-fit: contain;
+    filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.45));
+  }
+  .stage-btns { display: flex; justify-content: center; gap: 8px; width: 100%; }
+
+  .info-tbl { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+  .info-tbl th { text-align: left; color: var(--muted); font-weight: 600; padding: 11px 16px; border-bottom: 1px solid var(--line); width: 34%; vertical-align: middle; }
+  .info-tbl td { padding: 11px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .info-tbl tr:last-child th, .info-tbl tr:last-child td { border-bottom: 0; }
+
+  /* EVOLUTION CHAIN (below Base Stats, NO Megas as evolutions!) */
+  .evo-stage-row { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; padding: 8px 4px; }
+  .evo-node {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 12px 18px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--line); min-width: 132px;
+  }
+  .evo-node.current { border-color: var(--cyan); background: var(--panel-hi); }
+  .evo-node img { width: 68px; height: 68px; image-rendering: pixelated; object-fit: contain; }
+  .evo-trigger {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 8px 12px; border-radius: 10px; background: var(--bg2); border: 1px dashed var(--line-hi);
+    font-family: var(--mono); font-size: 0.74rem; color: var(--cyan);
+  }
+  .evo-trigger img { width: 28px; height: 28px; image-rendering: pixelated; }
+
+  /* CLEAN HORIZONTAL WIKIDEX / PKMN.HELP DEFENSIVE TYPE EFFECTIVENESS ROWS */
+  .eff-rows { display: grid; gap: 8px; }
+  .eff-line {
+    background: var(--bg2); border: 1px solid var(--line); border-radius: 11px;
+    padding: 10px 14px; display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 12px;
+  }
+  .eff-pill { font-family: var(--mono); font-size: 0.78rem; font-weight: 700; text-align: center; padding: 4px 8px; border-radius: 6px; }
+  .ep-4 { background: rgba(255, 74, 61, 0.24); color: #ff7a70; }
+  .ep-2 { background: rgba(255, 201, 74, 0.18); color: var(--amber); }
+  .ep-h { background: rgba(53, 227, 138, 0.16); color: var(--led); }
+  .ep-0 { background: rgba(38, 230, 255, 0.16); color: var(--cyan); }
+  .eff-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .top-arrow { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line-hi); color: var(--text); font-family: var(--mono); font-size: 0.76rem; font-weight: 700; cursor: pointer; }
+  .top-arrow:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  /* TM COMPATIBILITY CARD ON POKEDEX */
+  .tm-compat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  @media (max-width: 760px) { .tm-compat-grid { grid-template-columns: repeat(2, 1fr); } }
+  .tm-compat-item {
+    display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 10px;
+    background: var(--bg2); border: 1px solid var(--line); font-size: 0.82rem;
+  }
+  .tm-compat-item img { width: 26px; height: 26px; image-rendering: pixelated; }
+
+  .t-badge { display: inline-block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 3px 8px; border-radius: 5px; color: #fff; }
+  .t-fire { background: #d9531e; } .t-water { background: #2674d6; } .t-grass { background: #2e8b43; }
+  .t-electric { background: #b58400; } .t-ice { background: #2c8f99; } .t-fighting { background: #b22d26; }
+  .t-poison { background: #8c3799; } .t-ground { background: #a8792c; } .t-flying { background: #5a6fd6; }
+  .t-psychic { background: #d6366b; } .t-bug { background: #758f1c; } .t-rock { background: #8a7838; }
+  .t-ghost { background: #5e4b8b; } .t-dragon { background: #563fd6; } .t-dark { background: #4a3f38; }
+  .t-steel { background: #5e6d7d; } .t-fairy { background: #c24b8a; } .t-normal { background: #6f7068; }
+
+  .tag-van { font-family: var(--mono); font-size: 0.68rem; padding: 2px 7px; border-radius: 5px; background: var(--led-dim); color: var(--led); }
+  .tag-chg { font-family: var(--mono); font-size: 0.68rem; padding: 2px 7px; border-radius: 5px; background: var(--accent-dim); color: var(--accent); }
+  .tbl { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+  .tbl th { text-align: left; font-size: 0.72rem; text-transform: uppercase; color: var(--muted); padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  .tbl td { padding: 8px; border-bottom: 1px solid var(--line); }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .bar-bg { height: 9px; border-radius: 5px; background: var(--bg2); overflow: hidden; min-width: 130px; }
+  .bar-fg { height: 100%; border-radius: 5px; }
+
+  .spoiler-block { width: 100%; transition: filter 180ms ease, opacity 180ms ease; }
+  .spoiler-block.is-masked { filter: blur(10px); opacity: 0.4; user-select: none; pointer-events: none; }
+  .mini-btn { border: 1px solid var(--line-hi); background: var(--bg2); color: var(--text); font-size: 0.75rem; font-weight: 600; padding: 4px 11px; border-radius: 7px; cursor: pointer; }
+  .mini-btn.active { border-color: var(--cyan); color: var(--cyan); }
+  .hidden { display: none; }
+
+  .site-footer { border-top: 1px solid var(--line); background: var(--bg2); padding: 20px 24px; margin-top: auto; }
+  .footer-inner { max-width: 1260px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); }
+  .footer-links { display: flex; gap: 16px; }
+
+  .pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 0.78rem; color: var(--muted); flex-wrap: wrap; }
+  .evo-branch-col { display: flex; flex-direction: column; gap: 10px; }
+  .evo-branch-row { display: flex; align-items: center; gap: 14px; flex-wrap: nowrap; }
+  .evo-node { min-width: 118px; width: 118px; flex-shrink: 0; }
+  .evo-trigger { width: 168px; min-width: 168px; flex-shrink: 0; text-align: center; justify-content: center; }
+  .panel-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .panel-toolbar .search-input { flex: 1; min-width: 220px; max-width: 360px; }
+  .chip-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .f-chip { padding: 5px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: var(--bg2); border: 1px solid var(--line); color: var(--muted); cursor: pointer; }
+  .f-chip:hover { border-color: var(--cyan); color: var(--text); }
+  .f-chip.active { background: rgba(38,230,255,0.16); border-color: var(--cyan); color: var(--cyan); }
+  .alt-forms-block { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .alt-forms-title { font-family: var(--mono); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 10px; text-align: center; }
+  .alt-forms-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  .alt-form-card { width: 162px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; text-align: center; transition: border-color .15s, transform .15s; color: var(--text); }
+  .alt-form-card:hover { border-color: var(--cyan); transform: translateY(-1px); }
+  .alt-form-card.current { border-color: var(--cyan); background: color-mix(in srgb, var(--bg2) 84%, rgba(38,230,255,0.14)); }
+  .alt-form-card img.af-spr { width: 56px; height: 56px; image-rendering: pixelated; object-fit: contain; }
+  .alt-form-meta { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 0.7rem; color: var(--muted); }
+  .alt-form-meta img { width: 16px; height: 16px; image-rendering: pixelated; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  }
+  @media print {
+    .topbar, .site-footer, .subnav, .subtabs, .omni-wrap, .spoiler-seg, .btn-sm, .reveal-btn, .pager { display: none !important; }
+    .spoiler-block.is-masked, .spoiler-block.is-masked * { filter: none !important; opacity: 1 !important; }
+    body { background: #fff; color: #000; }
+  }
+
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div style="display:flex;align-items:center;gap:12px">
+      <svg class="yao-logo" width="32" height="32" viewBox="0 0 64 64" aria-hidden="true" style="flex-shrink:0"><defs><linearGradient id="yaoLg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff4a3d"/><stop offset=".55" stop-color="#ff8a66"/><stop offset="1" stop-color="#8b6bff"/></linearGradient></defs><circle cx="32" cy="32" r="27" fill="rgba(6,7,13,.6)" stroke="url(#yaoLg)" stroke-width="3.5"/><path d="M6 32a26 26 0 0 1 52 0z" fill="url(#yaoLg)"/><rect x="6" y="29.4" width="52" height="5.2" fill="#06070d"/><circle cx="32" cy="32" r="8.5" fill="#06070d" stroke="url(#yaoLg)" stroke-width="3"/><circle cx="32" cy="32" r="3.4" fill="url(#yaoLg)"/></svg>
+      <div>
+        <div class="brand-title">Pokemon Randomizer YAO</div>
+        <div class="brand-sub" id="brandSub">Pokédex</div>
+      </div>
+    </div>
+    <div class="header-center">
+      <nav class="page-links">
+        <a class="page-link" data-nav="hub" id="navHub" href="guide.html">Guide Hub</a>
+        <a class="page-link active" data-nav="pokedex" id="navDex" href="pokedex.html">Pokédex</a>
+        <a class="page-link" data-nav="tracker" id="navTrk" href="tracker.html">Tracker &amp; Trainers</a>
+      </nav>
+      <div class="omni-wrap">
+        <svg class="omni-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input class="omni-input" id="omniSearch" type="search" placeholder="Jump to any Pokemon...">
+        <div class="omni-drop" id="omniDrop"></div>
+      </div>
+    </div>
+    <div class="top-right">
+      <div class="spoiler-seg" role="group" aria-label="Spoiler mode">
+        <button class="sp-mode" data-mode="strict" id="spStrict" type="button">No-Spoiler</button>
+        <button class="sp-mode active" data-mode="soft" id="spSoft" type="button">Soft-Spoiler</button>
+        <button class="sp-mode" data-mode="off" id="spOff" type="button">Full</button>
+      </div>
+      <button class="btn-sm" id="langBtn" type="button">EN</button>
+      <button class="btn-sm" id="themeBtn" type="button">Light</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <section id="indexView">
+    <div class="toolbar">
+      <div class="filter-grid">
+        <div class="f-field"><label id="lblSearch">Search</label><input class="search-input" id="dexSearch" type="search" placeholder="Name, #, ability, or route..."></div>
+        <div class="f-field"><label id="lblT1">Type 1</label><select class="sel" id="type1Filter"></select></div>
+        <div class="f-field"><label id="lblT2">Type 2</label><select class="sel" id="type2Filter"></select></div>
+        <div class="f-field"><label id="lblAb">Ability</label><select class="sel" id="abFilter"></select></div>
+        <div class="f-field">
+          <label id="lblSort">Sort By</label>
+          <select class="sel" id="sortSel">
+            <option value="id" id="optId">Dex #</option>
+            <option value="bst" id="optBst">Highest BST</option>
+            <option value="atk" id="optAtk">Highest Atk</option>
+            <option value="spa" id="optSpa">Highest SpA</option>
+            <option value="spe" id="optSpe">Fastest</option>
+          </select>
+        </div>
+      </div>
+      <div class="toolbar-foot">
+        <div class="chip-group">
+          <button class="chip active" data-cat="all" id="chAll">All</button>
+          <button class="chip" data-cat="normal" id="chStd">Standard</button>
+          <button class="chip" data-cat="mega" id="chMega">Megas</button>
+          <button class="chip" data-cat="regional" id="chReg">Regional Forms</button>
+          <button class="chip" data-cat="legendary" id="chLeg">Legendaries</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span id="dexCount" style="font-family:var(--mono);font-size:0.78rem;color:var(--muted)"></span>
+          <button class="mini-btn" id="resetDexBtn" type="button">Reset</button>
+        </div>
+      </div>
+    </div>
+    <div class="dex-index" id="dexGrid"></div>
+    <div class="pager" id="dexPager"></div>
+  </section>
+
+  <section id="detailView" class="hidden"></section>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span id="footerMeta"></span>
+    <div class="footer-links" style="align-items:center">
+      <a href="https://pokerandom-yao.chengo.dev" target="_blank" rel="noopener">Wiki</a>
+      <a href="https://github.com/ch3ngo/pokemon-randomizer-yao" target="_blank" rel="noopener">GitHub</a>
+      <a data-nav="hub" id="footHub" href="guide.html">Guide Hub</a>
+      <a data-nav="tracker" id="footTrk" href="tracker.html">Tracker</a>
+      <button class="top-arrow" id="topArrowBtn" onclick="window.scrollTo({top:0,behavior:'smooth'})" type="button">↑ Top</button>
+    </div>
+  </div>
+</footer>
+
+<script>
+
+const DATA = /*__GUIDE_DATA__*/null;
+const STRINGS_RAW = /*__GUIDE_STRINGS__*/null;
+const S_DICT = (STRINGS_RAW && STRINGS_RAW.strings) ? STRINGS_RAW.strings : {};
+const META = (DATA && DATA.meta) ? DATA.meta : {};
+const RAND = (DATA && DATA.randomized) ? DATA.randomized : {};
+const ORIG = (DATA && DATA.original) ? DATA.original : {};
+const GUIDE_ID = META.guideId || 'default';
+const LS_LANG = 'yao_guide_lang';
+const LS_THEME = 'yao_guide_theme';
+const LS_SPOILER = 'yao_guide_spoiler_' + GUIDE_ID;
+const LS_TRACKER_STATE = 'yao_tracker_state_' + GUIDE_ID;
+const LS_TRACKER_SYNC = 'yao_tracker_sync_' + GUIDE_ID;
+
+let lang = localStorage.getItem(LS_LANG) || (META.lang === 'es' ? 'es' : 'en');
+if (lang !== 'en' && lang !== 'es') lang = 'en';
+let spoilerMode = localStorage.getItem(LS_SPOILER) || 'soft';
+if (localStorage.getItem(LS_THEME) === 'light') document.documentElement.dataset.theme = 'light';
+
+function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function locName(o) {
+  if (!o) return '';
+  if (lang === 'es' && o.ns) return o.ns;
+  if (lang === 'en' && o.ne) return o.ne;
+  return o.name || o.ne || o.ns || '';
+}
+function typeLabel(tp) {
+  if (!tp) return '';
+  const k = 'type' + String(tp).toUpperCase();
+  return (S_DICT[k] && S_DICT[k][lang]) ? S_DICT[k][lang] : (String(tp)[0] + String(tp).slice(1).toLowerCase());
+}
+function typeTitle(tp) {
+  const s = String(tp || '');
+  return s ? (s[0].toUpperCase() + s.slice(1).toLowerCase()) : '';
+}
+function catLabel(cat) {
+  if (!cat) return '';
+  const k = 'cat' + String(cat).toUpperCase();
+  return (S_DICT[k] && S_DICT[k][lang]) ? S_DICT[k][lang] : String(cat);
+}
+function placeLabel(w) {
+  if (!w) return '';
+  const pn = DATA && DATA.placeNames && w.tag ? DATA.placeNames[w.tag] : null;
+  if (pn) return lang === 'es' ? (pn[1] || pn[0]) : pn[0];
+  let name = w.name || '';
+  if (lang === 'es' && STRINGS_RAW && STRINGS_RAW.areaTerms) {
+    for (const pair of STRINGS_RAW.areaTerms) {
+      if (pair[0] && pair[1]) name = name.replace(pair[0], pair[1]);
+    }
+  }
+  return name;
+}
+
+const SP_R = new Map(), SP_O = new Map();
+(RAND.species || []).forEach(s => { if (s) SP_R.set(s.id, s); });
+(ORIG.species || []).forEach(s => { if (s) SP_O.set(s.id, s); });
+const MV_R = new Map(), MV_O = new Map();
+(RAND.moves || []).forEach(m => { if (m) MV_R.set(m.id, m); });
+(ORIG.moves || []).forEach(m => { if (m) MV_O.set(m.id, m); });
+const AB_R = new Map(), AB_O = new Map();
+(RAND.abilities || []).forEach(a => { if (a) AB_R.set(a.id, a); });
+(ORIG.abilities || []).forEach(a => { if (a) AB_O.set(a.id, a); });
+const IT_R = new Map(), IT_O = new Map();
+(RAND.items || []).forEach(i => { if (i) IT_R.set(i.id, i); });
+(ORIG.items || []).forEach(i => { if (i) IT_O.set(i.id, i); });
+
+function spName(id, orig) { const s = (orig ? SP_O : SP_R).get(id); return s ? locName(s) : ('#' + id); }
+function mvName(id, orig) { const m = (orig ? MV_O : MV_R).get(id); return m ? locName(m) : ('Move #' + id); }
+function abName(id, orig) { const a = (orig ? AB_O : AB_R).get(id); return a ? locName(a) : ('Ability #' + id); }
+function itName(id, orig) { const i = (orig ? IT_O : IT_R).get(id); return i ? locName(i) : ('Item #' + id); }
+
+const FALLBACK_SPR = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#181c2e" stroke="#6c7596" stroke-width="2"/><path d="M4 16h24" stroke="#6c7596" stroke-width="2"/><circle cx="16" cy="16" r="3.5" fill="#eef1ff" stroke="#6c7596" stroke-width="2"/></svg>');
+function slugClean(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/♀/g,'f').replace(/♂/g,'m').replace(/[^a-z0-9]+/g,'');
+}
+function spSlug(sp) {
+  if (!sp) return '';
+  const baseObj = SP_R.get(sp.baseId || sp.id) || sp;
+  let b = slugClean(baseObj.ne || baseObj.name || '');
+  const f = (sp.forme || '').toLowerCase();
+  let suf = '';
+  if (sp.mega || f.includes('mega')) {
+    if (f.includes('x') || ((sp.baseId === 6 || sp.baseId === 150) && sp.formeNum === 1)) suf = '-megax';
+    else if (f.includes('y') || ((sp.baseId === 6 || sp.baseId === 150) && sp.formeNum === 2)) suf = '-megay';
+    else suf = '-mega';
+  } else if (f.includes('alola')) suf = '-alola';
+  else if (f.includes('galar')) suf = '-galar';
+  else if (f.includes('hisui')) suf = '-hisui';
+  else if (f.includes('paldea-combat')) suf = '-paldeacombat';
+  else if (f.includes('paldea-blaze')) suf = '-paldeablaze';
+  else if (f.includes('paldea-aqua')) suf = '-paldeaaqua';
+  else if (f.includes('paldea')) suf = '-paldea';
+  else if (f.includes('gmax')) suf = '-gmax';
+  else if (f.includes('primal')) suf = '-primal';
+  else if (f.includes('origin')) suf = '-origin';
+  else if (f.includes('therian')) suf = '-therian';
+  else if (f.includes('black')) suf = '-black';
+  else if (f.includes('white')) suf = '-white';
+  else if (f.includes('sky')) suf = '-sky';
+  else if (f.includes('heat')) suf = '-heat';
+  else if (f.includes('wash')) suf = '-wash';
+  else if (f.includes('frost')) suf = '-frost';
+  else if (f.includes('fan')) suf = '-fan';
+  else if (f.includes('mow')) suf = '-mow';
+  else if (f.includes('attack')) suf = '-attack';
+  else if (f.includes('defense')) suf = '-defense';
+  else if (f.includes('speed')) suf = '-speed';
+  return b + suf;
+}
+function spSpriteUrl(sp, shiny) {
+  const s = typeof sp === 'number' ? SP_R.get(sp) : sp;
+  if (!s) return FALLBACK_SPR;
+  return 'https://play.pokemonshowdown.com/sprites/' + (shiny ? 'gen5-shiny/' : 'gen5/') + spSlug(s) + '.png';
+}
+function spFallbackUrl(sp, shiny) {
+  const s = typeof sp === 'number' ? SP_R.get(sp) : sp;
+  const bid = s ? (s.natId || s.baseId || s.id) : 0;
+  return bid > 0 ? ('https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/' + (shiny ? 'shiny/' : '') + bid + '.png') : FALLBACK_SPR;
+}
+function spOnErr(sp, shiny) {
+  const fb = spFallbackUrl(sp, shiny);
+  return `if(!this.dataset.fb){this.dataset.fb=1;this.src='${fb}';}else{this.onerror=null;this.src='${FALLBACK_SPR}';}`;
+}
+function itemSpriteUrl(item) {
+  const it = typeof item === 'number' ? IT_R.get(item) : item;
+  const nm = (it && (it.ne || it.name)) || '';
+  if (/^(tm|mt)\d+/i.test(nm)) return 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/tm-normal.png';
+  const slug = nm.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  return slug ? ('https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/' + slug + '.png') : FALLBACK_SPR;
+}
+function tmDiscUrl(typeStr) {
+  const t = String(typeStr || 'normal').toLowerCase();
+  return 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/tm-' + t + '.png';
+}
+const TRAINER_FALLBACK = 'https://play.pokemonshowdown.com/sprites/trainers/acetrainer.png';
+function trainerSpriteUrl(tr) {
+  const rawName = ((tr && tr.enName) ? (tr.enName + ' ') : '') + ((tr && (tr.ne || tr.name)) || '');
+  const nm = slugClean(rawName);
+  const cls = slugClean(((tr && tr.enClass) || '') + ' ' + ((tr && tr.tClass) || ''));
+  if (/(^|\s)n(\s|$|#)/i.test(rawName)) return 'https://play.pokemonshowdown.com/sprites/trainers/n.png';
+  const namedMap = {
+    // Gen 5 (EN + ES)
+    cheren:'cheren-gen5bw2', roxie:'roxie', hiedra:'roxie', burgh:'burgh', camus:'burgh',
+    elesa:'elesa-gen5bw2', camila:'elesa-gen5bw2', clay:'clay', yakon:'clay', skyla:'skyla', gerania:'skyla',
+    drayden:'drayden', lirio:'drayden', marlon:'marlon', ciprian:'marlon', iris:'iris-gen5bw2',
+    shauntal:'shauntal', anis:'shauntal', grimsley:'grimsley', aza:'grimsley', caitlin:'caitlin', catleya:'caitlin',
+    marshal:'marshal', lotto:'marshal', hugh:'hugh', matis:'hugh', colress:'colress', acromo:'colress',
+    ghetsis:'ghetsis', ghechis:'ghetsis', alder:'alder', mirto:'alder',
+    bianca:'bianca-pwt', bel:'bianca-pwt', benga:'benga', guayo:'benga', zinzolin:'zinzolin', menadi:'zinzolin',
+    rood:'rood', rubeus:'rood', shadowtriad:'shadowtriad', triosombrio:'shadowtriad',
+    // Gen 1 (EN + ES)
+    brock:'brock-gen3', misty:'misty-gen3', ltsurge:'ltsurge-gen3', erika:'erika-gen3', koga:'koga-gen3',
+    sabrina:'sabrina-gen3', blaine:'blaine-gen3', giovanni:'giovanni-gen3', lorelei:'lorelei-gen3',
+    bruno:'bruno-gen3', agatha:'agatha-gen3', lance:'lance-gen3', blue:'blue-gen3', azul:'blue-gen3', red:'red-gen3', rojo:'red-gen3',
+    // Gen 2 (EN + ES)
+    falkner:'falkner', pegaso:'falkner', bugsy:'bugsy', anton:'bugsy', whitney:'whitney', blanca:'whitney',
+    morty:'morty', morti:'morty', chuck:'chuck', anibal:'chuck', jasmine:'jasmine', yasmina:'jasmine',
+    pryce:'pryce', fredo:'pryce', clair:'clair', debora:'clair', silver:'silver', plata:'silver',
+    will:'will', mento:'will', karen:'karen',
+    // Gen 3 (EN + ES)
+    roxanne:'roxanne', petra:'roxanne', brawly:'brawly', marcial:'brawly', wattson:'wattson', erico:'wattson',
+    flannery:'flannery', candela:'flannery', norman:'norman', winona:'winona', alana:'winona',
+    tate:'tate', liza:'liza', wallace:'wallace', plubio:'wallace', juan:'juan', galano:'juan',
+    steven:'steven', maximo:'steven', sidney:'sidney', phoebe:'phoebe-gen3', glacia:'glacia', drake:'drake-gen3',
+    archie:'archie-gen3', aquiles:'archie-gen3', maxie:'maxie-gen3', magno:'maxie-gen3', wally:'wally', blasco:'wally',
+    // Gen 4 (EN + ES)
+    roark:'roark', roco:'roark', gardenia:'gardenia', maylene:'maylene', brega:'maylene',
+    crasherwake:'crasherwake', mananti:'crasherwake', fantina:'fantina', byron:'byron', aceron:'byron',
+    candice:'candice', inverna:'candice', volkner:'volkner', lectro:'volkner',
+    cynthia:'cynthia', cintia:'cynthia', aaron:'aaron', alecran:'aaron', bertha:'bertha', gaia:'bertha',
+    flint:'flint', fausto:'flint', lucian:'lucian', delos:'lucian', cyrus:'cyrus', helio:'cyrus', barry:'barry', israel:'barry',
+    // Gen 6 (EN + ES)
+    viola:'viola', violeta:'viola', grant:'grant', lino:'grant', korrina:'korrina', corelia:'korrina',
+    ramos:'ramos', amaro:'ramos', clemont:'clemont', lem:'clemont', valerie:'valerie', valeria:'valerie',
+    olympia:'olympia', astrid:'olympia', wulfric:'wulfric', edel:'wulfric', diantha:'diantha', dianta:'diantha',
+    shauna:'shauna', xana:'shauna', tierno:'tierno', beni:'tierno', trevor:'trevor', trovato:'trevor',
+    calem:'calem', kalm:'calem', serena:'serena', lysandre:'lysandre', lyson:'lysandre',
+    // Gen 7 (EN + ES)
+    hala:'hala', kundan:'hala', olivia:'olivia', mayla:'olivia', nanu:'nanu', denio:'nanu', hapu:'hapu', hela:'hapu',
+    guzma:'guzma', guzman:'guzma', lusamine:'lusamine', samina:'lusamine', kukui:'kukui', hau:'hau', tilo:'hau', gladion:'gladion', gladio:'gladion'
+  };
+  for (const k of Object.keys(namedMap)) {
+    if (nm.includes(k)) return 'https://play.pokemonshowdown.com/sprites/trainers/' + namedMap[k] + '.png';
+  }
+  const classMap = {
+    // Spanish + English trainer classes
+    eqplasma:'plasmagrunt', teamplasma:'plasmagrunt', plasma:'plasmagrunt',
+    joven:'youngster-gen4dp', youngster:'youngster-gen4dp',
+    chica:'lass-gen4dp', lass:'lass-gen4dp',
+    escolar:'schoolkid-gen4dp', schoolkid:'schoolkid-gen4dp',
+    preescolar:'preschooler', preschooler:'preschooler',
+    montanero:'hiker-gen4', hiker:'hiker-gen4',
+    pescador:'fisherman-gen4', fisherman:'fisherman-gen4',
+    operario:'worker', worker:'worker',
+    karateka:'blackbelt-gen4dp', blackbelt:'blackbelt-gen4dp',
+    luchadora:'battlegirl-gen4', battlegirl:'battlegirl-gen4',
+    veterano:'veteran', veteran:'veteran', entrenjefe:'veteran',
+    veterana:'veteranf', veteranf:'veteranf',
+    mochilero:'backpacker', backpacker:'backpacker',
+    mochilera:'backpackerf', backpackerf:'backpackerf',
+    medium:'psychic-gen4', psychic:'psychic-gen4',
+    cientifico:'scientist-gen4dp', scientist:'scientist-gen4dp',
+    guitarrista:'guitarist-gen4', guitarist:'guitarist-gen4',
+    pokefan:'pokefan-gen4',
+    pokemonranger:'pokemonranger', ranger:'pokemonranger',
+    entrenadora:'acetrainerf', acetrainerf:'acetrainerf',
+    entrenador:'acetrainer', entreguay:'acetrainer', acetrainer:'acetrainer',
+    nadador:'swimmer-gen4dp', swimmer:'swimmer-gen4dp', nadadora:'swimmerf-gen4dp',
+    criador:'pokemonbreeder-gen4', breeder:'pokemonbreeder-gen4',
+    enfermera:'nurse', doctor:'doctor', medico:'doctor',
+    ciclista:'cyclist-gen4', cyclist:'cyclist-gen4',
+    gemelas:'twins-gen4dp', twins:'twins-gen4dp',
+    dama:'lady-gen4', lady:'lady-gen4', caballero:'gentleman-gen4dp', gentleman:'gentleman-gen4dp',
+    camarero:'waiter-gen4dp', waiter:'waiter-gen4dp', camarera:'waitress-gen4', waitress:'waitress-gen4',
+    piloto:'pilot', policia:'policeman-gen4', policeman:'policeman-gen4',
+    lider:'acetrainer', altomando:'veteran', campeon:'acetrainer', campeona:'acetrainerf',
+    rival:'hugh', kahuna:'hala', janitor:'janitor', clerk:'clerk', roughneck:'roughneck',
+    nurseryaide:'nurseryaide', gamefreak:'acetrainer', teamgalactic:'galacticgrunt'
+  };
+  for (const k of Object.keys(classMap)) {
+    if (cls.includes(k)) return 'https://play.pokemonshowdown.com/sprites/trainers/' + classMap[k] + '.png';
+  }
+  return TRAINER_FALLBACK;
+}
+function trainerOnErr() {
+  return `if(!this.dataset.fb){this.dataset.fb=1;this.src='${TRAINER_FALLBACK}';}else{this.onerror=null;this.src='${FALLBACK_SPR}';}`;
+}
+function pageHref(kind, hash) {
+  const h = hash ? ('#' + hash) : '';
+  if (location.protocol.startsWith('http') && location.pathname.endsWith('/api/job/guide')) {
+    const p = new URLSearchParams(location.search);
+    p.set('page', kind);
+    return location.pathname + '?' + p.toString() + h;
+  }
+  const links = META.links || {};
+  if (kind === 'hub') return (links.hub || 'guide.html') + h;
+  if (kind === 'pokedex') return (links.pokedex || 'pokedex.html') + h;
+  if (kind === 'tracker') return (links.tracker || 'tracker.html') + h;
+  return h || '#';
+}
+function wireNavLinks() {
+  document.querySelectorAll('a[data-nav="hub"]').forEach(a => a.href = pageHref('hub'));
+  document.querySelectorAll('a[data-nav="pokedex"]').forEach(a => a.href = pageHref('pokedex'));
+  document.querySelectorAll('a[data-nav="tracker"]').forEach(a => a.href = pageHref('tracker'));
+  const rom = META.rom || 'Pokemon Randomizer YAO';
+  const ver = META.version || '1.4.0';
+  const seed = META.seed != null ? META.seed : '';
+  const dt = META.date || '';
+  document.querySelectorAll('.brand-title').forEach(el => el.textContent = rom);
+  const foot = document.getElementById('footerMeta');
+  if (foot) foot.innerHTML = '<strong>Pokemon Randomizer YAO</strong> v' + esc(ver) + ' by <strong>ch3ngo</strong> · ' + esc(rom) + (seed ? ' (' + (lang==='es'?'Semilla':'Seed') + ' ' + esc(seed) + ')' : '') + (dt ? ' · ' + esc(dt) : '');
+}
+function moveEffectSummary(m) {
+  if (!m) return '';
+  const parts = [];
+  if (m.hits) parts.push((lang==='es'?'Golpea ':'Hits ') + m.hits[0] + '-' + m.hits[1] + 'x');
+  if (m.pri) parts.push((lang==='es'?'Prioridad ':'Priority ') + (m.pri > 0 ? '+' + m.pri : m.pri));
+  if (m.recoil) parts.push((lang==='es'?'Retroceso ':'Recoil ') + Math.abs(m.recoil) + '%');
+  if (m.drain) parts.push((lang==='es'?'Drena ':'Drains ') + Math.abs(m.drain) + '%');
+  if (m.flinch) parts.push(m.flinch + '% ' + (lang==='es'?'retroceso':'flinch'));
+  if (m.status) parts.push(m.status + '% ' + (lang==='es'?'estado':'status'));
+  (m.flags || []).forEach(f => {
+    const enMap = {contact:'Contact',sound:'Sound',punch:'Punch',charge:'2-turn',recharge:'Recharge',trap:'Traps',highCrit:'High crit'};
+    const esMap = {contact:'Contacto',sound:'Sonido',punch:'Puno',charge:'2 turnos',recharge:'Recarga',trap:'Atrapa',highCrit:'Critico alto'};
+    parts.push((lang==='es'?esMap:enMap)[f] || f);
+  });
+  return parts.join(' · ') || (catLabel(m.cat) + (m.power ? (' · ' + m.power + ' BP') : ''));
+}
+function evoText(e) {
+  if (!e) return '';
+  const k = 'evo' + e.type;
+  let tpl = (S_DICT[k] && S_DICT[k][lang]) ? S_DICT[k][lang] : (e.type || 'Evolve');
+  let x = e.x || String(e.extra || '');
+  if (e.xk === 'item') x = itName(Number(e.extra));
+  else if (e.xk === 'move') x = mvName(Number(e.extra));
+  else if (e.xk === 'species') x = spName(Number(e.extra));
+  return tpl.replace(/\{x\}/g, x);
+}
+function getRealEff(atkUpper, defUpper) {
+  const tc = RAND.typeChart;
+  if (!tc || !tc.types || !tc.matrix) return 1;
+  const ai = tc.types.indexOf(atkUpper), di = tc.types.indexOf(defUpper);
+  return (ai >= 0 && di >= 0) ? tc.matrix[ai][di] : 1;
+}
+function methodLabel(m) {
+  const k = 'm_' + String(m || '').toLowerCase();
+  if (S_DICT[k] && S_DICT[k][lang]) return S_DICT[k][lang];
+  const fallback = {
+    grass: lang==='es'?'Hierba':'Grass', darkgrass: lang==='es'?'Hierba Oscura':'Dark Grass',
+    rustling: lang==='es'?'Hierba Agitada':'Rustling Grass', surf: 'Surf',
+    surfspots: lang==='es'?'Surf (Burbujas)':'Surfing Spots', fish: lang==='es'?'Pesca':'Fishing',
+    fishspots: lang==='es'?'Pesca (Burbujas)':'Fishing Spots', cave: lang==='es'?'Cueva':'Cave',
+    walk: lang==='es'?'Suelo':'Walking', headbutt: lang==='es'?'Golpe Cabeza':'Headbutt',
+    rocksmash: lang==='es'?'Golpe Roca':'Rock Smash', horde: lang==='es'?'Horda':'Horde'
+  };
+  return fallback[String(m || '').toLowerCase()] || String(m || (lang==='es'?'Salvaje':'Wild'));
+}
+const BW2_STORY_PATTERNS = [
+  /aspertia|engobe/, /route 19|ruta 19/, /floccesy town|pueblo ocre/, /route 20|ruta 20/,
+  /floccesy ranch|rancho ocre/, /virbank city|ciudad hormig/, /virbank complex|poligono hormig/,
+  /castelia sewers|cloacas porcelana/, /castelia|porcelana/, /relic passage|pasadizo ancestral/,
+  /route 4\b|ruta 4\b/, /desert resort|zona desierto/, /relic castle|castillo ancestral/,
+  /nimbasa|mayolica/, /route 16|ruta 16/, /lostlorn|bosque perdidos/, /route 5\b|ruta 5\b/,
+  /driftveil|fayenza/, /route 6\b|ruta 6\b/, /mistralton cave|cueva loza/, /chargestone|electrorroca/,
+  /mistralton|ciudad loza/, /route 7\b|ruta 7\b/, /celestial tower|torre de los cielos/,
+  /strange house|casa extrana/, /reversal mountain|montana reversa/, /undella|arenisca/,
+  /route 13|ruta 13/, /route 14|ruta 14/, /abundant shrine|santuario abundancia/,
+  /route 12|ruta 12/, /village bridge|puente villa/, /route 11|ruta 11/, /opelucid|caolin/,
+  /route 9\b|ruta 9\b/, /marine tube|acuatunel/, /humilau|marga/, /route 22|ruta 22/,
+  /seaside cave|cueva costera/, /route 21|ruta 21/, /giant chasm|boquete gigante/,
+  /route 23|ruta 23/, /victory road|calle victoria/
+];
+function storyRankOfPlace(w) {
+  const txt = String(placeLabel(w) || (w && w.name) || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  for (let i = 0; i < BW2_STORY_PATTERNS.length; i++) {
+    if (BW2_STORY_PATTERNS[i].test(txt)) return i + 1;
+  }
+  return (w && w.ord && w.ord < 100000) ? (500 + w.ord) : 100000;
+}
+function wildMinLevel(w) {
+  let grassMin = 999, anyMin = 999;
+  if (!w || !Array.isArray(w.tables)) return 999;
+  w.tables.forEach(tb => {
+    const isLand = /^(grass|darkgrass|cave|walk|rustling)$/i.test(tb.m || '');
+    (tb.mons || []).forEach(r => {
+      if (Array.isArray(r) && r[1] > 0) {
+        if (r[1] < anyMin) anyMin = r[1];
+        if (isLand && r[1] < grassMin) grassMin = r[1];
+      }
+    });
+  });
+  return grassMin < 999 ? grassMin : anyMin;
+}
+function sortedWildList(list) {
+  return (list || []).map((w, origIdx) => ({ w, origIdx, rank: storyRankOfPlace(w), minLv: wildMinLevel(w) }))
+    .filter(x => x.w && Array.isArray(x.w.tables) && x.w.tables.length > 0)
+    .sort((a, b) => (a.rank - b.rank) || (a.minLv - b.minLv) || (a.origIdx - b.origIdx));
+}
+function wildRowsOf(w) {
+  const out = [];
+  if (!w || !Array.isArray(w.tables)) return out;
+  w.tables.forEach(tb => {
+    const meth = methodLabel(tb.m) + (tb.v ? (' (' + tb.v + ')') : '');
+    (tb.mons || []).forEach(row => {
+      if (!Array.isArray(row) || !row[0]) return;
+      const [species, minLv, maxLv, minRate, maxRate] = row;
+      const rate = minRate != null ? (maxRate != null && maxRate !== minRate ? (minRate + '-' + maxRate + '%') : (minRate + '%')) : '';
+      out.push({ species, min: minLv || 1, max: maxLv || minLv || 1, rate, method: meth });
+    });
+  });
+  return out;
+}
+
+
+const DEX_UI = {
+  en: {
+    navHub:'Guide Hub', navDex:'Pokédex', navTrk:'Tracker & Trainers',
+    jumpPh:'Jump to any Pokemon...', spStrict:'No-Spoiler', spSoft:'Soft-Spoiler', spOff:'Full',
+    light:'Light', dark:'Dark', top:'↑ Top',
+    search:'Search', searchPh:'Name, #, ability, or route...', t1:'Type 1', t2:'Type 2', ab:'Ability', sort:'Sort By', any:'Any',
+    optId:'Dex #', optBst:'Highest BST', optAtk:'Highest Atk', optSpa:'Highest SpA', optSpe:'Fastest',
+    chAll:'All', chStd:'Standard', chMega:'Megas', chReg:'Regional Forms', chLeg:'Legendaries', reset:'Reset',
+    showing:'Showing', of:'of', species:'species', locHidden:'Locations hidden (Spoiler)', notWild:'Not in wild grass',
+    back:'← Back to All Pokemon', openChart:'Open Type Chart Calculator →',
+    baseStats:'Base Stats', changed:'Changed', vanilla:'Vanilla', stat:'Stat', base:'Base', bar:'Bar', lv50:'Lv 50 Max',
+    evoChain:'Evolution Chain', family:'Species Family', noEvos:'Does not evolve.',
+    defEff:'Defensive Type Effectiveness', weak4:'4x Weak', weak2:'2x Weak', resH:'1/2x Resist', resQ:'1/4x Resist', imm:'0x Immune',
+    where:'Where to Find', revealLoc:'Reveal Locations', hide:'Hide', loc:'Location', method:'Method', level:'Level', rate:'Rate',
+    learnset:'Level-Up Learnset', revealMv:'Reveal Learnset', move:'Move', type:'Type', cat:'Cat.', pwr:'Pwr', acc:'Acc', pp:'PP', eff:'Effect',
+    tmCompat:'TM & Tutor Compatibility', normal:'Normal', shiny:'Shiny', form:'Form', types:'Types', abilities:'Abilities', reveal:'Reveal',
+    catchRate:'Catch Rate', baseExp:'Base EXP', prev:'← Prev', next:'Next →', page:'Page'
+  },
+  es: {
+    navHub:'Guía Central', navDex:'Pokédex', navTrk:'Tracker y Entrenadores',
+    jumpPh:'Ir a cualquier Pokémon...', spStrict:'Sin Spoilers', spSoft:'Spoiler Suave', spOff:'Completo',
+    light:'Claro', dark:'Oscuro', top:'↑ Arriba',
+    search:'Buscar', searchPh:'Nombre, #, habilidad o ruta...', t1:'Tipo 1', t2:'Tipo 2', ab:'Habilidad', sort:'Ordenar por', any:'Todos',
+    optId:'N. Dex', optBst:'Mayor BST', optAtk:'Mayor Ataque', optSpa:'Mayor At. Esp.', optSpe:'Más Rápido',
+    chAll:'Todos', chStd:'Estándar', chMega:'Megas', chReg:'Formas Regionales', chLeg:'Legendarios', reset:'Limpiar',
+    showing:'Mostrando', of:'de', species:'especies', locHidden:'Ubicación oculta (Spoiler)', notWild:'No aparece salvaje',
+    back:'← Volver a la Pokédex', openChart:'Abrir Tabla de Tipos →',
+    baseStats:'Estadísticas Base', changed:'Cambiado', vanilla:'Original', stat:'Stat', base:'Base', bar:'Barra', lv50:'Máx Nv 50',
+    evoChain:'Cadena Evolutiva', family:'Familia', noEvos:'No evoluciona.',
+    defEff:'Efectividad Defensiva', weak4:'Débil 4x', weak2:'Débil 2x', resH:'Resiste 1/2x', resQ:'Resiste 1/4x', imm:'Inmune 0x',
+    where:'Dónde Encontrarlo', revealLoc:'Ver Ubicaciones', hide:'Ocultar', loc:'Lugar', method:'Método', level:'Nivel', rate:'Ratio',
+    learnset:'Movimientos por Nivel', revealMv:'Ver Movimientos', move:'Movimiento', type:'Tipo', cat:'Cat.', pwr:'Pot.', acc:'Prec.', pp:'PP', eff:'Efecto',
+    tmCompat:'Compatibilidad de MTs y Tutores', normal:'Normal', shiny:'Shiny', form:'Forma', types:'Tipos', abilities:'Habilidades', reveal:'Revelar',
+    catchRate:'Ratio Captura', baseExp:'EXP Base', prev:'← Ant.', next:'Sig. →', page:'Página'
+  }
+};
+function T(k) { return (DEX_UI[lang] && DEX_UI[lang][k]) || DEX_UI.en[k] || k; }
+
+let activeSpId = null, showShiny = false, revealedSections = {}, dexPage = 1;
+const DEX_PAGE_SIZE = 36;
+
+// Precompute wild locations per species (both RAND and ORIG for Soft-Spoiler diffing)
+const WILD_LOCS = new Map(), ORIG_WILD_LOCS = new Map();
+function indexWild(list, map) {
+  sortedWildList(list).forEach(({ w }) => {
+    wildRowsOf(w).forEach(r => {
+      if (!map.has(r.species)) map.set(r.species, []);
+      map.get(r.species).push({ w, method: r.method, lv: r.min === r.max ? String(r.min) : (r.min + '-' + r.max), rate: r.rate || '--' });
+    });
+  });
+}
+indexWild(RAND.wild, WILD_LOCS);
+indexWild(ORIG.wild, ORIG_WILD_LOCS);
+const ANY_WILD_CHANGED = (RAND.wild || []).some((w, i) => JSON.stringify(w && w.tables) !== JSON.stringify(ORIG.wild && ORIG.wild[i] && ORIG.wild[i].tables));
+
+// Precompute reverse non-Mega evolution map for walking to root of any evolution family
+const PRE_EVO_MAP = new Map();
+(RAND.species || []).forEach(p => {
+  if (!p || p.mega) return;
+  (p.evos || []).forEach(e => {
+    const tgt = SP_R.get(e.to);
+    if (!tgt || tgt.mega) return;
+    if (!PRE_EVO_MAP.has(tgt.id)) PRE_EVO_MAP.set(tgt.id, []);
+    PRE_EVO_MAP.get(tgt.id).push({ from: p, edge: e });
+  });
+});
+
+function buildEvoChainHtml(sp) {
+  const focus = (sp.mega && SP_R.has(sp.baseId)) ? SP_R.get(sp.baseId) : sp;
+  // Walk up to roots (with cycle guard)
+  const roots = [];
+  const seenUp = new Set();
+  const stack = [focus];
+  while (stack.length) {
+    const cur = stack.pop();
+    if (!cur || seenUp.has(cur.id)) continue;
+    seenUp.add(cur.id);
+    const parents = (PRE_EVO_MAP.get(cur.id) || []).filter(x => !seenUp.has(x.from.id));
+    if (!parents.length) roots.push(cur);
+    else parents.forEach(x => stack.push(x.from));
+  }
+  const root = roots[0] || focus;
+  const familyBaseIds = new Set();
+  function collectFamily(node, seen) {
+    if (!node || seen.has(node.id)) return;
+    seen.add(node.id);
+    familyBaseIds.add(node.baseId || node.id);
+    (node.evos || []).forEach(e => { const t = SP_R.get(e.to); if (t && !t.mega) collectFamily(t, seen); });
+  }
+  collectFamily(root, new Set());
+  familyBaseIds.add(sp.baseId || sp.id);
+
+  const rootEvos = (root.evos || []).filter(e => { const t = SP_R.get(e.to); return t && !t.mega; });
+  let treeHtml = '';
+  if (!rootEvos.length) {
+    treeHtml = `<div style="color:var(--muted);font-size:0.86rem">${esc(T('noEvos'))}</div>`;
+  } else {
+    function nodeBtn(p) {
+      const isCur = p.id === sp.id;
+      return `<button class="evo-node ${isCur ? 'current' : ''}" data-jump="${p.id}" type="button" style="cursor:pointer"><img src="${esc(spSpriteUrl(p, false))}" onerror="${spOnErr(p, false)}" alt=""><strong>${esc(locName(p))}</strong></button>`;
+    }
+    function renderBranch(node, visited) {
+      const nextVisited = new Set(visited); nextVisited.add(node.id);
+      // Merge multiple evolution methods targeting the SAME species into ONE (e.g. "Moon Stone or Level 25")
+      const rawEvs = (node.evos || []).filter(e => { const t = SP_R.get(e.to); return t && !t.mega && !nextVisited.has(t.id); });
+      const byTarget = new Map();
+      rawEvs.forEach(e => {
+        if (!byTarget.has(e.to)) byTarget.set(e.to, []);
+        const txt = evoText(e);
+        const arr = byTarget.get(e.to);
+        if (!arr.some(x => x.txt === txt)) arr.push({ e, txt });
+      });
+      const merged = [...byTarget.entries()].map(([toId, items]) => ({
+        toId,
+        tgt: SP_R.get(toId),
+        itemId: (items.find(x => x.e.xk === 'item') || {}).e ? Number(items.find(x => x.e.xk === 'item').e.extra) : null,
+        label: items.map(x => x.txt).join(lang === 'es' ? ' o ' : ' or ')
+      }));
+      if (!merged.length) return nodeBtn(node);
+      if (merged.length === 1) {
+        const m = merged[0];
+        return `${nodeBtn(node)}<div class="evo-trigger">${m.itemId ? `<img src="${esc(itemSpriteUrl(m.itemId))}" onerror="this.style.display='none'" alt="">` : ''}<span>${esc(m.label)}</span><span>-></span></div>${renderBranch(m.tgt, nextVisited)}`;
+      }
+      return `${nodeBtn(node)}<div class="evo-branch-col">${merged.map(m => `<div class="evo-branch-row"><div class="evo-trigger">${m.itemId ? `<img src="${esc(itemSpriteUrl(m.itemId))}" onerror="this.style.display='none'" alt="">` : ''}<span>${esc(m.label)}</span><span>-></span></div>${renderBranch(m.tgt, nextVisited)}</div>`).join('')}</div>`;
+    }
+    treeHtml = `<div class="evo-stage-row">${renderBranch(root, new Set())}</div>`;
+  }
+
+  // Mega Evolutions & Alternate Forms belonging to this evolution family
+  const altForms = (RAND.species || []).filter(p => p && familyBaseIds.has(p.baseId || p.id) && (p.mega || (p.forme && p.forme.length > 0)));
+  let altHtml = '';
+  if (altForms.length) {
+    const title = lang === 'es' ? 'Megaevoluciones y Formas Alternativas' : 'Mega Evolutions & Alternate Forms';
+    altHtml = `<div class="alt-forms-block"><div class="alt-forms-title">${esc(title)} (${altForms.length})</div><div class="alt-forms-grid">`
+      + altForms.map(af => `<button class="alt-form-card ${af.id === sp.id ? 'current' : ''}" data-jump="${af.id}" type="button">
+          <img class="af-spr" src="${esc(spSpriteUrl(af, false))}" onerror="${spOnErr(af, false)}" alt="">
+          <strong style="font-size:0.82rem">${esc(locName(af))}</strong>
+          <div>${(af.types||[]).map(tp => `<span class="t-badge t-${tp.toLowerCase()}">${esc(typeLabel(tp))}</span>`).join('')}</div>
+          ${af.megaItem ? `<span class="alt-form-meta"><img src="${esc(itemSpriteUrl(af.megaItem))}" onerror="this.style.display='none'" alt="">${esc(itName(af.megaItem))}</span>` : ''}
+        </button>`).join('')
+      + `</div></div>`;
+  }
+  return treeHtml + altHtml;
+}
+
+function bstOf(s) { return (s && s.stats) ? s.stats.reduce((a,b)=>a+b,0) : 0; }
+function statColor(v) { return v >= 120 ? '#35e38a' : v >= 95 ? '#26e6ff' : v >= 70 ? '#ffc94a' : '#ff4a3d'; }
+function isMasked(changed, key) { return spoilerMode === 'off' || revealedSections[key] ? false : spoilerMode === 'strict' ? true : changed; }
+function catOf(s) {
+  if (s.mega) return 'mega';
+  const f = (s.forme || '').toLowerCase();
+  if (f.includes('alola') || f.includes('galar') || f.includes('hisui') || f.includes('paldea')) return 'regional';
+  if (s.legendary) return 'legendary';
+  return 'normal';
+}
+
+function applyStaticLabels() {
+  wireNavLinks();
+  const cnt = (RAND.species || []).filter(Boolean).length;
+  document.getElementById('brandSub').textContent = `${T('navDex')} · ${cnt.toLocaleString()} ${T('species')}`;
+  document.getElementById('navHub').textContent = T('navHub');
+  document.getElementById('navDex').textContent = T('navDex');
+  document.getElementById('navTrk').textContent = T('navTrk');
+  document.getElementById('footHub').textContent = T('navHub');
+  document.getElementById('footTrk').textContent = T('navTrk');
+  document.getElementById('omniSearch').placeholder = T('jumpPh');
+  document.getElementById('spStrict').textContent = T('spStrict');
+  document.getElementById('spSoft').textContent = T('spSoft');
+  document.getElementById('spOff').textContent = T('spOff');
+  document.getElementById('langBtn').textContent = lang.toUpperCase();
+  document.getElementById('themeBtn').textContent = document.documentElement.dataset.theme === 'light' ? T('dark') : T('light');
+  document.getElementById('topArrowBtn').textContent = T('top');
+  document.getElementById('lblSearch').textContent = T('search');
+  document.getElementById('dexSearch').placeholder = T('searchPh');
+  document.getElementById('lblT1').textContent = T('t1');
+  document.getElementById('lblT2').textContent = T('t2');
+  document.getElementById('lblAb').textContent = T('ab');
+  document.getElementById('lblSort').textContent = T('sort');
+  document.getElementById('optId').textContent = T('optId');
+  document.getElementById('optBst').textContent = T('optBst');
+  document.getElementById('optAtk').textContent = T('optAtk');
+  document.getElementById('optSpa').textContent = T('optSpa');
+  document.getElementById('optSpe').textContent = T('optSpe');
+  document.getElementById('chAll').textContent = T('chAll');
+  document.getElementById('chStd').textContent = T('chStd');
+  document.getElementById('chMega').textContent = T('chMega');
+  document.getElementById('chReg').textContent = T('chReg');
+  document.getElementById('chLeg').textContent = T('chLeg');
+  document.getElementById('resetDexBtn').textContent = T('reset');
+  document.querySelectorAll('.sp-mode').forEach(x => x.classList.toggle('active', x.dataset.mode === spoilerMode));
+}
+
+function populateFilters() {
+  const types = (RAND.typeChart && RAND.typeChart.types) || [];
+  const t1 = document.getElementById('type1Filter'), t2 = document.getElementById('type2Filter'), ab = document.getElementById('abFilter');
+  const v1 = t1.value, v2 = t2.value, va = ab.value;
+  t1.innerHTML = `<option value="">${esc(T('any'))}</option>` + types.map(tp => `<option value="${tp}" ${v1===tp?'selected':''}>${esc(typeLabel(tp))}</option>`).join('');
+  t2.innerHTML = `<option value="">${esc(T('any'))}</option>` + types.map(tp => `<option value="${tp}" ${v2===tp?'selected':''}>${esc(typeLabel(tp))}</option>`).join('');
+  const abs = (RAND.abilities || []).filter(Boolean).sort((a,b) => locName(a).localeCompare(locName(b)));
+  ab.innerHTML = `<option value="">${esc(T('any'))}</option>` + abs.map(a => `<option value="${a.id}" ${String(va)===String(a.id)?'selected':''}>${esc(locName(a))}</option>`).join('');
+}
+
+function openSpecies(id) {
+  activeSpId = id; showShiny = false; revealedSections = {};
+  if (location.hash !== '#sp-' + id) history.replaceState(null, '', '#sp-' + id);
+  document.getElementById('indexView').classList.add('hidden');
+  document.getElementById('detailView').classList.remove('hidden');
+  renderDetail();
+  window.scrollTo(0, 0);
+}
+
+function renderGrid() {
+  const all = (RAND.species || []).filter(Boolean);
+  const q = document.getElementById('dexSearch').value.trim().toLowerCase();
+  const t1 = document.getElementById('type1Filter').value;
+  const t2 = document.getElementById('type2Filter').value;
+  const ab = document.getElementById('abFilter').value;
+  const sort = document.getElementById('sortSel').value;
+  const cat = document.querySelector('.chip.active').dataset.cat;
+
+  let rows = all.filter(s => {
+    if (cat !== 'all' && catOf(s) !== cat) return false;
+    if (t1 && !(s.types || []).includes(t1)) return false;
+    if (t2 && !(s.types || []).includes(t2)) return false;
+    if (ab && !(s.abilities || []).includes(Number(ab))) return false;
+    if (q) {
+      const locs = (WILD_LOCS.get(s.id) || []).map(x => placeLabel(x.w)).join(' ');
+      const abs = (s.abilities || []).map(a => abName(a)).join(' ');
+      const hay = (s.id + ' ' + (s.baseId||'') + ' ' + locName(s) + ' ' + abs + ' ' + locs).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (sort === 'bst') rows.sort((a, b) => bstOf(b) - bstOf(a));
+  else if (sort === 'atk') rows.sort((a, b) => ((b.stats&&b.stats[1])||0) - ((a.stats&&a.stats[1])||0));
+  else if (sort === 'spa') rows.sort((a, b) => ((b.stats&&b.stats[3])||0) - ((a.stats&&a.stats[3])||0));
+  else if (sort === 'spe') rows.sort((a, b) => ((b.stats&&b.stats[5])||0) - ((a.stats&&a.stats[5])||0));
+  else rows.sort((a, b) => a.id - b.id);
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / DEX_PAGE_SIZE));
+  dexPage = Math.min(dexPage, totalPages);
+  const slice = rows.slice((dexPage - 1) * DEX_PAGE_SIZE, dexPage * DEX_PAGE_SIZE);
+
+  document.getElementById('dexCount').textContent = `${T('showing')} ${slice.length} ${T('of')} ${rows.length} ${T('species')}`;
+  document.getElementById('dexGrid').innerHTML = slice.map(s => {
+    const locs = WILD_LOCS.get(s.id) || [];
+    const locText = (spoilerMode !== 'off' && ANY_WILD_CHANGED) ? T('locHidden') : (locs.length ? placeLabel(locs[0].w) : T('notWild'));
+    return `
+      <button class="dex-tile" data-open="${s.id}" type="button">
+        <div class="dex-tile-top">
+          <span style="font-family:var(--mono);font-size:0.76rem;color:var(--muted)">#${String(s.natId || s.baseId || s.id).padStart(4, '0')}</span>
+          <span style="font-family:var(--mono);font-size:0.75rem;color:var(--cyan);font-weight:600">BST ${bstOf(s)}</span>
+        </div>
+        <div class="dex-tile-mid">
+          <img src="${esc(spSpriteUrl(s, false))}" onerror="${spOnErr(s, false)}" alt="${esc(locName(s))}">
+          <div>
+            <div class="dex-tile-name">${esc(locName(s))}</div>
+            <div>${(s.types || []).map(tp => `<span class="t-badge t-${tp.toLowerCase()}">${esc(typeLabel(tp))}</span>`).join('')}</div>
+          </div>
+        </div>
+        <div class="dex-tile-loc">${esc(locText)}</div>
+      </button>`;
+  }).join('');
+  document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => openSpecies(Number(b.dataset.open))));
+  document.getElementById('dexPager').innerHTML = `<span>${T('page')} ${dexPage} ${T('of')} ${totalPages}</span>
+    <div style="display:flex;gap:8px"><button class="mini-btn" id="dPrev" ${dexPage<=1?'disabled':''} type="button">${T('prev')}</button>
+    <button class="mini-btn" id="dNext" ${dexPage>=totalPages?'disabled':''} type="button">${T('next')}</button></div>`;
+  document.getElementById('dPrev').onclick = () => { if (dexPage > 1) { dexPage--; renderGrid(); window.scrollTo(0,0); } };
+  document.getElementById('dNext').onclick = () => { if (dexPage < totalPages) { dexPage++; renderGrid(); window.scrollTo(0,0); } };
+}
+
+function renderDetail() {
+  const s = SP_R.get(activeSpId); if (!s) return;
+  const o = SP_O.get(activeSpId);
+  const st = s.stats || [0,0,0,0,0,0];
+  const bst = bstOf(s);
+  const statsChanged = Boolean(o && JSON.stringify(s.stats) !== JSON.stringify(o.stats));
+  const typesChanged = Boolean(o && JSON.stringify(s.types) !== JSON.stringify(o.types));
+  const abChanged = Boolean(o && JSON.stringify(s.abilities) !== JSON.stringify(o.abilities));
+  const mvChanged = Boolean(o && JSON.stringify(s.learn) !== JSON.stringify(o.learn));
+  const locs = WILD_LOCS.get(s.id) || [];
+  const oLocs = ORIG_WILD_LOCS.get(s.id) || [];
+  const locChanged = ANY_WILD_CHANGED || (JSON.stringify(locs.map(x=>x.w && x.w.name)) !== JSON.stringify(oLocs.map(x=>x.w && x.w.name)));
+  const rEvoTargets = (s.evos || []).map(e => e.to).sort((a,b)=>a-b);
+  const oEvoTargets = o ? (o.evos || []).map(e => e.to).sort((a,b)=>a-b) : rEvoTargets;
+  const evoChanged = Boolean(o && JSON.stringify(rEvoTargets) !== JSON.stringify(oEvoTargets));
+  const tmChanged = Boolean(o && JSON.stringify(s.tm) !== JSON.stringify(o.tm));
+  // Unchanged vanilla data is NEVER hidden as a spoiler!
+  const maskStats = statsChanged && isMasked(true, 'stats');
+  const maskEvo = evoChanged && isMasked(true, 'evo');
+  const maskTypes = typesChanged && isMasked(true, 'types');
+  const maskAb = abChanged && isMasked(true, 'ab');
+  const maskLoc = locChanged && isMasked(true, 'loc');
+  const maskMv = mvChanged && isMasked(true, 'mv');
+  const maskTm = tmChanged && isMasked(true, 'tm');
+  const canMask = (chg) => chg && (spoilerMode === 'strict' || spoilerMode === 'soft');
+  const canMaskIfChanged = canMask;
+
+  const statRows = [['HP', st[0]], ['Attack', st[1]], ['Defense', st[2]], ['Sp. Atk', st[3]], ['Sp. Def', st[4]], ['Speed', st[5]]];
+
+  // Full multi-stage & branching Evolution Chain (Megas are NOT evolutions!)
+  const evoHtml = buildEvoChainHtml(s);
+
+  // Defensive Type Effectiveness (horizontal rows)
+  const tc = RAND.typeChart;
+  const effGroups = { 4:[], 2:[], 0.5:[], 0.25:[], 0:[] };
+  if (tc && tc.types && tc.matrix) {
+    const t1 = (s.types || [])[0], t2 = (s.types || [])[1];
+    tc.types.forEach(atk => {
+      const m = getRealEff(atk, t1) * (t2 && t2 !== t1 ? getRealEff(atk, t2) : 1);
+      if (m === 0) effGroups[0].push(atk);
+      else if (m >= 3.5) effGroups[4].push(atk);
+      else if (m > 1) effGroups[2].push(atk);
+      else if (m <= 0.3) effGroups[0.25].push(atk);
+      else if (m < 1) effGroups[0.5].push(atk);
+    });
+  }
+  const learn = s.learn || [];
+  const tmNums = s.tm || [];
+  const tmMoves = RAND.tms || [];
+
+  document.getElementById('detailView').innerHTML = `
+    <div class="back-bar">
+      <button class="back-btn" id="backBtn" type="button">${esc(T('back'))}</button>
+      <a class="mini-btn" href="${esc(pageHref('hub', 'types'))}">${esc(T('openChart'))}</a>
+    </div>
+    <div class="wiki-layout">
+      <div class="article-main">
+        <section class="wiki-sec">
+          <div class="wiki-h2">
+            <span>${esc(T('baseStats'))} <span class="${statsChanged ? 'tag-chg' : 'tag-van'}">${esc(statsChanged ? T('changed') : T('vanilla'))}</span></span>
+            <div style="display:flex;align-items:center;gap:10px">
+              <span style="font-family:var(--mono);font-size:0.86rem;color:var(--cyan)">BST ${maskStats ? '???' : bst}</span>
+              ${canMaskIfChanged(statsChanged) ? `<button class="mini-btn" data-rev-sec="stats" type="button">${esc(maskStats ? T('reveal') : T('hide'))}</button>` : ''}
+            </div>
+          </div>
+          <div class="spoiler-block ${maskStats ? 'is-masked' : ''}">
+            <table class="tbl">
+              <thead><tr><th>${esc(T('stat'))}</th><th>${esc(T('base'))}</th><th style="width:52%">${esc(T('bar'))}</th><th>${esc(T('lv50'))}</th></tr></thead>
+              <tbody>
+                ${statRows.map(([l, v]) => {
+                  const lv50 = l === 'HP' ? v + 75 : Math.floor((v + 20) * 1.1);
+                  return `<tr><td><strong>${l}</strong></td><td style="font-family:var(--mono)">${v}</td><td><div class="bar-bg"><div class="bar-fg" style="width:${Math.min(100, Math.round(v/1.9))}%;background:${statColor(v)}"></div></div></td><td style="font-family:var(--mono);color:var(--muted)">${lv50}</td></tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="wiki-sec">
+          <div class="wiki-h2">
+            <span>${esc(T('evoChain'))} <span class="${evoChanged ? 'tag-chg' : 'tag-van'}">${esc(evoChanged ? T('changed') : T('family'))}</span></span>
+            ${canMaskIfChanged(evoChanged) ? `<button class="mini-btn" data-rev-sec="evo" type="button">${esc(maskEvo ? T('reveal') : T('hide'))}</button>` : ''}
+          </div>
+          <div class="spoiler-block ${maskEvo ? 'is-masked' : ''}">${evoHtml}</div>
+        </section>
+
+        <section class="wiki-sec">
+          <div class="wiki-h2">
+            <span>${esc(T('defEff'))} <span class="${typesChanged ? 'tag-chg' : 'tag-van'}">${esc(typesChanged ? T('changed') : T('vanilla'))}</span></span>
+            ${canMaskIfChanged(typesChanged) ? `<button class="mini-btn" data-rev-sec="types" type="button">${esc(maskTypes ? T('reveal') : T('hide'))}</button>` : ''}
+          </div>
+          <div class="spoiler-block ${maskTypes ? 'is-masked' : ''}">
+            <div class="eff-rows">
+              ${effGroups[4].length ? `<div class="eff-line"><span class="eff-pill ep-4">${esc(T('weak4'))}</span><div class="eff-tags">${effGroups[4].map(t=>`<span class="t-badge t-${t.toLowerCase()}">${esc(typeLabel(t))}</span>`).join('')}</div></div>` : ''}
+              ${effGroups[2].length ? `<div class="eff-line"><span class="eff-pill ep-2">${esc(T('weak2'))}</span><div class="eff-tags">${effGroups[2].map(t=>`<span class="t-badge t-${t.toLowerCase()}">${esc(typeLabel(t))}</span>`).join('')}</div></div>` : ''}
+              ${effGroups[0.5].length ? `<div class="eff-line"><span class="eff-pill ep-h">${esc(T('resH'))}</span><div class="eff-tags">${effGroups[0.5].map(t=>`<span class="t-badge t-${t.toLowerCase()}">${esc(typeLabel(t))}</span>`).join('')}</div></div>` : ''}
+              ${effGroups[0.25].length ? `<div class="eff-line"><span class="eff-pill ep-h">${esc(T('resQ'))}</span><div class="eff-tags">${effGroups[0.25].map(t=>`<span class="t-badge t-${t.toLowerCase()}">${esc(typeLabel(t))}</span>`).join('')}</div></div>` : ''}
+              ${effGroups[0].length ? `<div class="eff-line"><span class="eff-pill ep-0">${esc(T('imm'))}</span><div class="eff-tags">${effGroups[0].map(t=>`<span class="t-badge t-${t.toLowerCase()}">${esc(typeLabel(t))}</span>`).join('')}</div></div>` : ''}
+            </div>
+          </div>
+        </section>
+
+        <section class="wiki-sec">
+          <div class="wiki-h2">
+            <span>${esc(T('where'))} <span class="${locChanged ? 'tag-chg' : 'tag-van'}">${esc(locChanged ? T('changed') : T('vanilla'))}</span></span>
+            ${canMask(locChanged) ? `<button class="mini-btn" data-rev-sec="loc" type="button">${esc(maskLoc ? T('revealLoc') : T('hide'))}</button>` : ''}
+          </div>
+          <div class="spoiler-block ${maskLoc ? 'is-masked' : ''}">
+            ${locs.length ? `<table class="tbl"><thead><tr><th>${esc(T('loc'))}</th><th>${esc(T('method'))}</th><th>${esc(T('level'))}</th><th>${esc(T('rate'))}</th></tr></thead><tbody>${locs.map(l => `<tr><td><strong>${esc(placeLabel(l.w))}</strong></td><td>${esc(l.method)}</td><td style="font-family:var(--mono)">${esc(l.lv)}</td><td style="font-family:var(--mono)">${esc(l.rate)}</td></tr>`).join('')}</tbody></table>` : `<div style="color:var(--muted);font-size:0.86rem">${esc(T('notWild'))}</div>`}
+          </div>
+        </section>
+
+        <section class="wiki-sec">
+          <div class="wiki-h2">
+            <span>${esc(T('learnset'))} <span class="${mvChanged ? 'tag-chg' : 'tag-van'}">${esc(mvChanged ? T('changed') : T('vanilla'))}</span></span>
+            ${canMask(mvChanged) ? `<button class="mini-btn" data-rev-sec="mv" type="button">${esc(maskMv ? T('revealMv') : T('hide'))}</button>` : ''}
+          </div>
+          <div class="spoiler-block ${maskMv ? 'is-masked' : ''}">
+            <table class="tbl">
+              <thead><tr><th>Lv</th><th>${esc(T('move'))}</th><th>${esc(T('type'))}</th><th>${esc(T('cat'))}</th><th>${esc(T('pwr'))}</th><th>${esc(T('acc'))}</th><th>${esc(T('pp'))}</th><th>${esc(T('eff'))}</th></tr></thead>
+              <tbody>${learn.map(([lv, mid]) => {
+                const m = MV_R.get(mid);
+                const tp = m && m.type ? typeTitle(m.type) : 'Normal';
+                return `<tr><td style="font-family:var(--mono)">${lv}</td><td><strong>${esc(mvName(mid))}</strong></td><td><span class="t-badge t-${tp.toLowerCase()}">${esc(typeLabel(tp))}</span></td><td>${esc(catLabel(m&&m.cat))}</td><td style="font-family:var(--mono)">${m&&m.power?m.power:'--'}</td><td style="font-family:var(--mono)">${m&&m.acc?Math.round(m.acc):'--'}</td><td style="font-family:var(--mono)">${m?m.pp:'--'}</td><td style="color:var(--muted)">${esc(moveEffectSummary(m))}</td></tr>`;
+              }).join('')}</tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="wiki-sec">
+          <div class="wiki-h2">
+            <span>${esc(T('tmCompat'))} <span class="${tmChanged ? 'tag-chg' : 'tag-van'}">${tmNums.length} TMs</span></span>
+            ${canMask(tmChanged) ? `<button class="mini-btn" data-rev-sec="tm" type="button">${esc(maskTm ? T('reveal') : T('hide'))}</button>` : ''}
+          </div>
+          <div class="spoiler-block ${maskTm ? 'is-masked' : ''}">
+            <div class="tm-compat-grid">
+              ${tmNums.map(num => {
+                const mid = tmMoves[num - 1];
+                const m = MV_R.get(mid);
+                const tp = m && m.type ? typeTitle(m.type) : 'Normal';
+                return `<div class="tm-compat-item"><img src="${esc(tmDiscUrl(tp))}" onerror="this.onerror=null;this.src='${FALLBACK_SPR}'" alt=""><div><strong>${(lang==='es'?'MT':'TM') + String(num).padStart(2,'0')}</strong>: ${esc(mid ? mvName(mid) : '')}</div></div>`;
+              }).join('')}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="infobox">
+        <div class="infobox-hdr">
+          <strong style="font-family:var(--display);font-size:1.24rem">${esc(locName(s))}</strong>
+          <span style="font-family:var(--mono);color:var(--cyan);font-size:0.9rem">#${String(s.baseId || s.id).padStart(4, '0')}</span>
+        </div>
+        <div class="infobox-stage">
+          <img src="${esc(spSpriteUrl(s, showShiny))}" onerror="${spOnErr(s, showShiny)}" alt="${esc(locName(s))}">
+          <div class="stage-btns">
+            <button class="mini-btn ${!showShiny ? 'active' : ''}" id="spN" type="button">${esc(T('normal'))}</button>
+            <button class="mini-btn ${showShiny ? 'active' : ''}" id="spS" type="button">${esc(T('shiny'))}</button>
+          </div>
+        </div>
+        <table class="info-tbl">
+          <tr><th>${esc(T('form'))}</th><td>${esc(s.mega ? 'Mega Form' : (s.forme || 'Base Form'))}</td></tr>
+          <tr><th>${esc(T('types'))}</th><td><div class="spoiler-block ${maskTypes ? 'is-masked' : ''}">${(s.types || []).map(tp => `<span class="t-badge t-${tp.toLowerCase()}">${esc(typeLabel(tp))}</span>`).join('')}</div></td></tr>
+          <tr>
+            <th><div style="display:flex;flex-direction:column;align-items:flex-start;gap:6px"><span>${esc(T('abilities'))}</span>${canMask(abChanged) ? `<button class="mini-btn" data-rev-sec="ab" type="button">${esc(maskAb ? T('reveal') : T('hide'))}</button>` : ''}</div></th>
+            <td><div class="spoiler-block ${maskAb ? 'is-masked' : ''}">${(s.abilities || []).map((aid, i) => `<div style="margin-bottom:6px"><strong>${esc(abName(aid))}</strong> <span style="font-family:var(--mono);font-size:0.7rem;color:var(--cyan)">(Slot ${i+1})</span></div>`).join('')}</div></td>
+          </tr>
+          ${s.catchRate ? `<tr><th>${esc(T('catchRate'))}</th><td style="font-family:var(--mono)">${s.catchRate}</td></tr>` : ''}
+          ${s.expYield ? `<tr><th>${esc(T('baseExp'))}</th><td style="font-family:var(--mono)">${s.expYield}</td></tr>` : ''}
+        </table>
+      </aside>
+    </div>`;
+
+  document.getElementById('backBtn').onclick = () => {
+    activeSpId = null;
+    document.getElementById('detailView').classList.add('hidden');
+    document.getElementById('indexView').classList.remove('hidden');
+    renderGrid();
+  };
+  document.getElementById('spN').onclick = () => { showShiny = false; renderDetail(); };
+  document.getElementById('spS').onclick = () => { showShiny = true; renderDetail(); };
+  document.querySelectorAll('[data-rev-sec]').forEach(b => b.onclick = () => { revealedSections[b.dataset.revSec] = !revealedSections[b.dataset.revSec]; renderDetail(); });
+  document.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => openSpecies(Number(b.dataset.jump)));
+}
+
+const omniInp = document.getElementById('omniSearch'), omniDrop = document.getElementById('omniDrop');
+omniInp.addEventListener('input', () => {
+  const q = omniInp.value.trim().toLowerCase();
+  if (!q) { omniDrop.classList.remove('open'); return; }
+  const ms = (RAND.species || []).filter(s => s && (locName(s) + ' ' + s.id).toLowerCase().includes(q)).slice(0, 6);
+  if (!ms.length) { omniDrop.classList.remove('open'); return; }
+  omniDrop.innerHTML = ms.map((s, i) => `<button class="omni-item" data-oi="${i}" type="button"><span class="omni-left"><img src="${esc(spSpriteUrl(s, false))}" onerror="${spOnErr(s, false)}" alt="">${esc(locName(s))}</span><span style="font-family:var(--mono);font-size:0.68rem;color:var(--cyan)">POKÉDEX</span></button>`).join('');
+  omniDrop.classList.add('open');
+  omniDrop.querySelectorAll('.omni-item').forEach((b, idx) => b.addEventListener('mousedown', e => {
+    e.preventDefault(); omniDrop.classList.remove('open'); omniInp.value = ''; openSpecies(ms[idx].id);
+  }));
+});
+omniInp.addEventListener('blur', () => setTimeout(() => omniDrop.classList.remove('open'), 150));
+
+document.querySelectorAll('.sp-mode').forEach(b => b.addEventListener('click', () => {
+  spoilerMode = b.dataset.mode; localStorage.setItem(LS_SPOILER, spoilerMode); revealedSections = {};
+  applyStaticLabels();
+  if (activeSpId != null) renderDetail(); else renderGrid();
+}));
+['dexSearch','type1Filter','type2Filter','abFilter','sortSel'].forEach(id => document.getElementById(id).addEventListener(id === 'dexSearch' ? 'input' : 'change', () => { dexPage = 1; renderGrid(); }));
+document.getElementById('resetDexBtn').addEventListener('click', () => {
+  document.getElementById('dexSearch').value = '';
+  document.getElementById('type1Filter').value = '';
+  document.getElementById('type2Filter').value = '';
+  document.getElementById('abFilter').value = '';
+  document.getElementById('sortSel').value = 'id';
+  document.querySelectorAll('.chip').forEach((x, i) => x.classList.toggle('active', i === 0));
+  dexPage = 1; renderGrid();
+});
+document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+  document.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+  c.classList.add('active'); dexPage = 1; renderGrid();
+}));
+document.getElementById('langBtn').addEventListener('click', () => {
+  lang = lang === 'en' ? 'es' : 'en'; localStorage.setItem(LS_LANG, lang);
+  applyStaticLabels(); populateFilters();
+  if (activeSpId != null) renderDetail(); else renderGrid();
+});
+document.getElementById('themeBtn').addEventListener('click', () => {
+  const html = document.documentElement, light = html.dataset.theme === 'light';
+  if (light) { html.removeAttribute('data-theme'); localStorage.setItem(LS_THEME, 'dark'); }
+  else { html.dataset.theme = 'light'; localStorage.setItem(LS_THEME, 'light'); }
+  applyStaticLabels();
+});
+
+function syncDexHash() {
+  if (location.hash.startsWith('#sp-')) {
+    const id = Number(location.hash.slice(4));
+    if (SP_R.has(id)) { openSpecies(id); return; }
+  } else if (location.hash && /^#\d+$/.test(location.hash)) {
+    const id = Number(location.hash.slice(1));
+    if (SP_R.has(id)) { openSpecies(id); return; }
+  }
+  activeSpId = null;
+  document.getElementById('detailView').classList.add('hidden');
+  document.getElementById('indexView').classList.remove('hidden');
+  renderGrid();
+}
+window.addEventListener('hashchange', syncDexHash);
+applyStaticLabels(); populateFilters();
+syncDexHash();
+</script>
+</body>
+</html>

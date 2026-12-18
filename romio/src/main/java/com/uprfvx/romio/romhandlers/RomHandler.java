@@ -1205,4 +1205,24 @@ public interface RomHandler {
         return null;
     }
 
+    /**
+     * Added for YAO (17/12/2026): controls which scripted NPC item gifts are randomized when field items are
+     * randomized: "tms_only" (default), "all", "items_only", or "off".
+     */
+    default void setNpcGiftItemsMode(String mode) {
+    }
+
+    default String getNpcGiftItemsMode() {
+        return "tms_only";
+    }
+
+    /** Added for YAO (18/12/2026): clears the "bad" flag on berries while keeping mail/junk banned. */
+    default void allowBerriesInBadItems() {
+    }
+
+    /** Added for YAO (18/12/2026): optional item ID -> description map read from the ROM for the guide Item Dex. */
+    default java.util.Map<Integer, String> getItemDescriptions() {
+        return java.util.Collections.emptyMap();
+    }
+
 }

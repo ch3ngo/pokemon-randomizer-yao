@@ -381,6 +381,9 @@ public class GameRandomizer {
 
         maybeRandomizeInGameTrades();
 
+        if (settings.getYaoSettings().isAllowBerriesInBadItems()) {
+            romHandler.allowBerriesInBadItems();
+        }
         maybeRandomizeFieldItems();
         maybeRandomizeShops();
         maybeRandomizePickupItems();

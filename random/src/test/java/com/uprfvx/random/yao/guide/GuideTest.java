@@ -58,12 +58,25 @@ public class GuideTest {
     }
 
     @Test
-    public void theTemplateIsPackagedAndHasTheDataPlaceholder() throws Exception {
-        try (var in = HtmlGuideWriter.class.getResourceAsStream("/com/uprfvx/random/yao/guide/guide.html")) {
-            assertNotNull(in);
-            String html = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-            assertTrue(html.contains("/*__GUIDE_DATA__*/null"));
-            assertFalse(html.contains("\u2014"), "no em dash");
+    public void theTemplatesArePackagedAndHavePlaceholders() throws Exception {
+        for (String res : List.of(
+                "/com/uprfvx/random/yao/guide/guide.html",
+                "/com/uprfvx/random/yao/guide/pokedex.html",
+                "/com/uprfvx/random/yao/guide/tracker.html")) {
+            try (var in = HtmlGuideWriter.class.getResourceAsStream(res)) {
+                assertNotNull(in, res);
+                String html = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                assertTrue(html.contains("/*__GUIDE_DATA__*/null"), res);
+                assertTrue(html.contains("/*__GUIDE_STRINGS__*/null"), res);
+                assertFalse(html.contains("\u2014"), "no em dash in " + res);
+            }
         }
+    }
+
+    @Test
+    public void companionPathsDeriveCleanlyFromGuidePath() {
+        var base = java.nio.file.Path.of("out", "Boundless Black 2-guide.html");
+        assertEquals(java.nio.file.Path.of("out", "Boundless Black 2-pokedex.html"), HtmlGuideWriter.pokedexPath(base));
+        assertEquals(java.nio.file.Path.of("out", "Boundless Black 2-tracker.html"), HtmlGuideWriter.trackerPath(base));
     }
 }

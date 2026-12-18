@@ -35,10 +35,37 @@ import java.util.Map;
 public final class HtmlGuideWriter {
 
     private static final String TEMPLATE_RESOURCE = "/com/uprfvx/random/yao/guide/guide.html";
+    private static final String POKEDEX_TEMPLATE_RESOURCE = "/com/uprfvx/random/yao/guide/pokedex.html";
+    private static final String TRACKER_TEMPLATE_RESOURCE = "/com/uprfvx/random/yao/guide/tracker.html";
     private static final String PLACEHOLDER = "/*__GUIDE_DATA__*/null";
     // Added 12/10/2026: every visible string of the page, English and Spanish, lives in this one file.
     static final String STRINGS_RESOURCE = "/com/uprfvx/random/yao/guide/guide-strings.json";
     private static final String STRINGS_PLACEHOLDER = "/*__GUIDE_STRINGS__*/null";
+
+    /** Added for YAO v1.4.0 (17/12/2026): the 3 linked HTML files produced for a run. */
+    public record GuidePages(String hub, String pokedex, String tracker) {
+    }
+
+    public static Path pokedexPath(Path guidePath) {
+        return companionPath(guidePath, "-pokedex.html");
+    }
+
+    public static Path trackerPath(Path guidePath) {
+        return companionPath(guidePath, "-tracker.html");
+    }
+
+    private static Path companionPath(Path guidePath, String suffix) {
+        String name = guidePath.getFileName().toString();
+        String target;
+        if (name.endsWith("-guide.html")) {
+            target = name.substring(0, name.length() - "-guide.html".length()) + suffix;
+        } else if (name.endsWith(".html")) {
+            target = name.substring(0, name.length() - ".html".length()) + suffix;
+        } else {
+            target = name + suffix;
+        }
+        return guidePath.resolveSibling(target);
+    }
 
     private HtmlGuideWriter() {
     }
@@ -61,7 +88,17 @@ public final class HtmlGuideWriter {
 
     public static void write(Path output, RomHandler original, RomHandler randomized, long seed, List<String> notes,
                              boolean useTimeOfDay, Extras extras) throws IOException {
-        Files.writeString(output, render(original, randomized, seed, notes, useTimeOfDay, extras), StandardCharsets.UTF_8);
+        Path pokedex = pokedexPath(output);
+        Path tracker = trackerPath(output);
+        Map<String, String> links = Map.of(
+                "hub", output.getFileName().toString(),
+                "pokedex", pokedex.getFileName().toString(),
+                "tracker", tracker.getFileName().toString()
+        );
+        GuidePages pages = renderAll(original, randomized, seed, notes, useTimeOfDay, extras, links);
+        Files.writeString(output, pages.hub(), StandardCharsets.UTF_8);
+        Files.writeString(pokedex, pages.pokedex(), StandardCharsets.UTF_8);
+        Files.writeString(tracker, pages.tracker(), StandardCharsets.UTF_8);
     }
 
     /**
@@ -84,6 +121,11 @@ public final class HtmlGuideWriter {
 
     public static String render(RomHandler original, RomHandler randomized, long seed, List<String> notes,
                                 boolean useTimeOfDay, Extras extras) throws IOException {
+        return renderAll(original, randomized, seed, notes, useTimeOfDay, extras, null).hub();
+    }
+
+    public static GuidePages renderAll(RomHandler original, RomHandler randomized, long seed, List<String> notes,
+                                       boolean useTimeOfDay, Extras extras, Map<String, String> links) throws IOException {
         Map<String, Object> root = new LinkedHashMap<>();
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("rom", randomized.getROMName());
@@ -91,6 +133,14 @@ public final class HtmlGuideWriter {
         meta.put("generation", randomized.generationOfPokemon());
         meta.put("seed", seed);
         meta.put("guideId", java.util.UUID.randomUUID().toString());
+        meta.put("links", links != null ? links : Map.of(
+                "hub", "guide.html",
+                "pokedex", "pokedex.html",
+                "tracker", "tracker.html"
+        ));
+        boolean hardCaps = randomized.getROMName() != null
+                && randomized.getROMName().toLowerCase(java.util.Locale.ROOT).contains("boundless");
+        meta.put("hardLevelCaps", hardCaps);
         // the page opens in the language of the game (English or Spanish), the reader can switch it
         String romLang = GuideNames.romLang(randomized);
         meta.put("lang", romLang.equals("es") ? "es" : "en");
@@ -130,7 +180,13 @@ public final class HtmlGuideWriter {
         root.put("placeNames", placeNames(originalData, randomizedData));
         root.put("original", originalData);
         root.put("randomized", randomizedData);
-        return injectStrings(inject(loadTemplate(), JsonWriter.toJson(root)), loadStrings());
+        String json = JsonWriter.toJson(root);
+        String strings = loadStrings();
+        return new GuidePages(
+                injectStrings(inject(loadTemplate(TEMPLATE_RESOURCE), json), strings),
+                injectStrings(inject(loadTemplate(POKEDEX_TEMPLATE_RESOURCE), json), strings),
+                injectStrings(inject(loadTemplate(TRACKER_TEMPLATE_RESOURCE), json), strings)
+        );
     }
 
     /** The English and Spanish name of every place tag used by the wild sections (tags the table does not know are left out). */
@@ -180,10 +236,10 @@ public final class HtmlGuideWriter {
         return template.substring(0, at) + json + template.substring(at + PLACEHOLDER.length());
     }
 
-    private static String loadTemplate() throws IOException {
-        try (InputStream in = HtmlGuideWriter.class.getResourceAsStream(TEMPLATE_RESOURCE)) {
+    private static String loadTemplate(String resource) throws IOException {
+        try (InputStream in = HtmlGuideWriter.class.getResourceAsStream(resource)) {
             if (in == null) {
-                throw new IOException("The guide template is missing from the program.");
+                throw new IOException("The guide template is missing from the program: " + resource);
             }
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }

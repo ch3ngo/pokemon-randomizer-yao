@@ -89,7 +89,7 @@ public final class GuideDataCollector {
         });
         section(data, errors, "shops", () -> shops(rom, usedItems));
         section(data, errors, "fieldItems", () -> fieldItems(rom, usedItems));
-        section(data, errors, "items", () -> items(usedItems, names));
+        section(data, errors, "items", () -> items(rom, usedItems, names));
         Map<String, Object> misses = new LinkedHashMap<>();
         for (Map.Entry<String, Set<String>> e : names.unmatched().entrySet()) {
             misses.put(e.getKey(), e.getValue().size());
@@ -150,6 +150,35 @@ public final class GuideDataCollector {
             o.put("acc", m.hitratio);
             o.put("pp", m.pp);
             o.put("cat", m.category == null ? null : m.category.toString());
+            if (m.priority != 0) {
+                o.put("pri", m.priority);
+            }
+            if (m.isMultiHit() && m.maxHits > 1) {
+                o.put("hits", List.of(m.minHits > 0 ? m.minHits : 2, m.maxHits));
+            }
+            if (m.recoilPercent != 0) {
+                o.put("recoil", m.recoilPercent);
+            }
+            if (m.absorbPercent != 0) {
+                o.put("drain", m.absorbPercent);
+            }
+            if (m.flinchPercentChance > 0) {
+                o.put("flinch", (int) Math.round(m.flinchPercentChance));
+            }
+            if (m.statusPercentChance > 0) {
+                o.put("status", (int) Math.round(m.statusPercentChance));
+            }
+            List<String> flags = new ArrayList<>();
+            if (m.makesContact) flags.add("contact");
+            if (m.isSoundMove) flags.add("sound");
+            if (m.isPunchMove) flags.add("punch");
+            if (m.isChargeMove) flags.add("charge");
+            if (m.isRechargeMove) flags.add("recharge");
+            if (m.isTrapMove) flags.add("trap");
+            if (m.criticalStage > 0) flags.add("highCrit");
+            if (!flags.isEmpty()) {
+                o.put("flags", flags);
+            }
             out.add(o);
         }
         return out;
@@ -186,19 +215,30 @@ public final class GuideDataCollector {
         return out;
     }
 
-    private static List<Object> items(Map<Integer, Item> used, GuideNames.Resolver names) {
+    private static List<Object> items(RomHandler rom, Map<Integer, Item> used, GuideNames.Resolver names) {
+        Map<Integer, String> descs = safe(rom::getItemDescriptions);
         List<Object> out = new ArrayList<>();
         for (Item item : used.values()) {
             String name = item.getName();
             if (name == null || name.isBlank()) {
                 continue;
             }
+            String trimmed = name.trim();
+            if (trimmed.equals("???") || trimmed.equals("????") || trimmed.equals("---") || trimmed.equals("-----")) {
+                continue;
+            }
             Map<String, Object> o = new LinkedHashMap<>();
             o.put("id", item.getId());
-            o.put("name", name);
-            String[] n = names.item(item.getId(), name);
+            o.put("name", trimmed);
+            String[] n = names.item(item.getId(), trimmed);
             o.put("ne", n[0]);
             o.put("ns", n[1]);
+            if (descs != null) {
+                String desc = descs.get(item.getId());
+                if (desc != null && !desc.isBlank()) {
+                    o.put("desc", desc);
+                }
+            }
             out.add(o);
         }
         return out;
@@ -219,8 +259,45 @@ public final class GuideDataCollector {
             }
             Map<String, Object> o = new LinkedHashMap<>();
             o.put("id", sp.getNumber());
+            o.put("baseId", sp.getBaseNumber());
+            int natId = names.speciesNationalId(sp.getBaseNumber(), sp.getName());
+            if (natId != sp.getBaseNumber()) {
+                o.put("natId", natId);
+            }
+            String formeSuffix = sp.getFormeSuffix() == null ? "" : sp.getFormeSuffix();
+            boolean isMega = sp.isMegaEvolution() || formeSuffix.toLowerCase(Locale.ROOT).contains("mega");
+            if (!isMega && formeSuffix.startsWith("-Form")) {
+                String known = GuideNames.Resolver.knownAltFormSuffix(natId, sp.getFormeNumber(), sp.getName());
+                if (known != null) {
+                    formeSuffix = known;
+                }
+            }
+            if (!formeSuffix.isEmpty()) {
+                o.put("forme", formeSuffix);
+            }
+            if (sp.getFormeNumber() > 0) {
+                o.put("formeNum", sp.getFormeNumber());
+            }
+            if (isMega) {
+                o.put("mega", true);
+            }
+            if (sp.isLegendary() || sp.isUltraBeast()) {
+                o.put("legendary", true);
+            }
+            if (sp.getGeneration() > 0) {
+                o.put("gen", sp.getGeneration());
+            }
+            if (sp.getCatchRate() > 0) {
+                o.put("catchRate", sp.getCatchRate());
+            }
+            if (sp.getExpYield() > 0) {
+                o.put("expYield", sp.getExpYield());
+            }
+            if (sp.getMegaEvolutionItem() != null) {
+                o.put("megaItem", sp.getMegaEvolutionItem().getId());
+            }
             o.put("name", sp.getFullName());
-            String[] n = names.species(sp.getBaseNumber(), sp.getName(), sp.getFormeSuffix());
+            String[] n = names.species(sp.getBaseNumber(), sp.getName(), formeSuffix, isMega, sp.getFormeNumber());
             o.put("ne", n[0]);
             o.put("ns", n[1]);
             List<String> types = new ArrayList<>();
@@ -428,6 +505,26 @@ public final class GuideDataCollector {
 
     private static final Pattern GYM_TAG = Pattern.compile("^(?:GYM|GIO)(\\d*)");
     private static final Pattern LEAGUE_TAG = Pattern.compile("^(ELITE|KAHUNA|CHAMPION|UBER)(\\d*)");
+    private static volatile Map<String, Map<String, Object>> boundlessTrainersCache;
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Map<String, Object>> loadBoundlessTrainers() {
+        if (boundlessTrainersCache != null) return boundlessTrainersCache;
+        Map<String, Map<String, Object>> out = new LinkedHashMap<>();
+        try (var in = GuideDataCollector.class.getResourceAsStream("/com/uprfvx/random/yao/guide/boundless-trainers.json")) {
+            if (in != null) {
+                Map<String, Object> raw = com.uprfvx.random.web.Json.parseObject(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                for (Map.Entry<String, Object> e : raw.entrySet()) {
+                    if (e.getValue() instanceof Map<?, ?> m) {
+                        out.put(e.getKey(), (Map<String, Object>) m);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        boundlessTrainersCache = out;
+        return out;
+    }
 
     private static List<Object> trainers(RomHandler rom, Map<Integer, Item> usedItems) {
         List<Trainer> trainers = rom.getTrainers();
@@ -439,6 +536,8 @@ public final class GuideDataCollector {
         List<String> spanishNames = rom.getSecondaryTrainerNames("es");
         List<String> spanishClasses = rom.getSecondaryTrainerClassNames("es");
         Map<Integer, List<com.uprfvx.romio.gamedata.TrainerLocation>> locations = rom.getTrainerLocations();
+        boolean isBoundless = rom.getROMName() != null && rom.getROMName().toLowerCase(Locale.ROOT).contains("boundless");
+        Map<String, Map<String, Object>> bb2Trainers = isBoundless ? loadBoundlessTrainers() : Collections.emptyMap();
         List<Object> out = new ArrayList<>();
         for (Trainer t : trainers) {
             if (t == null) {
@@ -447,6 +546,17 @@ public final class GuideDataCollector {
             Map<String, Object> o = new LinkedHashMap<>();
             o.put("name", t.getFullDisplayName());
             o.put("id", t.getIndex());
+            if (t.getTrainerclass() != null && t.getTrainerclass().getName() != null) {
+                o.put("tClass", t.getTrainerclass().getName());
+            }
+            Map<String, Object> bb2 = bb2Trainers.get(String.valueOf(t.getIndex()));
+            if (bb2 != null) {
+                o.put("ord", bb2.get("ord"));
+                o.put("place", bb2.get("place"));
+                o.put("phase", bb2.get("phase"));
+                if (bb2.get("tclass") != null) o.put("enClass", bb2.get("tclass"));
+                if (bb2.get("tname") != null) o.put("enName", bb2.get("tname"));
+            }
             o.put("locations", locations.getOrDefault(t.getIndex(), List.of()).stream().map(location ->
                     Map.of("map", location.map(), "ne", location.name(), "ns", location.spanishName())).toList());
             o.put("ne", t.getFullDisplayName());

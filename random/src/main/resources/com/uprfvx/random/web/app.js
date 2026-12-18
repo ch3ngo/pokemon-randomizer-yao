@@ -156,7 +156,7 @@ function defaultYao() {
       { maxBaseLevel: 6, maxPokemon: 3 },
       { maxBaseLevel: 14, maxPokemon: 4 },
       { maxBaseLevel: 16, maxPokemon: 5 },
-    ], stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, lockeReviveReplacements: [25], noPrematureEvosWild: true, noPrematureEvosRegularTrainers: true, noPrematureEvosBossTrainers: true, noPrematureEvosStatic: false, incrementalDifficulty: 'off', incrementalDifficultyWild: true, incrementalDifficultyRegularTrainers: true, incrementalDifficultyBossTrainers: true, incrementalDifficultyStatic: false, incrementalDifficultyBands: [
+    ], stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, npcGiftItemsMode: 'tms_only', allowBerriesInBadItems: false, lockeReviveReplacements: [25], noPrematureEvosWild: true, noPrematureEvosRegularTrainers: true, noPrematureEvosBossTrainers: true, noPrematureEvosStatic: false, incrementalDifficulty: 'off', incrementalDifficultyWild: true, incrementalDifficultyRegularTrainers: true, incrementalDifficultyBossTrainers: true, incrementalDifficultyStatic: false, incrementalDifficultyBands: [
       { maxLevel: 12, minBst: 0, maxBst: 420, legendaries: 'none' },
       { maxLevel: 22, minBst: 0, maxBst: 490, legendaries: 'none' },
       { maxLevel: 32, minBst: 0, maxBst: 555, legendaries: 'none' },
@@ -1376,7 +1376,7 @@ function yaoCardsForSection(id, cards) {
     case 'pokemon': return [cards.boostCard, cards.statEditCard, cards.excludedAbilitiesCard, cards.evoCard, cards.fullEvoCard, cards.stoneCard, cards.evoScaleCard];
     case 'moves': return [cards.moveEditCard, cards.movePpCard, cards.excludedMovesCard];
     case 'wild': return [cards.staticAndTradeCard, cards.eggCard, cards.shinyCard];
-    case 'items': return [cards.shopCard, cards.tmScopeCard, cards.abilityCapsuleCard];
+    case 'items': return [cards.shopCard, cards.npcGiftsCard, cards.tmScopeCard, cards.abilityCapsuleCard];
     case 'difficulty': return [cards.difficultyPresetCard, cards.incrementalDifficultyCard, cards.gauntletCard, cards.itemsCard, cards.battleRulesCard, cards.megaCard, cards.earlyPlayerMegaCard, cards.hardLevelCapsCard];
     case 'gamemodes': return [cards.lockeCard];
     default: return [];
@@ -1476,7 +1476,7 @@ function renderRandomizerContent() {
     } else if (!q && sec.id === 'moves' && yaoCards) {
       shown += renderSectionWithAttachments(content, sec, byId, { movedata: [yaoCards.moveEditCard, yaoCards.movePpCard, yaoCards.excludedMovesCard] }, []);
     } else if (!q && sec.id === 'items' && yaoCards) {
-      shown += renderSectionWithAttachments(content, sec, byId, { shops: [yaoCards.shopCard] }, [yaoCards.tmScopeCard, yaoCards.abilityCapsuleCard]);
+      shown += renderSectionWithAttachments(content, sec, byId, { shops: [yaoCards.shopCard] }, [yaoCards.npcGiftsCard, yaoCards.tmScopeCard, yaoCards.abilityCapsuleCard]);
     } else if (!q && sec.id === 'difficulty' && yaoCards) {
       if (yaoCards.difficultyPresetCard) { content.append(yaoCards.difficultyPresetCard); shown++; }
       if (yaoCards.incrementalDifficultyCard) { content.append(yaoCards.incrementalDifficultyCard); shown++; }
@@ -1734,6 +1734,32 @@ function buildYaoCards() {
     };
     draw();
     return h('div', { class: 'card stack' + (f.eggBox.available ? '' : ' card-disabled') }, sectionHead('Egg box', 'A box of randomized eggs, delivered by the game.', availabilityPill(f.eggBox)), box);
+  })();
+
+  // --- NPC gift items & berry filter (18/12/2026)
+  const npcGiftsCard = (() => {
+    const box = h('div', { class: 'stack' });
+    const draw = () => {
+      const cur = y.npcGiftItemsMode || 'tms_only';
+      const sw = h('input', { type: 'checkbox', checked: !!y.allowBerriesInBadItems, onchange: (e) => { y.allowBerriesInBadItems = e.target.checked; save(); } });
+      const berryToggle = h('div', { class: 'opt', style: { marginTop: '6px' } },
+        h('div', { class: 'name' },
+          h('span', { class: 't', text: 'Keep berries allowed when Ban Bad Items is on' }),
+          infoButton('Ban Bad Items still removes Mail, Mulch, Contest Scarves and junk, while keeping Berries in the random pool.')),
+        h('label', { class: 'switch' }, sw, h('span', { class: 'track' }), h('span', { class: 'thumb' })));
+      box.replaceChildren(
+        segControl([
+          { value: 'tms_only', label: 'Only TMs' },
+          { value: 'all', label: 'All' },
+          { value: 'items_only', label: 'Only items' },
+          { value: 'off', label: 'Off' },
+        ], cur, (v) => { y.npcGiftItemsMode = v; save(); draw(); }, false),
+        berryToggle);
+    };
+    draw();
+    return h('div', { class: 'card stack' },
+      sectionHead('NPC gift items & Berries', 'Control scripted NPC gifts and separate Berries from Mail when Ban Bad Items is active.'),
+      box);
   })();
 
   // --- shops
@@ -3137,7 +3163,7 @@ function buildYaoCards() {
       search, results, listBox);
   })();
 
-  return { prematureEvosCard, difficultyPresetCard, incrementalDifficultyCard, hardLevelCapsCard, abilityCapsuleCard, gauntletCard, staticAndTradeCard, moveEditCard, movePpCard, excludedAbilitiesCard, excludedMovesCard, tmScopeCard, levelCard, shinyCard, lockeCard, eggCard, shopCard, boostCard, statEditCard, evoCard, fullEvoCard, stoneCard, evoScaleCard, megaCard, earlyPlayerMegaCard, battleRulesCard, itemsCard };
+  return { prematureEvosCard, difficultyPresetCard, incrementalDifficultyCard, hardLevelCapsCard, abilityCapsuleCard, gauntletCard, staticAndTradeCard, moveEditCard, movePpCard, excludedAbilitiesCard, excludedMovesCard, tmScopeCard, levelCard, shinyCard, lockeCard, eggCard, shopCard, npcGiftsCard, boostCard, statEditCard, evoCard, fullEvoCard, stoneCard, evoScaleCard, megaCard, earlyPlayerMegaCard, battleRulesCard, itemsCard };
 }
 
 // ------------------------------------------------------------------ view 4: run

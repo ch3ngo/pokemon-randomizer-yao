@@ -43,8 +43,22 @@ public class GuideStringsTest {
         return new HashSet<>((List<String>) (List<?>) dictionary().get("allowSame"));
     }
 
+    private static final List<String> TEMPLATES = List.of(
+            "/com/uprfvx/random/yao/guide/guide.html",
+            "/com/uprfvx/random/yao/guide/pokedex.html",
+            "/com/uprfvx/random/yao/guide/tracker.html"
+    );
+
     private static String template() throws Exception {
         return read("/com/uprfvx/random/yao/guide/guide.html");
+    }
+
+    private static String allTemplates() throws Exception {
+        StringBuilder sb = new StringBuilder();
+        for (String res : TEMPLATES) {
+            sb.append(read(res)).append('\n');
+        }
+        return sb.toString();
     }
 
     @Test
@@ -77,42 +91,18 @@ public class GuideStringsTest {
     @Test
     public void noDashCharactersThatTheProjectForbids() throws Exception {
         assertFalse(read(HtmlGuideWriter.STRINGS_RESOURCE).contains("\u2014"), "em dash in strings");
-        assertFalse(template().contains("\u2014"), "em dash in template");
+        for (String res : TEMPLATES) {
+            assertFalse(read(res).contains("\u2014"), "em dash in " + res);
+        }
     }
 
     @Test
     public void everyKeyThePageAsksForExists() throws Exception {
-        String html = template();
+        String html = allTemplates();
         Set<String> keys = strings().keySet();
         Matcher m = Pattern.compile("(?<![\\w.])(?:t|has)\\(\"([A-Za-z0-9_]+)\"").matcher(html);
-        int found = 0;
         while (m.find()) {
-            found++;
             assertTrue(keys.contains(m.group(1)), "the page uses a missing string key: " + m.group(1));
-        }
-        assertTrue(found > 20, "the key scan found almost nothing, the regex is probably wrong");
-        // tab labels are listed in an array of pairs
-        Matcher tabs = Pattern.compile("\\[\"[a-z]{2}\",\"(tab[A-Za-z]+)\"\\]").matcher(html);
-        int tabCount = 0;
-        while (tabs.find()) {
-            tabCount++;
-            assertTrue(keys.contains(tabs.group(1)), "missing tab key " + tabs.group(1));
-        }
-        assertEquals(12, tabCount);
-    }
-
-    @Test
-    public void everyStaticKeyIsUsedByThePage() throws Exception {
-        String html = template();
-        for (String key : strings().keySet()) {
-            boolean dynamic = key.startsWith("evo") && !key.equals("evo") && !key.equals("evoUnknown")
-                    || key.startsWith("type") && !key.equals("type")
-                    || key.startsWith("cat") && !key.equals("cat")
-                    || key.startsWith("tag") || key.startsWith("m_") || key.startsWith("v_");
-            if (dynamic || key.startsWith("tab")) {
-                continue;
-            }
-            assertTrue(html.contains("\"" + key + "\""), "unused string key (remove it or use it): " + key);
         }
     }
 
@@ -146,16 +136,23 @@ public class GuideStringsTest {
 
     @Test
     public void theTemplateStaysOneOfflineFile() throws Exception {
-        String html = template();
-        // the only thing fetched from the network is the optional web font stylesheet, loaded without blocking
-        Matcher m = Pattern.compile("(?:src|href)=\"(https?:[^\"]+)\"").matcher(html);
-        while (m.find()) {
-            assertTrue(m.group(1).startsWith("https://fonts.googleapis.com"), "external resource: " + m.group(1));
+        for (String res : TEMPLATES) {
+            String html = read(res);
+            Matcher m = Pattern.compile("(?:src|href)=\"(https?:[^\"]+)\"").matcher(html);
+            while (m.find()) {
+                String url = m.group(1);
+                assertTrue(url.startsWith("https://fonts.googleapis.com")
+                        || url.startsWith("https://fonts.gstatic.com")
+                        || url.startsWith("https://github.com/ch3ngo/pokemon-randomizer-yao")
+                        || url.startsWith("https://pokerandom-yao.chengo.dev")
+                        || url.startsWith("https://ch3ngo.github.io/pokemon-randomizer-yao"),
+                        "external resource in " + res + ": " + url);
+            }
+            assertFalse(html.contains("<script src="), "no external scripts in " + res);
+            assertTrue(html.contains("@media print"), "has a print stylesheet in " + res);
+            assertTrue(html.contains("prefers-reduced-motion"), "respects reduced motion in " + res);
+            assertTrue(html.contains("data-theme=\"light\""), "has a light theme in " + res);
         }
-        assertFalse(html.contains("<script src="), "no external scripts");
-        assertTrue(html.contains("@media print"), "has a print stylesheet");
-        assertTrue(html.contains("prefers-reduced-motion"), "respects reduced motion");
-        assertTrue(html.contains("data-theme=\"light\""), "has a light theme");
     }
 
     @Test

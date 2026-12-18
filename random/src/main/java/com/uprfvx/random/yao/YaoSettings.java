@@ -316,6 +316,28 @@ public class YaoSettings {
         }
         earlyPlayerMegaMilestone = clean;
     }
+    // Added 17/12/2026: controls whether scripted NPC gifts randomize only TMs ("tms_only", default),
+    // all safe gifts ("all"), only non-TM items ("items_only"), or none ("off").
+    private String npcGiftItemsMode = "tms_only";
+    private boolean allowBerriesInBadItems = false;
+    public boolean isAllowBerriesInBadItems() { return allowBerriesInBadItems; }
+    public void setAllowBerriesInBadItems(boolean value) { allowBerriesInBadItems = value; }
+    public String getNpcGiftItemsMode() { return npcGiftItemsMode; }
+    public void setNpcGiftItemsMode(String value) {
+        if (value == null || value.isBlank()) {
+            npcGiftItemsMode = "tms_only";
+            return;
+        }
+        String clean = value.trim().toLowerCase(java.util.Locale.ROOT);
+        switch (clean) {
+            case "tms_only", "all", "items_only", "off" -> npcGiftItemsMode = clean;
+            default -> {
+                warnings.add("Invalid NPC gift items mode \"" + value + "\"; using tms_only instead.");
+                npcGiftItemsMode = "tms_only";
+            }
+        }
+    }
+
     // Added 28/11/2026 (Phase 23): optional Gen 6/7 text patch hiding target ability name in Ability Capsule prompt.
     private boolean spoilerFreeAbilityCapsule = false;
     public boolean isSpoilerFreeAbilityCapsule() { return spoilerFreeAbilityCapsule; }
@@ -1435,6 +1457,8 @@ public class YaoSettings {
         copy.earlyPlayerMegaMilestone = earlyPlayerMegaMilestone;
         copy.disableEnemyMegas = disableEnemyMegas;
         copy.spoilerFreeAbilityCapsule = spoilerFreeAbilityCapsule;
+        copy.npcGiftItemsMode = npcGiftItemsMode;
+        copy.allowBerriesInBadItems = allowBerriesInBadItems;
         copy.excludedAbilities.addAll(excludedAbilities);
         copy.excludedMovesAll.addAll(excludedMovesAll);
         copy.excludedMovesTms.addAll(excludedMovesTms);
@@ -1570,6 +1594,8 @@ public class YaoSettings {
         }
         if (hardLevelCaps) sb.append("levels.hard=1\n");
         if (spoilerFreeAbilityCapsule) sb.append("capsule.spoilerfree=1\n");
+        if (!"tms_only".equals(npcGiftItemsMode)) sb.append("npc.gifts=").append(npcGiftItemsMode).append('\n');
+        if (allowBerriesInBadItems) sb.append("items.allowberries=1\n");
         if (!excludedAbilities.isEmpty()) sb.append("exclude.abilities=").append(joinInts(excludedAbilities)).append('\n');
         if (!excludedMovesAll.isEmpty()) sb.append("exclude.moves.all=").append(joinInts(excludedMovesAll)).append('\n');
         if (!excludedMovesTms.isEmpty()) sb.append("exclude.moves.tms=").append(joinInts(excludedMovesTms)).append('\n');
@@ -1864,6 +1890,10 @@ public class YaoSettings {
                 settings.setEarlyPlayerMegaMilestone(value);
             } else if (key.equals("capsule.spoilerfree")) {
                 settings.spoilerFreeAbilityCapsule = value.equals("1") || value.equalsIgnoreCase("true");
+            } else if (key.equals("npc.gifts")) {
+                settings.setNpcGiftItemsMode(value);
+            } else if (key.equals("items.allowberries")) {
+                settings.allowBerriesInBadItems = value.equals("1") || value.equalsIgnoreCase("true");
             } else if (key.equals("stonelearnsets")) {
                 settings.stoneEvolutionLearnsets = value.equals("1") || value.equalsIgnoreCase("true");
             } else if (key.equals("stonelevel")) {

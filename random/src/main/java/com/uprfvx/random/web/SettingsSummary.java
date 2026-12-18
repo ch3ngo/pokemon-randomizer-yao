@@ -265,6 +265,19 @@ public final class SettingsSummary {
             if (o.bool("stoneEvolutionLearnsets", false)) {
                 lines.add("Stone evolutions learn new random moves at pre-evolution learning levels");
             }
+            String npcGifts = o.string("npcGiftItemsMode", "tms_only");
+            if (!"tms_only".equals(npcGifts)) {
+                String lbl = switch (npcGifts) {
+                    case "all" -> "All safe NPC gifts (TMs & items)";
+                    case "items_only" -> "Only non-TM NPC gifts";
+                    case "off" -> "Off (vanilla NPC gifts)";
+                    default -> npcGifts;
+                };
+                lines.add("NPC gift items: " + lbl);
+            }
+            if (o.bool("allowBerriesInBadItems", false)) {
+                lines.add("Keep berries allowed when Ban Bad Items is enabled (mail/junk still banned)");
+            }
             if (o.bool("earlyPlayerMega", false)) {
                 String ms = o.string("earlyPlayerMegaMilestone", "start");
                 if ("disabled".equals(ms)) {

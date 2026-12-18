@@ -1,0 +1,975 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pokemon Randomizer YAO Tracker</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff4a3d'/%3E%3Cstop offset='1' stop-color='%238b6bff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='28' fill='%2306070d' stroke='url(%23g)' stroke-width='4'/%3E%3Cpath d='M5 32a27 27 0 0 1 54 0z' fill='url(%23g)'/%3E%3Crect x='5' y='29' width='54' height='6' fill='%2306070d'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%2306070d' stroke='url(%23g)' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #06070d; --bg2: #0b0d18;
+    --panel: rgba(15, 18, 34, 0.84); --panel-hi: rgba(26, 31, 58, 0.92);
+    --line: rgba(124, 146, 255, 0.16); --line-hi: rgba(124, 146, 255, 0.38);
+    --text: #e9edff; --muted: #8f98c2; --faint: #5d6590;
+    --cyan: #26e6ff; --amber: #ffc94a; --violet: #8b6bff;
+    --accent: #ff4a3d; --accent-dim: rgba(255, 74, 61, 0.14);
+    --led: #35e38a; --led-dim: rgba(53, 227, 138, 0.16);
+    --radius: 16px;
+    --font: "Inter", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --display: "Chakra Petch", "Inter", sans-serif;
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #eef1fb; --bg2: #e4e9f8;
+    --panel: rgba(255, 255, 255, 0.88); --panel-hi: rgba(255, 255, 255, 0.98);
+    --line: rgba(80, 96, 190, 0.2); --line-hi: rgba(80, 96, 190, 0.45);
+    --text: #141833; --muted: #55608f; --faint: #8890b8;
+    --cyan: #0a8fb5; --amber: #a56a00; --violet: #5a3fe0;
+    --accent: #b72b22; --accent-dim: rgba(183, 43, 34, 0.1);
+    --led: #0d713e; --led-dim: rgba(13, 113, 62, 0.14);
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; }
+  html, body { margin: 0; padding: 0; overflow-x: clip; min-height: 100vh; display: flex; flex-direction: column; scroll-behavior: smooth; }
+  body {
+    font-family: var(--font);
+    background: radial-gradient(1100px 650px at 80% -10%, rgba(139, 107, 255, 0.16), transparent 60%),
+                radial-gradient(850px 550px at -10% 18%, rgba(38, 230, 255, 0.09), transparent 60%), var(--bg);
+    color: var(--text); font-size: 14.5px; line-height: 1.5;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+
+  .topbar { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--bg2) 94%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  .topbar-inner { max-width: 1260px; margin: 0 auto; padding: 12px 24px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px; }
+  @media (max-width: 960px) { .topbar-inner { grid-template-columns: 1fr; gap: 10px; } }
+  .brand-title { font-family: var(--display); font-size: 1.12rem; font-weight: 700; }
+  .brand-sub { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+  .header-center { display: flex; align-items: center; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .page-links { display: inline-flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 11px; border: 1px solid var(--line); }
+  .page-link { padding: 6px 14px; border-radius: 8px; font-size: 0.84rem; font-weight: 600; color: var(--muted); }
+  .page-link.active { background: var(--panel-hi); color: var(--text); border: 1px solid var(--line-hi); }
+
+  .omni-wrap { position: relative; flex: 1 1 240px; max-width: 360px; }
+  .omni-input { width: 100%; border: 1px solid var(--line-hi); background: var(--bg); color: var(--text); padding: 7px 12px 7px 34px; border-radius: 10px; font-size: 0.84rem; outline: none; }
+  .omni-ico { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .omni-drop { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 60; background: var(--bg2); border: 1px solid var(--line-hi); border-radius: 12px; padding: 6px; display: none; box-shadow: 0 12px 32px rgba(0,0,0,0.5); }
+  .omni-drop.open { display: grid; gap: 3px; }
+  .omni-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--text); font-size: 0.84rem; background: transparent; border: 0; cursor: pointer; text-align: left; width: 100%; }
+  .omni-item:hover { background: var(--panel-hi); }
+  .omni-left { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+  .omni-left img { width: 28px; height: 28px; image-rendering: pixelated; }
+
+  .top-right { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .spoiler-seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+  .sp-mode { border: 0; background: transparent; color: var(--muted); font-size: 0.74rem; font-weight: 600; padding: 5px 9px; border-radius: 7px; cursor: pointer; }
+  .sp-mode.active[data-mode="strict"] { background: var(--led-dim); color: var(--led); }
+  .sp-mode.active[data-mode="soft"] { background: rgba(38, 230, 255, 0.16); color: var(--cyan); }
+  .sp-mode.active[data-mode="off"] { background: rgba(255, 201, 74, 0.16); color: var(--amber); }
+  .btn-sm { padding: 6px 11px; border-radius: 9px; font-size: 0.78rem; font-weight: 600; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; }
+
+  .container { max-width: 1260px; width: 100%; margin: 0 auto; padding: 24px 24px 56px; flex: 1; }
+
+  .run-strip { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 20px; }
+  .run-strip h1 { font-family: var(--display); font-size: clamp(1.35rem, 2.5vw, 1.85rem); margin: 0 0 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .run-strip p { margin: 0; color: var(--muted); font-size: 0.86rem; }
+  .hard-badge { font-family: var(--mono); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; padding: 4px 9px; border-radius: 6px; background: var(--accent-dim); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+  .cap-badge { font-family: var(--mono); font-size: 0.7rem; font-weight: 600; text-transform: uppercase; padding: 4px 9px; border-radius: 6px; background: rgba(255, 201, 74, 0.14); color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent); }
+
+  .counters { display: flex; gap: 10px; flex-wrap: wrap; }
+  .counter { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; min-width: 88px; }
+  .counter span { display: block; font-size: 0.68rem; text-transform: uppercase; color: var(--muted); }
+  .counter strong { font-family: var(--mono); font-size: 1.18rem; }
+
+  .subtabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+  .subtab { border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-family: var(--display); font-size: 0.94rem; font-weight: 700; padding: 9px 18px; border-radius: 10px; cursor: pointer; }
+  .subtab.active { background: var(--panel-hi); border-color: var(--cyan); color: var(--text); }
+
+  .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  .chip-group { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 0.78rem; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+  .chip.active { background: var(--accent-dim); border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--text); }
+
+  .cap-list { display: grid; gap: 10px; }
+  .cap-row { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 15px 18px; }
+  .cap-row.done { opacity: 0.58; }
+  .cap-row.next-up { border-color: var(--accent); }
+  .cap-head { display: grid; grid-template-columns: 30px 54px 72px 1fr auto; gap: 14px; align-items: center; }
+  @media (max-width: 780px) { .cap-head { grid-template-columns: 28px 48px 64px 1fr; } .cap-right { grid-column: 1 / -1; } }
+  .chk { width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line-hi); background: var(--bg2); color: #06070d; display: grid; place-items: center; cursor: pointer; font-weight: 800; }
+  .chk.on { background: var(--led); border-color: var(--led); }
+  .tr-sprite { width: 52px; height: 52px; border-radius: 11px; background: var(--bg2); border: 1px solid var(--line-hi); display: grid; place-items: center; overflow: hidden; }
+  .tr-sprite img { width: 48px; height: 48px; image-rendering: pixelated; object-fit: contain; }
+  .cap-lv { font-family: var(--mono); font-size: 0.96rem; font-weight: 700; text-align: center; padding: 6px 0; border-radius: 8px; background: var(--bg2); border: 1px solid var(--line); }
+  .cap-row.next-up .cap-lv { background: var(--accent-dim); color: var(--accent); border-color: transparent; }
+  .cap-title { font-family: var(--display); font-weight: 700; font-size: 1.03rem; }
+  .cap-loc { font-size: 0.8rem; color: var(--muted); }
+  .cap-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .kind-pill { font-size: 0.7rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--panel-hi); color: var(--cyan); border: 1px solid var(--line); }
+  .peek-btn { border: 1px solid var(--line-hi); background: var(--bg2); color: var(--text); font-size: 0.76rem; font-weight: 600; padding: 5px 11px; border-radius: 7px; cursor: pointer; }
+  .peek-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  /* CLEAN COLLAPSED TEAMS (hidden until Reveal Team clicked, full-width adaptive when shown!) */
+  .team-box { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; gap: 10px; width: 100%; }
+  .team-box.hidden { display: none; }
+  .team-box[data-count="1"] { grid-template-columns: 1fr; }
+  .team-box[data-count="2"] { grid-template-columns: repeat(2, 1fr); }
+  .team-box[data-count="3"] { grid-template-columns: repeat(3, 1fr); }
+  .team-box[data-count="4"] { grid-template-columns: repeat(4, 1fr); }
+  .team-box[data-count="5"], .team-box[data-count="6"] { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 960px) { .team-box { grid-template-columns: repeat(2, 1fr) !important; } }
+  @media (max-width: 580px) { .team-box { grid-template-columns: 1fr !important; } }
+
+  .boss-mon { padding: 11px 13px; border-radius: 11px; background: var(--bg2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; height: 100%; }
+  .boss-mon-top { display: flex; align-items: center; gap: 10px; }
+  .boss-mon-top img.p-spr { width: 46px; height: 46px; image-rendering: pixelated; object-fit: contain; flex-shrink: 0; }
+  .held-row { display: inline-flex; align-items: center; gap: 4px; font-size: 0.74rem; color: var(--muted); }
+  .held-row img { width: 18px; height: 18px; image-rendering: pixelated; }
+  .boss-mvs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: auto; }
+  .mv-chip { font-size: 0.72rem; font-family: var(--mono); padding: 3px 6px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); display: flex; justify-content: space-between; }
+
+  /* ROUTES WITH SELECTED POKEMON SPRITE! */
+  .route-list { display: grid; gap: 10px; }
+  .route-row {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px 16px;
+    display: grid; grid-template-columns: minmax(170px, 1fr) 44px minmax(220px, 1.4fr) minmax(130px, 0.8fr) auto;
+    gap: 12px; align-items: center;
+  }
+  @media (max-width: 960px) { .route-row { grid-template-columns: 1fr; } }
+  .route-mon-spr {
+    width: 42px; height: 42px; border-radius: 9px; background: var(--bg2); border: 1px solid var(--line);
+    display: grid; place-items: center; overflow: hidden;
+  }
+  .route-mon-spr img { width: 38px; height: 38px; image-rendering: pixelated; object-fit: contain; }
+  .inp { width: 100%; border: 1px solid var(--line); background: var(--bg2); color: var(--text); padding: 8px 11px; border-radius: 8px; font-size: 0.86rem; outline: none; }
+  .combo-wrap { position: relative; }
+  .combo-menu { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30; background: var(--bg2); border: 1px solid var(--line-hi); border-radius: 10px; display: none; padding: 4px; }
+  .combo-menu.open { display: grid; gap: 2px; }
+  .combo-opt { border: 0; background: transparent; color: var(--text); text-align: left; padding: 6px 9px; border-radius: 7px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-size: 0.83rem; }
+  .combo-opt:hover { background: var(--panel-hi); }
+  .combo-opt-l { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .combo-opt-l img { width: 28px; height: 28px; image-rendering: pixelated; }
+  .st-group { display: flex; gap: 4px; flex-wrap: wrap; }
+  .st-btn { border: 1px solid var(--line); background: var(--bg2); color: var(--muted); font-size: 0.74rem; font-weight: 600; padding: 6px 9px; border-radius: 7px; cursor: pointer; }
+  .st-btn.on[data-st="caught"] { background: var(--led-dim); color: var(--led); border-color: transparent; }
+  .st-btn.on[data-st="missed"] { background: rgba(255,201,74,0.16); color: var(--amber); border-color: transparent; }
+  .st-btn.on[data-st="dead"] { background: var(--accent-dim); color: var(--accent); border-color: transparent; }
+  .st-btn.on[data-st="dupes"] { background: rgba(38,230,255,0.14); color: var(--cyan); border-color: transparent; }
+
+  .view { display: none; }
+  .view.active { display: block; }
+  .site-footer { border-top: 1px solid var(--line); background: var(--bg2); padding: 20px 24px; margin-top: auto; }
+  .footer-inner { max-width: 1260px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); }
+  .footer-links { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .top-arrow { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line-hi); color: var(--text); font-family: var(--mono); font-size: 0.76rem; font-weight: 700; cursor: pointer; }
+  .top-arrow:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  .pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 0.78rem; color: var(--muted); flex-wrap: wrap; }
+  .evo-branch-col { display: flex; flex-direction: column; gap: 10px; }
+  .evo-branch-row { display: flex; align-items: center; gap: 14px; flex-wrap: nowrap; }
+  .evo-node { min-width: 118px; width: 118px; flex-shrink: 0; }
+  .evo-trigger { width: 168px; min-width: 168px; flex-shrink: 0; text-align: center; justify-content: center; }
+  .panel-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .panel-toolbar .search-input { flex: 1; min-width: 220px; max-width: 360px; }
+  .chip-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .f-chip { padding: 5px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: var(--bg2); border: 1px solid var(--line); color: var(--muted); cursor: pointer; }
+  .f-chip:hover { border-color: var(--cyan); color: var(--text); }
+  .f-chip.active { background: rgba(38,230,255,0.16); border-color: var(--cyan); color: var(--cyan); }
+  .alt-forms-block { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .alt-forms-title { font-family: var(--mono); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 10px; text-align: center; }
+  .alt-forms-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  .alt-form-card { width: 162px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; text-align: center; transition: border-color .15s, transform .15s; color: var(--text); }
+  .alt-form-card:hover { border-color: var(--cyan); transform: translateY(-1px); }
+  .alt-form-card.current { border-color: var(--cyan); background: color-mix(in srgb, var(--bg2) 84%, rgba(38,230,255,0.14)); }
+  .alt-form-card img.af-spr { width: 56px; height: 56px; image-rendering: pixelated; object-fit: contain; }
+  .alt-form-meta { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 0.7rem; color: var(--muted); }
+  .alt-form-meta img { width: 16px; height: 16px; image-rendering: pixelated; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  }
+  @media print {
+    .topbar, .site-footer, .subnav, .subtabs, .omni-wrap, .spoiler-seg, .btn-sm, .reveal-btn, .pager { display: none !important; }
+    .spoiler-block.is-masked, .spoiler-block.is-masked * { filter: none !important; opacity: 1 !important; }
+    body { background: #fff; color: #000; }
+  }
+
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div style="display:flex;align-items:center;gap:12px">
+      <svg class="yao-logo" width="32" height="32" viewBox="0 0 64 64" aria-hidden="true" style="flex-shrink:0"><defs><linearGradient id="yaoLg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff4a3d"/><stop offset=".55" stop-color="#ff8a66"/><stop offset="1" stop-color="#8b6bff"/></linearGradient></defs><circle cx="32" cy="32" r="27" fill="rgba(6,7,13,.6)" stroke="url(#yaoLg)" stroke-width="3.5"/><path d="M6 32a26 26 0 0 1 52 0z" fill="url(#yaoLg)"/><rect x="6" y="29.4" width="52" height="5.2" fill="#06070d"/><circle cx="32" cy="32" r="8.5" fill="#06070d" stroke="url(#yaoLg)" stroke-width="3"/><circle cx="32" cy="32" r="3.4" fill="url(#yaoLg)"/></svg>
+      <div>
+        <div class="brand-title">Pokemon Randomizer YAO</div>
+        <div class="brand-sub" id="brandSub">Tracker &amp; Trainers</div>
+      </div>
+    </div>
+    <div class="header-center">
+      <nav class="page-links">
+        <a class="page-link" data-nav="hub" id="navHub" href="guide.html">Guide Hub</a>
+        <a class="page-link" data-nav="pokedex" id="navDex" href="pokedex.html">Pokédex</a>
+        <a class="page-link active" data-nav="tracker" id="navTrk" href="tracker.html">Tracker &amp; Trainers</a>
+      </nav>
+      <div class="omni-wrap">
+        <svg class="omni-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input class="omni-input" id="omniSearch" type="search" placeholder="Search trainers, bosses, routes...">
+        <div class="omni-drop" id="omniDrop"></div>
+      </div>
+    </div>
+    <div class="top-right">
+      <div class="spoiler-seg" role="group" aria-label="Spoiler mode">
+        <button class="sp-mode" data-mode="strict" id="spStrict" type="button">No-Spoiler</button>
+        <button class="sp-mode active" data-mode="soft" id="spSoft" type="button">Soft-Spoiler</button>
+        <button class="sp-mode" data-mode="off" id="spOff" type="button">Full</button>
+      </div>
+      <button class="btn-sm" id="langBtn" type="button">EN</button>
+      <button class="btn-sm" id="themeBtn" type="button">Light</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <section class="run-strip">
+    <div>
+      <h1>
+        <span id="nextCapTitle">Next Cap</span>
+        <span class="hard-badge" id="nextCapBadge">LEVEL CAP</span>
+      </h1>
+      <p id="stripSub">Teams stay hidden until you click Reveal Team on a specific fight.</p>
+    </div>
+    <div class="counters">
+      <div class="counter"><span id="lblBadges">Badges</span><strong id="cntBadges">0 / 8</strong></div>
+      <div class="counter"><span id="lblCaught">Caught</span><strong id="cntCaught">0</strong></div>
+      <div class="counter"><span id="lblDead">Fallen</span><strong id="cntDead">0</strong></div>
+    </div>
+  </section>
+
+  <div class="subtabs">
+    <button class="subtab active" data-tab="caps" id="stCaps">Level Caps &amp; Trainers</button>
+    <button class="subtab" data-tab="routes" id="stRoutes">Nuzlocke Route Encounters</button>
+  </div>
+
+  <section class="view active" id="tab-caps">
+    <div class="toolbar">
+      <div class="chip-group" id="capFilters">
+        <button class="chip" data-f="all" id="fAll">All</button>
+        <button class="chip active" data-f="caps" id="fCaps">Level Caps</button>
+        <button class="chip" data-f="hard" id="fHard">Hard Caps</button>
+        <button class="chip" data-f="gym" id="fGym">Gym Leaders</button>
+        <button class="chip" data-f="rival" id="fRival">Rivals</button>
+        <button class="chip" data-f="boss" id="fBoss">Bosses</button>
+        <button class="chip" data-f="e4" id="fE4">Elite Four &amp; Champion</button>
+        <button class="chip" data-f="regular" id="fReg">Regular Trainers</button>
+      </div>
+      <input class="inp" id="trainerFilter" style="max-width:260px" placeholder="Filter by name or city...">
+    </div>
+    <div class="cap-list" id="capList"></div>
+    <div class="pager" id="capPager"></div>
+  </section>
+
+  <section class="view" id="tab-routes">
+    <div class="toolbar">
+      <input class="inp" id="routeFilter" style="max-width:320px" placeholder="Filter routes...">
+    </div>
+    <div class="route-list" id="routeList"></div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span id="footerMeta"></span>
+    <div class="footer-links">
+      <a href="https://pokerandom-yao.chengo.dev" target="_blank" rel="noopener">Wiki</a>
+      <a href="https://github.com/ch3ngo/pokemon-randomizer-yao" target="_blank" rel="noopener">GitHub</a>
+      <a data-nav="hub" id="footHub" href="guide.html">Guide Hub</a>
+      <a data-nav="pokedex" id="footDex" href="pokedex.html">Pokédex</a>
+      <button class="top-arrow" id="topArrowBtn" onclick="window.scrollTo({top:0,behavior:'smooth'})" type="button">↑ Top</button>
+    </div>
+  </div>
+</footer>
+
+<script>
+
+const DATA = /*__GUIDE_DATA__*/null;
+const STRINGS_RAW = /*__GUIDE_STRINGS__*/null;
+const S_DICT = (STRINGS_RAW && STRINGS_RAW.strings) ? STRINGS_RAW.strings : {};
+const META = (DATA && DATA.meta) ? DATA.meta : {};
+const RAND = (DATA && DATA.randomized) ? DATA.randomized : {};
+const ORIG = (DATA && DATA.original) ? DATA.original : {};
+const GUIDE_ID = META.guideId || 'default';
+const LS_LANG = 'yao_guide_lang';
+const LS_THEME = 'yao_guide_theme';
+const LS_SPOILER = 'yao_guide_spoiler_' + GUIDE_ID;
+const LS_TRACKER_STATE = 'yao_tracker_state_' + GUIDE_ID;
+const LS_TRACKER_SYNC = 'yao_tracker_sync_' + GUIDE_ID;
+
+let lang = localStorage.getItem(LS_LANG) || (META.lang === 'es' ? 'es' : 'en');
+if (lang !== 'en' && lang !== 'es') lang = 'en';
+let spoilerMode = localStorage.getItem(LS_SPOILER) || 'soft';
+if (localStorage.getItem(LS_THEME) === 'light') document.documentElement.dataset.theme = 'light';
+
+function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function locName(o) {
+  if (!o) return '';
+  if (lang === 'es' && o.ns) return o.ns;
+  if (lang === 'en' && o.ne) return o.ne;
+  return o.name || o.ne || o.ns || '';
+}
+function typeLabel(tp) {
+  if (!tp) return '';
+  const k = 'type' + String(tp).toUpperCase();
+  return (S_DICT[k] && S_DICT[k][lang]) ? S_DICT[k][lang] : (String(tp)[0] + String(tp).slice(1).toLowerCase());
+}
+function typeTitle(tp) {
+  const s = String(tp || '');
+  return s ? (s[0].toUpperCase() + s.slice(1).toLowerCase()) : '';
+}
+function catLabel(cat) {
+  if (!cat) return '';
+  const k = 'cat' + String(cat).toUpperCase();
+  return (S_DICT[k] && S_DICT[k][lang]) ? S_DICT[k][lang] : String(cat);
+}
+function placeLabel(w) {
+  if (!w) return '';
+  const pn = DATA && DATA.placeNames && w.tag ? DATA.placeNames[w.tag] : null;
+  if (pn) return lang === 'es' ? (pn[1] || pn[0]) : pn[0];
+  let name = w.name || '';
+  if (lang === 'es' && STRINGS_RAW && STRINGS_RAW.areaTerms) {
+    for (const pair of STRINGS_RAW.areaTerms) {
+      if (pair[0] && pair[1]) name = name.replace(pair[0], pair[1]);
+    }
+  }
+  return name;
+}
+
+const SP_R = new Map(), SP_O = new Map();
+(RAND.species || []).forEach(s => { if (s) SP_R.set(s.id, s); });
+(ORIG.species || []).forEach(s => { if (s) SP_O.set(s.id, s); });
+const MV_R = new Map(), MV_O = new Map();
+(RAND.moves || []).forEach(m => { if (m) MV_R.set(m.id, m); });
+(ORIG.moves || []).forEach(m => { if (m) MV_O.set(m.id, m); });
+const AB_R = new Map(), AB_O = new Map();
+(RAND.abilities || []).forEach(a => { if (a) AB_R.set(a.id, a); });
+(ORIG.abilities || []).forEach(a => { if (a) AB_O.set(a.id, a); });
+const IT_R = new Map(), IT_O = new Map();
+(RAND.items || []).forEach(i => { if (i) IT_R.set(i.id, i); });
+(ORIG.items || []).forEach(i => { if (i) IT_O.set(i.id, i); });
+
+function spName(id, orig) { const s = (orig ? SP_O : SP_R).get(id); return s ? locName(s) : ('#' + id); }
+function mvName(id, orig) { const m = (orig ? MV_O : MV_R).get(id); return m ? locName(m) : ('Move #' + id); }
+function abName(id, orig) { const a = (orig ? AB_O : AB_R).get(id); return a ? locName(a) : ('Ability #' + id); }
+function itName(id, orig) { const i = (orig ? IT_O : IT_R).get(id); return i ? locName(i) : ('Item #' + id); }
+
+const FALLBACK_SPR = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#181c2e" stroke="#6c7596" stroke-width="2"/><path d="M4 16h24" stroke="#6c7596" stroke-width="2"/><circle cx="16" cy="16" r="3.5" fill="#eef1ff" stroke="#6c7596" stroke-width="2"/></svg>');
+function slugClean(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/♀/g,'f').replace(/♂/g,'m').replace(/[^a-z0-9]+/g,'');
+}
+function spSlug(sp) {
+  if (!sp) return '';
+  const baseObj = SP_R.get(sp.baseId || sp.id) || sp;
+  let b = slugClean(baseObj.ne || baseObj.name || '');
+  const f = (sp.forme || '').toLowerCase();
+  let suf = '';
+  if (sp.mega || f.includes('mega')) {
+    if (f.includes('x') || ((sp.baseId === 6 || sp.baseId === 150) && sp.formeNum === 1)) suf = '-megax';
+    else if (f.includes('y') || ((sp.baseId === 6 || sp.baseId === 150) && sp.formeNum === 2)) suf = '-megay';
+    else suf = '-mega';
+  } else if (f.includes('alola')) suf = '-alola';
+  else if (f.includes('galar')) suf = '-galar';
+  else if (f.includes('hisui')) suf = '-hisui';
+  else if (f.includes('paldea-combat')) suf = '-paldeacombat';
+  else if (f.includes('paldea-blaze')) suf = '-paldeablaze';
+  else if (f.includes('paldea-aqua')) suf = '-paldeaaqua';
+  else if (f.includes('paldea')) suf = '-paldea';
+  else if (f.includes('gmax')) suf = '-gmax';
+  else if (f.includes('primal')) suf = '-primal';
+  else if (f.includes('origin')) suf = '-origin';
+  else if (f.includes('therian')) suf = '-therian';
+  else if (f.includes('black')) suf = '-black';
+  else if (f.includes('white')) suf = '-white';
+  else if (f.includes('sky')) suf = '-sky';
+  else if (f.includes('heat')) suf = '-heat';
+  else if (f.includes('wash')) suf = '-wash';
+  else if (f.includes('frost')) suf = '-frost';
+  else if (f.includes('fan')) suf = '-fan';
+  else if (f.includes('mow')) suf = '-mow';
+  else if (f.includes('attack')) suf = '-attack';
+  else if (f.includes('defense')) suf = '-defense';
+  else if (f.includes('speed')) suf = '-speed';
+  return b + suf;
+}
+function spSpriteUrl(sp, shiny) {
+  const s = typeof sp === 'number' ? SP_R.get(sp) : sp;
+  if (!s) return FALLBACK_SPR;
+  return 'https://play.pokemonshowdown.com/sprites/' + (shiny ? 'gen5-shiny/' : 'gen5/') + spSlug(s) + '.png';
+}
+function spFallbackUrl(sp, shiny) {
+  const s = typeof sp === 'number' ? SP_R.get(sp) : sp;
+  const bid = s ? (s.natId || s.baseId || s.id) : 0;
+  return bid > 0 ? ('https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/' + (shiny ? 'shiny/' : '') + bid + '.png') : FALLBACK_SPR;
+}
+function spOnErr(sp, shiny) {
+  const fb = spFallbackUrl(sp, shiny);
+  return `if(!this.dataset.fb){this.dataset.fb=1;this.src='${fb}';}else{this.onerror=null;this.src='${FALLBACK_SPR}';}`;
+}
+function itemSpriteUrl(item) {
+  const it = typeof item === 'number' ? IT_R.get(item) : item;
+  const nm = (it && (it.ne || it.name)) || '';
+  if (/^(tm|mt)\d+/i.test(nm)) return 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/tm-normal.png';
+  const slug = nm.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  return slug ? ('https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/' + slug + '.png') : FALLBACK_SPR;
+}
+function tmDiscUrl(typeStr) {
+  const t = String(typeStr || 'normal').toLowerCase();
+  return 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/tm-' + t + '.png';
+}
+const TRAINER_FALLBACK = 'https://play.pokemonshowdown.com/sprites/trainers/acetrainer.png';
+function trainerSpriteUrl(tr) {
+  const rawName = ((tr && tr.enName) ? (tr.enName + ' ') : '') + ((tr && (tr.ne || tr.name)) || '');
+  const nm = slugClean(rawName);
+  const cls = slugClean(((tr && tr.enClass) || '') + ' ' + ((tr && tr.tClass) || ''));
+  if (/(^|\s)n(\s|$|#)/i.test(rawName)) return 'https://play.pokemonshowdown.com/sprites/trainers/n.png';
+  const namedMap = {
+    // Gen 5 (EN + ES)
+    cheren:'cheren-gen5bw2', roxie:'roxie', hiedra:'roxie', burgh:'burgh', camus:'burgh',
+    elesa:'elesa-gen5bw2', camila:'elesa-gen5bw2', clay:'clay', yakon:'clay', skyla:'skyla', gerania:'skyla',
+    drayden:'drayden', lirio:'drayden', marlon:'marlon', ciprian:'marlon', iris:'iris-gen5bw2',
+    shauntal:'shauntal', anis:'shauntal', grimsley:'grimsley', aza:'grimsley', caitlin:'caitlin', catleya:'caitlin',
+    marshal:'marshal', lotto:'marshal', hugh:'hugh', matis:'hugh', colress:'colress', acromo:'colress',
+    ghetsis:'ghetsis', ghechis:'ghetsis', alder:'alder', mirto:'alder',
+    bianca:'bianca-pwt', bel:'bianca-pwt', benga:'benga', guayo:'benga', zinzolin:'zinzolin', menadi:'zinzolin',
+    rood:'rood', rubeus:'rood', shadowtriad:'shadowtriad', triosombrio:'shadowtriad',
+    // Gen 1 (EN + ES)
+    brock:'brock-gen3', misty:'misty-gen3', ltsurge:'ltsurge-gen3', erika:'erika-gen3', koga:'koga-gen3',
+    sabrina:'sabrina-gen3', blaine:'blaine-gen3', giovanni:'giovanni-gen3', lorelei:'lorelei-gen3',
+    bruno:'bruno-gen3', agatha:'agatha-gen3', lance:'lance-gen3', blue:'blue-gen3', azul:'blue-gen3', red:'red-gen3', rojo:'red-gen3',
+    // Gen 2 (EN + ES)
+    falkner:'falkner', pegaso:'falkner', bugsy:'bugsy', anton:'bugsy', whitney:'whitney', blanca:'whitney',
+    morty:'morty', morti:'morty', chuck:'chuck', anibal:'chuck', jasmine:'jasmine', yasmina:'jasmine',
+    pryce:'pryce', fredo:'pryce', clair:'clair', debora:'clair', silver:'silver', plata:'silver',
+    will:'will', mento:'will', karen:'karen',
+    // Gen 3 (EN + ES)
+    roxanne:'roxanne', petra:'roxanne', brawly:'brawly', marcial:'brawly', wattson:'wattson', erico:'wattson',
+    flannery:'flannery', candela:'flannery', norman:'norman', winona:'winona', alana:'winona',
+    tate:'tate', liza:'liza', wallace:'wallace', plubio:'wallace', juan:'juan', galano:'juan',
+    steven:'steven', maximo:'steven', sidney:'sidney', phoebe:'phoebe-gen3', glacia:'glacia', drake:'drake-gen3',
+    archie:'archie-gen3', aquiles:'archie-gen3', maxie:'maxie-gen3', magno:'maxie-gen3', wally:'wally', blasco:'wally',
+    // Gen 4 (EN + ES)
+    roark:'roark', roco:'roark', gardenia:'gardenia', maylene:'maylene', brega:'maylene',
+    crasherwake:'crasherwake', mananti:'crasherwake', fantina:'fantina', byron:'byron', aceron:'byron',
+    candice:'candice', inverna:'candice', volkner:'volkner', lectro:'volkner',
+    cynthia:'cynthia', cintia:'cynthia', aaron:'aaron', alecran:'aaron', bertha:'bertha', gaia:'bertha',
+    flint:'flint', fausto:'flint', lucian:'lucian', delos:'lucian', cyrus:'cyrus', helio:'cyrus', barry:'barry', israel:'barry',
+    // Gen 6 (EN + ES)
+    viola:'viola', violeta:'viola', grant:'grant', lino:'grant', korrina:'korrina', corelia:'korrina',
+    ramos:'ramos', amaro:'ramos', clemont:'clemont', lem:'clemont', valerie:'valerie', valeria:'valerie',
+    olympia:'olympia', astrid:'olympia', wulfric:'wulfric', edel:'wulfric', diantha:'diantha', dianta:'diantha',
+    shauna:'shauna', xana:'shauna', tierno:'tierno', beni:'tierno', trevor:'trevor', trovato:'trevor',
+    calem:'calem', kalm:'calem', serena:'serena', lysandre:'lysandre', lyson:'lysandre',
+    // Gen 7 (EN + ES)
+    hala:'hala', kundan:'hala', olivia:'olivia', mayla:'olivia', nanu:'nanu', denio:'nanu', hapu:'hapu', hela:'hapu',
+    guzma:'guzma', guzman:'guzma', lusamine:'lusamine', samina:'lusamine', kukui:'kukui', hau:'hau', tilo:'hau', gladion:'gladion', gladio:'gladion'
+  };
+  for (const k of Object.keys(namedMap)) {
+    if (nm.includes(k)) return 'https://play.pokemonshowdown.com/sprites/trainers/' + namedMap[k] + '.png';
+  }
+  const classMap = {
+    // Spanish + English trainer classes
+    eqplasma:'plasmagrunt', teamplasma:'plasmagrunt', plasma:'plasmagrunt',
+    joven:'youngster-gen4dp', youngster:'youngster-gen4dp',
+    chica:'lass-gen4dp', lass:'lass-gen4dp',
+    escolar:'schoolkid-gen4dp', schoolkid:'schoolkid-gen4dp',
+    preescolar:'preschooler', preschooler:'preschooler',
+    montanero:'hiker-gen4', hiker:'hiker-gen4',
+    pescador:'fisherman-gen4', fisherman:'fisherman-gen4',
+    operario:'worker', worker:'worker',
+    karateka:'blackbelt-gen4dp', blackbelt:'blackbelt-gen4dp',
+    luchadora:'battlegirl-gen4', battlegirl:'battlegirl-gen4',
+    veterano:'veteran', veteran:'veteran', entrenjefe:'veteran',
+    veterana:'veteranf', veteranf:'veteranf',
+    mochilero:'backpacker', backpacker:'backpacker',
+    mochilera:'backpackerf', backpackerf:'backpackerf',
+    medium:'psychic-gen4', psychic:'psychic-gen4',
+    cientifico:'scientist-gen4dp', scientist:'scientist-gen4dp',
+    guitarrista:'guitarist-gen4', guitarist:'guitarist-gen4',
+    pokefan:'pokefan-gen4',
+    pokemonranger:'pokemonranger', ranger:'pokemonranger',
+    entrenadora:'acetrainerf', acetrainerf:'acetrainerf',
+    entrenador:'acetrainer', entreguay:'acetrainer', acetrainer:'acetrainer',
+    nadador:'swimmer-gen4dp', swimmer:'swimmer-gen4dp', nadadora:'swimmerf-gen4dp',
+    criador:'pokemonbreeder-gen4', breeder:'pokemonbreeder-gen4',
+    enfermera:'nurse', doctor:'doctor', medico:'doctor',
+    ciclista:'cyclist-gen4', cyclist:'cyclist-gen4',
+    gemelas:'twins-gen4dp', twins:'twins-gen4dp',
+    dama:'lady-gen4', lady:'lady-gen4', caballero:'gentleman-gen4dp', gentleman:'gentleman-gen4dp',
+    camarero:'waiter-gen4dp', waiter:'waiter-gen4dp', camarera:'waitress-gen4', waitress:'waitress-gen4',
+    piloto:'pilot', policia:'policeman-gen4', policeman:'policeman-gen4',
+    lider:'acetrainer', altomando:'veteran', campeon:'acetrainer', campeona:'acetrainerf',
+    rival:'hugh', kahuna:'hala', janitor:'janitor', clerk:'clerk', roughneck:'roughneck',
+    nurseryaide:'nurseryaide', gamefreak:'acetrainer', teamgalactic:'galacticgrunt'
+  };
+  for (const k of Object.keys(classMap)) {
+    if (cls.includes(k)) return 'https://play.pokemonshowdown.com/sprites/trainers/' + classMap[k] + '.png';
+  }
+  return TRAINER_FALLBACK;
+}
+function trainerOnErr() {
+  return `if(!this.dataset.fb){this.dataset.fb=1;this.src='${TRAINER_FALLBACK}';}else{this.onerror=null;this.src='${FALLBACK_SPR}';}`;
+}
+function pageHref(kind, hash) {
+  const h = hash ? ('#' + hash) : '';
+  if (location.protocol.startsWith('http') && location.pathname.endsWith('/api/job/guide')) {
+    const p = new URLSearchParams(location.search);
+    p.set('page', kind);
+    return location.pathname + '?' + p.toString() + h;
+  }
+  const links = META.links || {};
+  if (kind === 'hub') return (links.hub || 'guide.html') + h;
+  if (kind === 'pokedex') return (links.pokedex || 'pokedex.html') + h;
+  if (kind === 'tracker') return (links.tracker || 'tracker.html') + h;
+  return h || '#';
+}
+function wireNavLinks() {
+  document.querySelectorAll('a[data-nav="hub"]').forEach(a => a.href = pageHref('hub'));
+  document.querySelectorAll('a[data-nav="pokedex"]').forEach(a => a.href = pageHref('pokedex'));
+  document.querySelectorAll('a[data-nav="tracker"]').forEach(a => a.href = pageHref('tracker'));
+  const rom = META.rom || 'Pokemon Randomizer YAO';
+  const ver = META.version || '1.4.0';
+  const seed = META.seed != null ? META.seed : '';
+  const dt = META.date || '';
+  document.querySelectorAll('.brand-title').forEach(el => el.textContent = rom);
+  const foot = document.getElementById('footerMeta');
+  if (foot) foot.innerHTML = '<strong>Pokemon Randomizer YAO</strong> v' + esc(ver) + ' by <strong>ch3ngo</strong> · ' + esc(rom) + (seed ? ' (' + (lang==='es'?'Semilla':'Seed') + ' ' + esc(seed) + ')' : '') + (dt ? ' · ' + esc(dt) : '');
+}
+function moveEffectSummary(m) {
+  if (!m) return '';
+  const parts = [];
+  if (m.hits) parts.push((lang==='es'?'Golpea ':'Hits ') + m.hits[0] + '-' + m.hits[1] + 'x');
+  if (m.pri) parts.push((lang==='es'?'Prioridad ':'Priority ') + (m.pri > 0 ? '+' + m.pri : m.pri));
+  if (m.recoil) parts.push((lang==='es'?'Retroceso ':'Recoil ') + Math.abs(m.recoil) + '%');
+  if (m.drain) parts.push((lang==='es'?'Drena ':'Drains ') + Math.abs(m.drain) + '%');
+  if (m.flinch) parts.push(m.flinch + '% ' + (lang==='es'?'retroceso':'flinch'));
+  if (m.status) parts.push(m.status + '% ' + (lang==='es'?'estado':'status'));
+  (m.flags || []).forEach(f => {
+    const enMap = {contact:'Contact',sound:'Sound',punch:'Punch',charge:'2-turn',recharge:'Recharge',trap:'Traps',highCrit:'High crit'};
+    const esMap = {contact:'Contacto',sound:'Sonido',punch:'Puno',charge:'2 turnos',recharge:'Recarga',trap:'Atrapa',highCrit:'Critico alto'};
+    parts.push((lang==='es'?esMap:enMap)[f] || f);
+  });
+  return parts.join(' · ') || (catLabel(m.cat) + (m.power ? (' · ' + m.power + ' BP') : ''));
+}
+function evoText(e) {
+  if (!e) return '';
+  const k = 'evo' + e.type;
+  let tpl = (S_DICT[k] && S_DICT[k][lang]) ? S_DICT[k][lang] : (e.type || 'Evolve');
+  let x = e.x || String(e.extra || '');
+  if (e.xk === 'item') x = itName(Number(e.extra));
+  else if (e.xk === 'move') x = mvName(Number(e.extra));
+  else if (e.xk === 'species') x = spName(Number(e.extra));
+  return tpl.replace(/\{x\}/g, x);
+}
+function getRealEff(atkUpper, defUpper) {
+  const tc = RAND.typeChart;
+  if (!tc || !tc.types || !tc.matrix) return 1;
+  const ai = tc.types.indexOf(atkUpper), di = tc.types.indexOf(defUpper);
+  return (ai >= 0 && di >= 0) ? tc.matrix[ai][di] : 1;
+}
+function methodLabel(m) {
+  const k = 'm_' + String(m || '').toLowerCase();
+  if (S_DICT[k] && S_DICT[k][lang]) return S_DICT[k][lang];
+  const fallback = {
+    grass: lang==='es'?'Hierba':'Grass', darkgrass: lang==='es'?'Hierba Oscura':'Dark Grass',
+    rustling: lang==='es'?'Hierba Agitada':'Rustling Grass', surf: 'Surf',
+    surfspots: lang==='es'?'Surf (Burbujas)':'Surfing Spots', fish: lang==='es'?'Pesca':'Fishing',
+    fishspots: lang==='es'?'Pesca (Burbujas)':'Fishing Spots', cave: lang==='es'?'Cueva':'Cave',
+    walk: lang==='es'?'Suelo':'Walking', headbutt: lang==='es'?'Golpe Cabeza':'Headbutt',
+    rocksmash: lang==='es'?'Golpe Roca':'Rock Smash', horde: lang==='es'?'Horda':'Horde'
+  };
+  return fallback[String(m || '').toLowerCase()] || String(m || (lang==='es'?'Salvaje':'Wild'));
+}
+const BW2_STORY_PATTERNS = [
+  /aspertia|engobe/, /route 19|ruta 19/, /floccesy town|pueblo ocre/, /route 20|ruta 20/,
+  /floccesy ranch|rancho ocre/, /virbank city|ciudad hormig/, /virbank complex|poligono hormig/,
+  /castelia sewers|cloacas porcelana/, /castelia|porcelana/, /relic passage|pasadizo ancestral/,
+  /route 4\b|ruta 4\b/, /desert resort|zona desierto/, /relic castle|castillo ancestral/,
+  /nimbasa|mayolica/, /route 16|ruta 16/, /lostlorn|bosque perdidos/, /route 5\b|ruta 5\b/,
+  /driftveil|fayenza/, /route 6\b|ruta 6\b/, /mistralton cave|cueva loza/, /chargestone|electrorroca/,
+  /mistralton|ciudad loza/, /route 7\b|ruta 7\b/, /celestial tower|torre de los cielos/,
+  /strange house|casa extrana/, /reversal mountain|montana reversa/, /undella|arenisca/,
+  /route 13|ruta 13/, /route 14|ruta 14/, /abundant shrine|santuario abundancia/,
+  /route 12|ruta 12/, /village bridge|puente villa/, /route 11|ruta 11/, /opelucid|caolin/,
+  /route 9\b|ruta 9\b/, /marine tube|acuatunel/, /humilau|marga/, /route 22|ruta 22/,
+  /seaside cave|cueva costera/, /route 21|ruta 21/, /giant chasm|boquete gigante/,
+  /route 23|ruta 23/, /victory road|calle victoria/
+];
+function storyRankOfPlace(w) {
+  const txt = String(placeLabel(w) || (w && w.name) || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  for (let i = 0; i < BW2_STORY_PATTERNS.length; i++) {
+    if (BW2_STORY_PATTERNS[i].test(txt)) return i + 1;
+  }
+  return (w && w.ord && w.ord < 100000) ? (500 + w.ord) : 100000;
+}
+function wildMinLevel(w) {
+  let grassMin = 999, anyMin = 999;
+  if (!w || !Array.isArray(w.tables)) return 999;
+  w.tables.forEach(tb => {
+    const isLand = /^(grass|darkgrass|cave|walk|rustling)$/i.test(tb.m || '');
+    (tb.mons || []).forEach(r => {
+      if (Array.isArray(r) && r[1] > 0) {
+        if (r[1] < anyMin) anyMin = r[1];
+        if (isLand && r[1] < grassMin) grassMin = r[1];
+      }
+    });
+  });
+  return grassMin < 999 ? grassMin : anyMin;
+}
+function sortedWildList(list) {
+  return (list || []).map((w, origIdx) => ({ w, origIdx, rank: storyRankOfPlace(w), minLv: wildMinLevel(w) }))
+    .filter(x => x.w && Array.isArray(x.w.tables) && x.w.tables.length > 0)
+    .sort((a, b) => (a.rank - b.rank) || (a.minLv - b.minLv) || (a.origIdx - b.origIdx));
+}
+function wildRowsOf(w) {
+  const out = [];
+  if (!w || !Array.isArray(w.tables)) return out;
+  w.tables.forEach(tb => {
+    const meth = methodLabel(tb.m) + (tb.v ? (' (' + tb.v + ')') : '');
+    (tb.mons || []).forEach(row => {
+      if (!Array.isArray(row) || !row[0]) return;
+      const [species, minLv, maxLv, minRate, maxRate] = row;
+      const rate = minRate != null ? (maxRate != null && maxRate !== minRate ? (minRate + '-' + maxRate + '%') : (minRate + '%')) : '';
+      out.push({ species, min: minLv || 1, max: maxLv || minLv || 1, rate, method: meth });
+    });
+  });
+  return out;
+}
+
+
+const TRK_UI = {
+  en: {
+    navHub:'Guide Hub', navDex:'Pokédex', navTrk:'Tracker & Trainers',
+    searchPh:'Search trainers, bosses, routes...', spStrict:'No-Spoiler', spSoft:'Soft-Spoiler', spOff:'Full',
+    light:'Light', dark:'Dark', top:'↑ Top',
+    stripSub:'Teams stay hidden until you click Reveal Team on a specific fight.',
+    badges:'Badges', caught:'Caught', dead:'Fallen',
+    stCaps:'Level Caps & Trainers', stRoutes:'Nuzlocke Route Encounters',
+    fAll:'All', fCaps:'Level Caps', fHard:'Hard Caps', fGym:'Gym Leaders', fRival:'Rivals', fBoss:'Bosses', fE4:'Elite Four & Champion', fReg:'Regular Trainers',
+    trPh:'Filter by name or city...', rPh:'Filter routes...',
+    nextCap:'Next Cap', hardCap:'HARD CAP · EXP LOCKED', hardShort:'HARD CAP', softCap:'LEVEL CAP',
+    revealTeam:'Reveal Team', hideTeam:'Hide Team',
+    monPh:'Search Pokemon...', nickPh:'Nickname',
+    caughtBtn:'Caught', missedBtn:'Missed', dupesBtn:'Dupes', deadBtn:'Dead',
+    page:'Page', of:'of', prev:'← Prev', next:'Next →', allLogged:'All routes logged'
+  },
+  es: {
+    navHub:'Guía Central', navDex:'Pokédex', navTrk:'Tracker y Entrenadores',
+    searchPh:'Buscar entrenadores, jefes, rutas...', spStrict:'Sin Spoilers', spSoft:'Spoiler Suave', spOff:'Completo',
+    light:'Claro', dark:'Oscuro', top:'↑ Arriba',
+    stripSub:'Los equipos permanecen ocultos hasta que pulsas Ver Equipo en un combate concreto.',
+    badges:'Medallas', caught:'Capturados', dead:'Caídos',
+    stCaps:'Level Caps y Entrenadores', stRoutes:'Encuentros por Ruta (Nuzlocke)',
+    fAll:'Todos', fCaps:'Level Caps', fHard:'Caps Duros', fGym:'Líderes', fRival:'Rivales', fBoss:'Jefes', fE4:'Alto Mando y Campeón', fReg:'Entrenadores Normales',
+    trPh:'Filtrar por nombre o ciudad...', rPh:'Filtrar rutas...',
+    nextCap:'Siguiente Cap', hardCap:'CAP DURO · EXP BLOQUEADA', hardShort:'CAP DURO', softCap:'LEVEL CAP',
+    revealTeam:'Ver Equipo', hideTeam:'Ocultar Equipo',
+    monPh:'Buscar Pokémon...', nickPh:'Mote',
+    caughtBtn:'Capturado', missedBtn:'Fallado', dupesBtn:'Repetido', deadBtn:'Caído',
+    page:'Página', of:'de', prev:'← Ant.', next:'Sig. →', allLogged:'Todas las rutas registradas'
+  }
+};
+function T(k) { return (TRK_UI[lang] && TRK_UI[lang][k]) || TRK_UI.en[k] || k; }
+
+let saved = { done: {}, routes: {} };
+try { saved = Object.assign(saved, JSON.parse(localStorage.getItem(LS_TRACKER_STATE) || '{}')); } catch (e) {}
+function persist() { try { localStorage.setItem(LS_TRACKER_STATE, JSON.stringify(saved)); } catch (e) {} }
+
+// Map only the PRIMARY trainer per checkpoint (prevents BW2 Normal+Challenge Mode duplicates in Level Caps!)
+const primaryCpByTrId = new Map();
+const secondaryCpTrIds = new Set();
+(RAND.checkpoints || []).forEach(cp => {
+  const tids = cp.trainers || [];
+  if (tids.length) primaryCpByTrId.set(tids[0], cp);
+  for (let i = 1; i < tids.length; i++) secondaryCpTrIds.add(tids[i]);
+});
+const CAPS = (RAND.trainers || []).filter(tr => {
+  if (!tr || !tr.party || !tr.party.length || secondaryCpTrIds.has(tr.id)) return false;
+  if ((tr.lv || 0) <= 1 && tr.party.length <= 1) return false;
+  return true;
+}).map(tr => {
+  const cp = primaryCpByTrId.get(tr.id) || null;
+  const tag = String(tr.tag || '').toUpperCase();
+  const enCls = String(tr.enClass || '').toLowerCase();
+  const isGym = (cp && cp.kind === 'gym') || /^GYM\d+-LEADER/.test(tag) || enCls === 'leader';
+  const isE4 = (cp && (cp.kind === 'league' || cp.kind === 'champion')) || /^(ELITE|CHAMPION)/.test(tag);
+  const isRival = tag.includes('RIVAL') || String(tr.enName || '').toLowerCase() === 'rival';
+  const isBoss = Boolean(cp || tr.boss || tr.tier === 'evil' || tag === 'UBER' || tag === 'LEADER' || tag.startsWith('THEMED:'));
+  const kind = isGym ? 'gym' : isE4 ? 'e4' : isRival ? 'rival' : isBoss ? 'boss' : 'regular';
+  const isCap = Boolean(cp);
+  const hard = Boolean(cp && META.hardLevelCaps);
+  const stage = cp ? (cp.stage || 999) : 1000;
+  const hasDocOrd = tr.ord != null;
+  const isPost = tr.phase === 'post';
+  const order = hasDocOrd ? ((isPost ? 10000 : 0) + Number(tr.ord)) : (50000 + (tr.n != null ? tr.n : (tr.lv * 1000 + tr.id)));
+  return { id: 'tr-' + tr.id, tr, cp, stage, order, isPost, lv: cp ? cp.level : (tr.lv || 0), kind, isCap, hard, peek: null };
+}).sort((a, b) => (a.isCap && b.isCap ? (a.stage - b.stage) : (a.order - b.order)) || (a.lv - b.lv) || (a.tr.id - b.tr.id));
+const POOL = (RAND.species || []).filter(s => s && !s.mega);
+const ROUTES = sortedWildList(RAND.wild).map(({ w, origIdx }) => ({ id: 'r-' + origIdx, w }));
+let capPage = 1;
+const CAP_PAGE_SIZE = 25;
+
+function applyStaticLabels() {
+  wireNavLinks();
+  document.getElementById('brandSub').textContent = T('navTrk');
+  document.getElementById('navHub').textContent = T('navHub');
+  document.getElementById('navDex').textContent = T('navDex');
+  document.getElementById('navTrk').textContent = T('navTrk');
+  document.getElementById('footHub').textContent = T('navHub');
+  document.getElementById('footDex').textContent = T('navDex');
+  document.getElementById('omniSearch').placeholder = T('searchPh');
+  document.getElementById('spStrict').textContent = T('spStrict');
+  document.getElementById('spSoft').textContent = T('spSoft');
+  document.getElementById('spOff').textContent = T('spOff');
+  document.getElementById('langBtn').textContent = lang.toUpperCase();
+  document.getElementById('themeBtn').textContent = document.documentElement.dataset.theme === 'light' ? T('dark') : T('light');
+  document.getElementById('topArrowBtn').textContent = T('top');
+  document.getElementById('stripSub').textContent = T('stripSub');
+  document.getElementById('lblBadges').textContent = T('badges');
+  document.getElementById('lblCaught').textContent = T('caught');
+  document.getElementById('lblDead').textContent = T('dead');
+  document.getElementById('stCaps').textContent = T('stCaps');
+  document.getElementById('stRoutes').textContent = T('stRoutes');
+  document.getElementById('fAll').textContent = T('fAll');
+  document.getElementById('fCaps').textContent = T('fCaps');
+  document.getElementById('fHard').textContent = T('fHard');
+  document.getElementById('fGym').textContent = T('fGym');
+  document.getElementById('fRival').textContent = T('fRival');
+  document.getElementById('fBoss').textContent = T('fBoss');
+  document.getElementById('fE4').textContent = T('fE4');
+  document.getElementById('fReg').textContent = T('fReg');
+  document.getElementById('trainerFilter').placeholder = T('trPh');
+  document.getElementById('routeFilter').placeholder = T('rPh');
+  document.querySelectorAll('.sp-mode').forEach(x => x.classList.toggle('active', x.dataset.mode === spoilerMode));
+}
+
+function trLoc(tr) {
+  if (tr && tr.place) return tr.place + (tr.phase === 'post' ? ' (Postgame)' : '');
+  const s = (tr.locations || []).map(l => lang==='es'?(l.ns||l.ne):l.ne).filter(Boolean).join(', ');
+  return s || ('#' + tr.id);
+}
+
+function updateStrip() {
+  const capRows = CAPS.filter(c => c.isCap);
+  const next = capRows.find(c => !saved.done[c.id]) || capRows[capRows.length - 1];
+  if (next) {
+    document.getElementById('nextCapTitle').textContent = `${T('nextCap')}: Lv ${next.lv} (${locName(next.tr)})`;
+    const b = document.getElementById('nextCapBadge');
+    b.className = next.hard ? 'hard-badge' : 'cap-badge';
+    b.textContent = next.hard ? T('hardCap') : T('softCap');
+  }
+  const gymCaps = capRows.filter(c => c.kind === 'gym');
+  const totalGyms = gymCaps.length || 8;
+  const badges = gymCaps.filter(c => saved.done[c.id]).length;
+  const caught = ROUTES.filter(r => (saved.routes[r.id] && saved.routes[r.id].st) === 'caught').length;
+  const dead = ROUTES.filter(r => (saved.routes[r.id] && saved.routes[r.id].st) === 'dead').length;
+  document.getElementById('cntBadges').textContent = `${badges} / ${totalGyms}`;
+  document.getElementById('cntCaught').textContent = caught;
+  document.getElementById('cntDead').textContent = dead;
+  const nextR = ROUTES.find(r => !(saved.routes[r.id] && saved.routes[r.id].st));
+  const nextRoute = nextR ? placeLabel(nextR.w) : T('allLogged');
+  try {
+    localStorage.setItem(LS_TRACKER_SYNC, JSON.stringify({
+      nextCap: next ? { lv: next.lv, title: locName(next.tr), loc: trLoc(next.tr), hard: next.hard, isCap: next.isCap } : null,
+      nextRoute, badges, totalGyms, caught, dead
+    }));
+  } catch (e) {}
+}
+
+function renderCaps() {
+  const f = document.querySelector('#capFilters .chip.active').dataset.f;
+  const q = document.getElementById('trainerFilter').value.trim().toLowerCase();
+  const nextId = (CAPS.find(c => c.isCap && !saved.done[c.id]) || {}).id;
+  const rows = CAPS.filter(c => {
+    if (f === 'caps' && !c.isCap) return false;
+    if (f === 'hard' && !c.hard) return false;
+    if (['gym','rival','boss','e4','regular'].includes(f) && c.kind !== f) return false;
+    if (q && !(locName(c.tr) + ' ' + trLoc(c.tr)).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  if (f === 'caps' || f === 'hard' || f === 'gym' || f === 'e4') {
+    rows.sort((a, b) => (a.stage - b.stage) || (a.lv - b.lv) || (a.order - b.order));
+  } else {
+    rows.sort((a, b) => (a.order - b.order) || (a.lv - b.lv));
+  }
+  const totalPages = Math.max(1, Math.ceil(rows.length / CAP_PAGE_SIZE));
+  capPage = Math.min(capPage, totalPages);
+  const slice = rows.slice((capPage - 1) * CAP_PAGE_SIZE, capPage * CAP_PAGE_SIZE);
+
+  document.getElementById('capList').innerHTML = slice.map(c => {
+    const done = Boolean(saved.done[c.id]);
+    const showTeam = c.peek !== null ? c.peek : (spoilerMode === 'off');
+    const capPill = c.hard ? `<span class="hard-badge">${esc(T('hardShort'))}</span>` : (c.isCap ? `<span class="cap-badge">${esc(T('softCap'))}</span>` : '');
+    const kindLabel = c.kind === 'e4' ? 'ELITE FOUR / CHAMP' : c.kind.toUpperCase();
+    const party = c.tr.party || [];
+    return `
+      <article class="cap-row ${done ? 'done' : ''} ${c.id === nextId ? 'next-up' : ''}">
+        <div class="cap-head">
+          <button class="chk ${done ? 'on' : ''}" data-done="${c.id}">${done ? '✓' : ''}</button>
+          <div class="tr-sprite"><img src="${esc(trainerSpriteUrl(c.tr))}" onerror="${trainerOnErr()}" alt=""></div>
+          <div class="cap-lv">Lv ${c.lv}</div>
+          <div>
+            <div class="cap-title">${esc(locName(c.tr))}</div>
+            <div class="cap-loc">${esc(trLoc(c.tr))} · ${party.length} Pokemon</div>
+          </div>
+          <div class="cap-right">
+            <span class="kind-pill">${esc(kindLabel)}</span>
+            ${capPill}
+            <button class="peek-btn" data-peek="${c.id}" type="button">${esc(showTeam ? T('hideTeam') : T('revealTeam'))}</button>
+          </div>
+        </div>
+        <div class="team-box ${showTeam ? '' : 'hidden'}" data-count="${Math.min(6, Math.max(1, party.length))}">
+          ${party.map(m => {
+            const sp = SP_R.get(m.species);
+            const ab = sp && sp.abilities && sp.abilities.length ? abName(sp.abilities[0]) : '';
+            const mvs = (m.moves || []).filter(Boolean).map(mid => { const mv = MV_R.get(mid); return [mvName(mid), mv && mv.power ? String(mv.power) : '--']; });
+            return `<div class="boss-mon">
+              <div class="boss-mon-top">
+                <a href="${esc(pageHref('pokedex', 'sp-' + m.species))}"><img class="p-spr" src="${esc(spSpriteUrl(m.species, false))}" onerror="${spOnErr(m.species, false)}" alt=""></a>
+                <div>
+                  <div style="font-weight:700;font-size:0.88rem">${esc(spName(m.species))} <span style="font-family:var(--mono);font-size:0.75rem;color:var(--cyan)">Lv${m.level}</span></div>
+                  <div class="held-row"><span>${esc(ab)}</span>${m.item ? `<span>·</span><img src="${esc(itemSpriteUrl(m.item))}" onerror="this.style.display='none'" alt=""><span>${esc(itName(m.item))}</span>` : ''}</div>
+                </div>
+              </div>
+              <div class="boss-mvs">${mvs.map(([mn, bp]) => `<div class="mv-chip"><span>${esc(mn)}</span><span>${esc(bp)}</span></div>`).join('')}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      </article>`;
+  }).join('');
+  document.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', () => {
+    saved.done[b.dataset.done] = !saved.done[b.dataset.done]; persist(); renderCaps(); updateStrip();
+  }));
+  document.querySelectorAll('[data-peek]').forEach(b => b.addEventListener('click', () => {
+    const c = CAPS.find(x => x.id === b.dataset.peek);
+    const cur = c.peek !== null ? c.peek : (spoilerMode === 'off');
+    c.peek = !cur;
+    renderCaps();
+  }));
+  document.getElementById('capPager').innerHTML = `<span>${T('page')} ${capPage} ${T('of')} ${totalPages} (${rows.length})</span>
+    <div style="display:flex;gap:8px"><button class="peek-btn" id="cPrev" ${capPage<=1?'disabled':''} type="button">${T('prev')}</button>
+    <button class="peek-btn" id="cNext" ${capPage>=totalPages?'disabled':''} type="button">${T('next')}</button></div>`;
+  document.getElementById('cPrev').onclick = () => { if (capPage > 1) { capPage--; renderCaps(); window.scrollTo(0,0); } };
+  document.getElementById('cNext').onclick = () => { if (capPage < totalPages) { capPage++; renderCaps(); window.scrollTo(0,0); } };
+}
+
+function renderRoutes() {
+  const q = document.getElementById('routeFilter').value.trim().toLowerCase();
+  const rows = ROUTES.filter(r => !q || placeLabel(r.w).toLowerCase().includes(q));
+  const stLabels = { caught: T('caughtBtn'), missed: T('missedBtn'), dupes: T('dupesBtn'), dead: T('deadBtn') };
+  document.getElementById('routeList').innerHTML = rows.slice(0, 120).map(r => {
+    const rs = saved.routes[r.id] || { mon:'', spId:0, nick:'', st:'' };
+    const spObj = rs.spId ? SP_R.get(rs.spId) : null;
+    const wTables = (r.w.tables || []).map(tb => methodLabel(tb.m));
+    const wRows = wildRowsOf(r.w);
+    const minL = wRows.length ? Math.min(...wRows.map(x => x.min)) : 0;
+    const maxL = wRows.length ? Math.max(...wRows.map(x => x.max)) : 0;
+    const hint = [...new Set(wTables)].slice(0, 3).join(', ') + (minL ? (' · Lv ' + minL + (maxL !== minL ? '-' + maxL : '')) : '');
+    return `<div class="route-row" data-rid="${r.id}">
+      <div><div style="font-family:var(--display);font-weight:700">${esc(placeLabel(r.w))}</div><div style="font-size:0.78rem;color:var(--muted)">${esc(hint)}</div></div>
+      <div class="route-mon-spr">${spObj ? `<img src="${esc(spSpriteUrl(spObj, false))}" onerror="${spOnErr(spObj, false)}" alt="">` : '<span style="color:var(--faint);font-family:var(--mono);font-size:0.72rem">--</span>'}</div>
+      <div class="combo-wrap"><input class="inp mon-inp" value="${esc(rs.mon)}" placeholder="${esc(T('monPh'))}"><div class="combo-menu"></div></div>
+      <input class="inp nick-inp" value="${esc(rs.nick)}" placeholder="${esc(T('nickPh'))}">
+      <div class="st-group">${['caught','missed','dupes','dead'].map(st => `<button class="st-btn ${rs.st===st?'on':''}" data-st="${st}">${esc(stLabels[st])}</button>`).join('')}</div>
+    </div>`;
+  }).join('');
+
+  document.querySelectorAll('.route-row').forEach(row => {
+    const rid = row.dataset.rid;
+    const getRs = () => (saved.routes[rid] = saved.routes[rid] || { mon:'', spId:0, nick:'', st:'' });
+    const inp = row.querySelector('.mon-inp'), menu = row.querySelector('.combo-menu');
+    const show = () => {
+      const v = inp.value.trim().toLowerCase();
+      const ms = POOL.filter(p => !v || locName(p).toLowerCase().includes(v)).slice(0, 6);
+      if (!ms.length) { menu.classList.remove('open'); return; }
+      menu.innerHTML = ms.map(p => `<button class="combo-opt" type="button" data-pick="${p.id}"><span class="combo-opt-l"><img src="${esc(spSpriteUrl(p, false))}" onerror="${spOnErr(p, false)}" alt="">${esc(locName(p))}</span><span style="font-family:var(--mono);font-size:0.72rem;color:var(--muted)">${(p.types||[]).map(typeLabel).join(' / ')}</span></button>`).join('');
+      menu.classList.add('open');
+      menu.querySelectorAll('[data-pick]').forEach(o => o.addEventListener('mousedown', e => {
+        e.preventDefault(); const rs = getRs(); const id = Number(o.dataset.pick);
+        rs.spId = id; rs.mon = spName(id); if (!rs.st) rs.st = 'caught'; persist(); renderRoutes(); updateStrip();
+      }));
+    };
+    inp.addEventListener('focus', show);
+    inp.addEventListener('input', () => {
+      const rs = getRs(); rs.mon = inp.value;
+      const exact = POOL.find(p => locName(p).toLowerCase() === rs.mon.trim().toLowerCase());
+      rs.spId = exact ? exact.id : 0; persist(); show();
+    });
+    inp.addEventListener('blur', () => setTimeout(() => menu.classList.remove('open'), 120));
+    row.querySelector('.nick-inp').addEventListener('input', e => { getRs().nick = e.target.value; persist(); });
+    row.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => {
+      const rs = getRs(); rs.st = rs.st === b.dataset.st ? '' : b.dataset.st; persist(); renderRoutes(); updateStrip();
+    }));
+  });
+}
+
+const omniInp = document.getElementById('omniSearch'), omniDrop = document.getElementById('omniDrop');
+omniInp.addEventListener('input', () => {
+  const q = omniInp.value.trim().toLowerCase();
+  if (!q) { omniDrop.classList.remove('open'); return; }
+  const ms = CAPS.filter(c => (locName(c.tr) + ' ' + trLoc(c.tr)).toLowerCase().includes(q)).slice(0, 6);
+  if (!ms.length) { omniDrop.classList.remove('open'); return; }
+  omniDrop.innerHTML = ms.map((m, i) => `<button class="omni-item" data-oi="${i}" type="button"><span class="omni-left"><img src="${esc(trainerSpriteUrl(m.tr))}" onerror="this.onerror=null;this.src='${FALLBACK_SPR}'" alt="">${esc(locName(m.tr))}</span><span style="font-family:var(--mono);font-size:0.68rem;color:var(--cyan)">TRAINER</span></button>`).join('');
+  omniDrop.classList.add('open');
+  omniDrop.querySelectorAll('.omni-item').forEach((b, idx) => b.addEventListener('mousedown', e => {
+    e.preventDefault(); omniDrop.classList.remove('open'); omniInp.value = '';
+    document.querySelectorAll('#capFilters .chip').forEach(x => x.classList.toggle('active', x.dataset.f === 'all'));
+    document.getElementById('trainerFilter').value = locName(ms[idx].tr); capPage = 1; renderCaps();
+  }));
+});
+omniInp.addEventListener('blur', () => setTimeout(() => omniDrop.classList.remove('open'), 150));
+
+document.querySelectorAll('.subtab').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.subtab').forEach(x => x.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(x => x.classList.remove('active'));
+  b.classList.add('active'); document.getElementById('tab-' + b.dataset.tab).classList.add('active');
+}));
+document.querySelectorAll('#capFilters .chip').forEach(c => c.addEventListener('click', () => {
+  document.querySelectorAll('#capFilters .chip').forEach(x => x.classList.remove('active'));
+  c.classList.add('active'); capPage = 1; renderCaps();
+}));
+document.getElementById('trainerFilter').addEventListener('input', () => { capPage = 1; renderCaps(); });
+document.getElementById('routeFilter').addEventListener('input', renderRoutes);
+document.querySelectorAll('.sp-mode').forEach(b => b.addEventListener('click', () => {
+  spoilerMode = b.dataset.mode; localStorage.setItem(LS_SPOILER, spoilerMode);
+  CAPS.forEach(c => c.peek = null);
+  applyStaticLabels(); renderCaps();
+}));
+document.getElementById('langBtn').addEventListener('click', () => {
+  lang = lang === 'en' ? 'es' : 'en'; localStorage.setItem(LS_LANG, lang);
+  applyStaticLabels(); updateStrip(); renderCaps(); renderRoutes();
+});
+document.getElementById('themeBtn').addEventListener('click', () => {
+  const html = document.documentElement, light = html.dataset.theme === 'light';
+  if (light) { html.removeAttribute('data-theme'); localStorage.setItem(LS_THEME, 'dark'); }
+  else { html.dataset.theme = 'light'; localStorage.setItem(LS_THEME, 'light'); }
+  applyStaticLabels();
+});
+
+if (location.hash.startsWith('#tr-')) {
+  const hit = CAPS.find(c => c.id === location.hash.slice(1));
+  if (hit) {
+    document.querySelectorAll('#capFilters .chip').forEach(x => x.classList.toggle('active', x.dataset.f === 'all'));
+    document.getElementById('trainerFilter').value = locName(hit.tr);
+    hit.peek = true;
+  }
+}
+applyStaticLabels(); updateStrip(); renderCaps(); renderRoutes();
+</script>
+</body>
+</html>

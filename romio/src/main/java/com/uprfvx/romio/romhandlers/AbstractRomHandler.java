@@ -1206,6 +1206,44 @@ public abstract class AbstractRomHandler implements RomHandler {
         return super.toString() + "[" + getROMName() + " | " + getROMCode() + "]";
     }
 
+    private String npcGiftItemsMode = "tms_only";
+
+    @Override
+    public void setNpcGiftItemsMode(String mode) {
+        if (mode == null) {
+            this.npcGiftItemsMode = "tms_only";
+            return;
+        }
+        String clean = mode.trim().toLowerCase(java.util.Locale.ROOT);
+        this.npcGiftItemsMode = switch (clean) {
+            case "all", "tms_only", "items_only", "off" -> clean;
+            default -> "tms_only";
+        };
+    }
+
+    @Override
+    public String getNpcGiftItemsMode() {
+        return npcGiftItemsMode;
+    }
+
+    @Override
+    public void allowBerriesInBadItems() {
+        List<Item> all = getItems();
+        if (all == null) return;
+        int gen = generationOfPokemon();
+        for (Item it : all) {
+            if (it == null || !it.isBad()) continue;
+            int id = it.getId();
+            String n = it.getName() == null ? "" : it.getName().toLowerCase(java.util.Locale.ROOT);
+            boolean byRange = (gen == 3 && id >= 133 && id <= 175)
+                    || (gen >= 4 && id >= 149 && id <= 212);
+            boolean byName = n.contains("berry") || n.startsWith("baya ") || n.startsWith("b. ");
+            if (byRange || byName) {
+                it.setBad(false);
+            }
+        }
+    }
+
     @Override
     public boolean isEnglish() {
         // Subclasses should override with ROM-specific checks.

@@ -66,6 +66,10 @@ final class YaoJson {
         if (in.has("earlyPlayerMegaMilestone")) {
             yao.setEarlyPlayerMegaMilestone(in.string("earlyPlayerMegaMilestone", "start"));
         }
+        if (in.has("npcGiftItemsMode")) {
+            yao.setNpcGiftItemsMode(in.string("npcGiftItemsMode", "tms_only"));
+        }
+        yao.setAllowBerriesInBadItems(in.bool("allowBerriesInBadItems", false));
         yao.setDisableEnemyMegas(in.bool("disableEnemyMegas", false));
         if (in.has("incrementalDifficulty")) {
             yao.setIncrementalDifficulty(in.string("incrementalDifficulty", "off"));
@@ -333,6 +337,8 @@ final class YaoJson {
         out.put("stoneEvolutionLearnsets", yao.isStoneEvolutionLearnsets());
         out.put("earlyPlayerMega", yao.isEarlyPlayerMega());
         out.put("earlyPlayerMegaMilestone", yao.getEarlyPlayerMegaMilestone());
+        out.put("npcGiftItemsMode", yao.getNpcGiftItemsMode());
+        out.put("allowBerriesInBadItems", yao.isAllowBerriesInBadItems());
         out.put("disableEnemyMegas", yao.isDisableEnemyMegas());
         out.put("incrementalDifficulty", yao.getIncrementalDifficulty().name().toLowerCase(Locale.ROOT));
         out.put("incrementalDifficultyWild", yao.isIncrementalDifficultyWild());

@@ -41,6 +41,8 @@ public final class SettingsDocument {
         m.put("stoneEvolutionLearnsets", new String[]{"pokemon", "evolutionTiming"});
         m.put("earlyPlayerMega", new String[]{"pokemon", "megaEvolution"});
         m.put("earlyPlayerMegaMilestone", new String[]{"pokemon", "megaEvolution"});
+        m.put("npcGiftItemsMode", new String[]{"items", "fieldItems"});
+        m.put("allowBerriesInBadItems", new String[]{"items", "fieldItems"});
         m.put("disableEnemyMegas", new String[]{"difficulty", "megaFinale"});
         m.put("incrementalDifficulty", new String[]{"difficulty", "incrementalDifficulty"});
         m.put("incrementalDifficultyWild", new String[]{"difficulty", "incrementalDifficulty"});
