@@ -1754,15 +1754,19 @@ function buildYaoCards() {
       const berryToggle = h('div', { class: 'opt', style: { marginTop: '6px' } },
         h('div', { class: 'name' },
           h('span', { class: 't', text: 'Keep berries allowed when Ban Bad Items is on' }),
-          infoButton('Ban Bad Items still removes Mail, Mulch, Contest Scarves and junk, while keeping Berries in the random pool.')),
+          infoButton('Ban Bad Items still removes Mail, Mulch, Contest Scarves and junk, while keeping Berries in the random pool.', 'options/items.html#allowBerriesInBadItems')),
         h('label', { class: 'switch' }, sw, h('span', { class: 'track' }), h('span', { class: 'thumb' })));
       box.replaceChildren(
-        segControl([
-          { value: 'tms_only', label: 'Only TMs' },
-          { value: 'all', label: 'All' },
-          { value: 'items_only', label: 'Only items' },
-          { value: 'off', label: 'Off' },
-        ], cur, (v) => { y.npcGiftItemsMode = v; save(); draw(); }, false),
+        h('div', { class: 'opt' },
+          h('div', { class: 'name' },
+            h('span', { class: 't', text: 'NPC gift items' }),
+            infoButton('Controls which scripted NPC item gifts are randomized when field items are randomized. Key Items, HMs, tutorial Poke Balls, and Boundless Black 2 Wii/QoL items are always protected.', 'options/items.html#npcGiftItemsMode')),
+          segControl([
+            { value: 'tms_only', label: 'Only TMs' },
+            { value: 'all', label: 'All' },
+            { value: 'items_only', label: 'Only items' },
+            { value: 'off', label: 'Off' },
+          ], cur, (v) => { y.npcGiftItemsMode = v; save(); draw(); }, false)),
         berryToggle);
     };
     draw();
@@ -1975,7 +1979,7 @@ function buildYaoCards() {
               y._levelOn = true; y.levelTargetLeague = v; clearIndividualLevelFlags(); update(); save(); S.refreshMegaLevel?.();
             } }),
             h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Curve shape' }),
-              h('span', { class: 'd', text: 'Gentle Start keeps early Gyms close to vanilla and ramps smoothly into late game.' })), curvePills));
+              infoButton('Gentle Start keeps early Gyms close to vanilla and ramps smoothly into late game. Balanced stretches linearly. Steep Early boosts early and mid-game harder.', 'options/general.html#levelModifier')), curvePills));
         } else if (mode === 'flat') {
           controlBody = h('div', { class: 'stack', style: { gap: '6px' } },
             h('div', { class: 'row spread' }, h('span', { class: 'muted', text: 'Add flat levels' }), value),
@@ -1993,11 +1997,12 @@ function buildYaoCards() {
         wildToggle.checked = y.levelScaleWildAndStatic !== false;
         wildToggle.addEventListener('change', () => { y.levelScaleWildAndStatic = wildToggle.checked; save(); });
         modeControls = h('div', { class: 'stack', style: { gap: '10px', marginTop: '4px' } },
-          h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Scaling mode' })), modePills),
+          h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Scaling mode' }),
+            infoButton('Target League stretches Lv 5..vanilla Champion smoothly to your chosen League level (up to 100). Flat +Levels adds a fixed offset so trainer-to-trainer gaps never widen. Percentage % applies a classic percentage boost.', 'options/general.html#levelModifier')), modePills),
           controlBody,
           example,
           h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Also scale wild & static Pokemon' }),
-            h('span', { class: 'd', text: 'Turn off to scale only trainers and hard level caps while keeping wild grass and statics vanilla.' })),
+            infoButton('When on, wild encounters, static Pokemon, gifts and Totems follow the exact same curve. Turn off to scale only trainers and hard level caps while keeping wild grass and statics vanilla.', 'options/general.html#levelModifier')),
             h('label', { class: 'switch' }, wildToggle, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
       }
 
@@ -2021,10 +2026,11 @@ function buildYaoCards() {
         h('div', { class: 'opt' },
           h('div', { class: 'name' },
             h('span', { class: 't', text: 'Tighten trainer team level spread' }),
-            h('span', { class: 'd', text: 'Keep every teammate close to the trainer ace level so teams never have wide internal level gaps. Works with or without the overall level modifier.' })),
+            infoButton('Keeps every Pokemon on a trainer team within a chosen maximum level gap below the trainer ace, preserving relative order. Works independently with or without the overall level modifier.', 'options/general.html#trainerMaxLevelSpread')),
           h('label', { class: 'switch' }, spreadToggle, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
         spreadOn ? h('div', { class: 'stack', style: { gap: '8px' } },
-          h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Max gap below ace' })),
+          h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Max gap below ace' }),
+            infoButton('Maximum levels any teammate can sit below the trainer ace. 0 makes every Pokemon on the team match the ace level.', 'options/general.html#trainerMaxLevelSpread')),
             segControl([
               { value: '0', label: '0 (equal)' },
               { value: '1', label: '1' },
@@ -2034,7 +2040,8 @@ function buildYaoCards() {
             ], String(y.trainerMaxLevelSpread), (v) => {
               y.trainerMaxLevelSpread = Number(v); save(); draw();
             })),
-          h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Apply team spread to' })),
+          h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Apply team spread to' }),
+            infoButton('Choose whether to tighten team level gaps for every trainer in the game or only bosses and important story trainers.', 'options/general.html#trainerMaxLevelSpread')),
             segControl([
               { value: 'all', label: 'All trainers' },
               { value: 'important', label: 'Bosses & important' },
@@ -2044,7 +2051,8 @@ function buildYaoCards() {
           spreadPreview) : null);
 
       box.replaceChildren(
-        h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Overall level modifier for all Pokemon and trainers' })), h('label', { class: 'switch' }, toggle, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
+        h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Overall level modifier for all Pokemon and trainers' }),
+          infoButton('Scales trainer levels (and optionally wild, static, gift and Totem levels) with a live boss level caps preview and automatic Boundless Black 2 ARM9 hard cap scaling. Overrides individual level modifiers.', 'options/general.html#levelModifier')), h('label', { class: 'switch' }, toggle, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
         modeControls,
         (S.progress && S.progress.length) ? h('div', { class: 'stack', style: { gap: '4px' } },
           h('div', { class: 'faint', style: { fontSize: '12.5px', fontWeight: '600' }, text: 'Live boss level caps preview:' }),
