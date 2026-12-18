@@ -246,6 +246,8 @@ public final class SettingsSummary {
                     : "on trainers and hard level caps (wild & static kept vanilla)";
             if (lvlMode.equals("target_league") || lvlMode.equals("target")) {
                 lines.add("Level modifier: Target League Lv " + targetLeague + " (" + curveShape + " curve) " + targetScope);
+            } else if (lvlMode.equals("hard_caps") || lvlMode.equals("caps")) {
+                lines.add("Level modifier: Direct Hard Level Caps " + o.list("levelCustomCaps") + " " + targetScope);
             } else if (lvlMode.equals("flat") && flatDelta != 0) {
                 lines.add("Level modifier: " + (flatDelta > 0 ? "+" : "") + flatDelta + " flat levels " + targetScope);
             } else if (levelMod != 0) {

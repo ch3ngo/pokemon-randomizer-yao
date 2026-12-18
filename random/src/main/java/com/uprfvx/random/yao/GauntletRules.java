@@ -47,7 +47,8 @@ public final class GauntletRules {
             return true;
         }
         String tag = upperTag(trainer);
-        return tag.startsWith("KIMONO") || tag.startsWith("ELITE") || tag.equals("CHAMPION");
+        return tag.startsWith("KIMONO") || tag.startsWith("ELITE") || tag.startsWith("CHAMPION")
+                || tag.contains("GAUNTLET") || tag.startsWith("THEMED:SHADOW");
     }
 
     /**
@@ -60,7 +61,7 @@ public final class GauntletRules {
             return false;
         }
         String tag = upperTag(trainer);
-        if (tag.equals("CHAMPION")) {
+        if (tag.startsWith("CHAMPION") || tag.endsWith("-FINAL") || tag.equals("THEMED:SHADOW3")) {
             return true;
         }
         if (tag.startsWith("KIMONO")) {

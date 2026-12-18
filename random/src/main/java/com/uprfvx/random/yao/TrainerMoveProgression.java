@@ -97,9 +97,35 @@ public final class TrainerMoveProgression {
         return early + (late - early) * t;
     }
 
-    /** The power as displayed in game: every hit of a multi-hit move counts, charge and recharge are not halved. */
+    /**
+     * Effective power as felt in battle (updated 18/12/2026):
+     * <ul>
+     *   <li>Escalating 3-hit moves (Triple Kick #167: 10+20+30=60, Triple Axel #813: 20+40+60=120) use 6x base power.</li>
+     *   <li>Population Bomb (#860, up to 10 hits) uses 7x base power (~140 avg, 200 max).</li>
+     *   <li>Always-crit moves (Storm Throw #480, Frost Breath #524, Zippy Zap #729, Wicked Blow #817,
+     *       Surging Strikes #818, Flower Trick #870, or {@code CRITICAL_ALWAYS}) apply the 1.5x crit multiplier.</li>
+     *   <li>Other multi-hit moves multiply by {@code Math.max(1, mv.hitCount)}.</li>
+     * </ul>
+     */
     public static double effectivePower(Move mv) {
-        return mv.power * Math.max(1, mv.hitCount);
+        if (mv == null) return 0;
+        double base;
+        if (mv.number == 167 || mv.number == 813) {
+            // Triple Kick (10+20+30) and Triple Axel (20+40+60): 1x + 2x + 3x = 6x
+            base = mv.power * 6.0;
+        } else if (mv.number == 860) {
+            // Population Bomb: up to 10 hits (20 * 10 = 200 max; ~140 typical)
+            base = mv.power * 7.0;
+        } else {
+            base = mv.power * Math.max(1.0, mv.hitCount);
+        }
+        boolean alwaysCrit = mv.criticalChance == com.uprfvx.romio.gamedata.CriticalChance.GUARANTEED
+                || mv.number == 480 || mv.number == 524 || mv.number == 729
+                || mv.number == 817 || mv.number == 818 || mv.number == 870;
+        if (alwaysCrit) {
+            base *= 1.5;
+        }
+        return base;
     }
 
     private static boolean isAttack(Move mv) {

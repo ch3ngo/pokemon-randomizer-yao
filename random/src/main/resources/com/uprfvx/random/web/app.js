@@ -164,7 +164,7 @@ function defaultYao() {
       { maxLevel: 100, minBst: 0, maxBst: 9999, legendaries: 'all' },
     ], hardLevelCaps: false, spoilerFreeAbilityCapsule: false, shopItemCount: 0, tmShopItemCount: 0,
     levelModifier: 0, levelModifierMode: 'percent', levelTargetLeague: 85, levelCurveShape: 'gentle',
-    levelFlatDelta: 0, levelScaleWildAndStatic: true, trainerMaxLevelSpread: -1, trainerSpreadScope: 'all', tmScope: 'follow',
+    levelFlatDelta: 0, levelCustomCaps: [], levelScaleWildAndStatic: true, trainerMaxLevelSpread: -1, trainerSpreadScope: 'all', tmScope: 'follow',
     excludedAbilities: [], excludedMovesAll: [], excludedMovesTms: [], excludedMovesTutors: [], excludedMovesLearnsets: [],
     independentSectionSeeds: true, starterReroll: 0,
     eggBox: { count: 0, legendary: 'any', stages: [], basicOnly: false, duplicates: false },
@@ -843,6 +843,7 @@ function globalLevelsOn() {
   const m = S.yao.levelModifierMode || 'percent';
   return !!S.yao._levelOn
     || m === 'target_league'
+    || (m === 'hard_caps' && Array.isArray(S.yao.levelCustomCaps) && S.yao.levelCustomCaps.length > 0)
     || (m === 'flat' && (S.yao.levelFlatDelta || 0) !== 0)
     || (m === 'percent' && (S.yao.levelModifier || 0) !== 0);
 }
@@ -1881,10 +1882,37 @@ function buildYaoCards() {
       const u = (lv - a) / Math.max(1, 100 - a);
       return clamp(Math.round(tgt + u * (100 - tgt)), 1, 100);
     };
+    const vanillaHardCaps = () => {
+      const romName = String(S.rom?.name || '').toLowerCase();
+      if (romName.includes('boundless')) return [15, 21, 28, 34, 38, 45, 53, 58, 74];
+      const gyms = (S.progress || []).filter((b) => b.tier === 'gym').map((b) => b.level).sort((a, b) => a - b);
+      const uniq = [];
+      gyms.forEach((lv) => { if (!uniq.length || lv > uniq[uniq.length - 1]) uniq.push(lv); });
+      const ch = vanillaAnchor();
+      if (ch >= 20 && (!uniq.length || ch > uniq[uniq.length - 1])) uniq.push(ch);
+      return uniq.length ? uniq : [15, 21, 28, 34, 38, 45, 53, 58, 74];
+    };
+    const scaleHardCaps = (level, vCaps, cCaps) => {
+      const lv = clamp(level, 1, 100);
+      if (lv <= 5 || !vCaps.length || !cCaps.length) return lv;
+      const n = Math.min(vCaps.length, cCaps.length);
+      for (let k = 0; k < n; k++) {
+        if (lv <= vCaps[k]) {
+          const prevV = k === 0 ? 5 : vCaps[k - 1];
+          const prevC = k === 0 ? 5 : cCaps[k - 1];
+          const t = (lv - prevV) / Math.max(1, vCaps[k] - prevV);
+          return clamp(Math.round(prevC + t * (cCaps[k] - prevC)), 1, 100);
+        }
+      }
+      const lastV = vCaps[n - 1], lastC = cCaps[n - 1];
+      const u = (lv - lastV) / Math.max(1, 100 - lastV);
+      return clamp(Math.round(lastC + u * (100 - lastC)), 1, 100);
+    };
     const scale = (level) => {
       if (!globalLevelsOn()) return clamp(level, 1, 100);
       const m = y.levelModifierMode || 'percent';
       if (m === 'target_league') return scaleTarget(level, y.levelTargetLeague ?? 85, y.levelCurveShape || 'gentle', vanillaAnchor());
+      if (m === 'hard_caps') return scaleHardCaps(level, vanillaHardCaps(), y.levelCustomCaps || []);
       if (m === 'flat') return clamp(level + (y.levelFlatDelta || 0), 1, 100);
       return clamp(Math.round(level * (1 + (y.levelModifier || 0) / 100)), 1, 100);
     };
@@ -1919,6 +1947,7 @@ function buildYaoCards() {
 
       const modePills = segControl([
         { value: 'target_league', label: 'Target League' },
+        { value: 'hard_caps', label: 'Hard Level Caps' },
         { value: 'flat', label: 'Flat +Levels' },
         { value: 'percent', label: 'Percentage %' },
       ], mode, (v) => {
@@ -1927,6 +1956,12 @@ function buildYaoCards() {
         if (v === 'percent' && y.levelModifier === 0) y.levelModifier = 20;
         if (v === 'flat' && (y.levelFlatDelta || 0) === 0) y.levelFlatDelta = 4;
         if (v === 'target_league' && !y.levelTargetLeague) y.levelTargetLeague = clamp(Math.max(85, anchor + 10), 30, 100);
+        if (v === 'hard_caps') {
+          const vc = vanillaHardCaps();
+          if (!Array.isArray(y.levelCustomCaps) || y.levelCustomCaps.length !== vc.length) {
+            y.levelCustomCaps = vc.slice();
+          }
+        }
         clearIndividualLevelFlags();
         save(); draw(); S.refreshMegaLevel?.();
       });
@@ -1941,6 +1976,10 @@ function buildYaoCards() {
           const tgt = y.levelTargetLeague ?? 85;
           value.textContent = 'Lv ' + tgt + ' (vanilla: Lv ' + anchor + ')';
           example.textContent = 'Smoothly stretches Lv 5..' + anchor + ' to Lv 5..' + tgt + ' (' + (y.levelCurveShape || 'gentle') + ' curve). Lv 15 -> ' + scale(15) + ', Lv 40 -> ' + scale(40) + ', Lv ' + anchor + ' -> ' + scale(anchor) + '.';
+        } else if (m === 'hard_caps') {
+          const cc = y.levelCustomCaps || [];
+          value.textContent = cc.length ? cc.join(' / ') : '';
+          example.textContent = 'Sets each Gym and League hard cap directly and smoothly scales every trainer, wild, and static Pokemon between milestones.';
         } else if (m === 'flat') {
           const d = y.levelFlatDelta || 0;
           const sgn = (d >= 0 ? '+' : '') + d;
@@ -1980,6 +2019,38 @@ function buildYaoCards() {
             } }),
             h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Curve shape' }),
               infoButton('Gentle Start keeps early Gyms close to vanilla and ramps smoothly into late game. Balanced stretches linearly. Steep Early boosts early and mid-game harder.', 'options/general.html#levelModifier')), curvePills));
+        } else if (mode === 'hard_caps') {
+          const vc = vanillaHardCaps();
+          if (!Array.isArray(y.levelCustomCaps) || y.levelCustomCaps.length !== vc.length) {
+            y.levelCustomCaps = vc.slice();
+          }
+          const grid = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(92px, 1fr))', gap: '8px' } });
+          vc.forEach((origCap, idx) => {
+            const lbl = idx === vc.length - 1 ? 'League' : ('Gym ' + (idx + 1));
+            const inp = h('input', { type: 'number', min: 1, max: 100, value: y.levelCustomCaps[idx] ?? origCap, style: { width: '100%', padding: '6px 8px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-2, #121526)', color: 'var(--text)', fontFamily: 'var(--mono)' } });
+            inp.addEventListener('input', () => {
+              const v = clamp(Number(inp.value) || origCap, 1, 100);
+              y.levelCustomCaps[idx] = v;
+              clearIndividualLevelFlags(); update(); save(); S.refreshMegaLevel?.();
+            });
+            grid.append(h('div', { class: 'stack', style: { gap: '3px' } },
+              h('span', { class: 'faint', style: { fontSize: '11.5px', fontWeight: '600' }, text: lbl + ' (v:' + origCap + ')' }), inp));
+          });
+          const resetBtn = h('button', { class: 'btn-ghost', type: 'button', style: { fontSize: '12px', padding: '4px 10px' }, text: 'Reset to vanilla' });
+          resetBtn.addEventListener('click', () => { y.levelCustomCaps = vc.slice(); save(); draw(); S.refreshMegaLevel?.(); });
+          const isBoundless = String(S.rom?.name || '').toLowerCase().includes('boundless');
+          const hardNote = isBoundless
+            ? h('div', { class: 'faint', style: { fontSize: '12.5px', color: 'var(--cyan)' }, text: 'Boundless Black 2 enforces these exact hard caps natively in-game (unskippable).' })
+            : (f.hardLevelCaps && f.hardLevelCaps.available ? (() => {
+                const hcSw = h('input', { type: 'checkbox', checked: !!y.hardLevelCaps, onchange: (e) => { y.hardLevelCaps = e.target.checked; save(); } });
+                return h('div', { class: 'opt' },
+                  h('div', { class: 'name' }, h('span', { class: 't', text: 'Enforce these hard caps in-game (unskippable)' }),
+                    infoButton('Patches battle EXP, Rare Candy and Daycare so Pokemon cannot pass each boss cap.', 'level-caps.html')),
+                  h('label', { class: 'switch' }, hcSw, h('span', { class: 'track' }), h('span', { class: 'thumb' })));
+              })() : null);
+          controlBody = h('div', { class: 'stack', style: { gap: '8px' } },
+            h('div', { class: 'row spread' }, h('span', { class: 'muted', text: 'Direct Gym & League hard level caps' }), resetBtn),
+            grid, hardNote);
         } else if (mode === 'flat') {
           controlBody = h('div', { class: 'stack', style: { gap: '6px' } },
             h('div', { class: 'row spread' }, h('span', { class: 'muted', text: 'Add flat levels' }), value),

@@ -69,6 +69,7 @@ public final class SettingsDocument {
         m.put("levelTargetLeague", new String[]{"general", "globalLevels"});
         m.put("levelCurveShape", new String[]{"general", "globalLevels"});
         m.put("levelFlatDelta", new String[]{"general", "globalLevels"});
+        m.put("levelCustomCaps", new String[]{"general", "globalLevels"});
         m.put("levelScaleWildAndStatic", new String[]{"general", "globalLevels"});
         m.put("trainerMaxLevelSpread", new String[]{"general", "globalLevels"});
         m.put("trainerSpreadScope", new String[]{"general", "globalLevels"});

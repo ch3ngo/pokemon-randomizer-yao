@@ -394,9 +394,16 @@
         <button class="reveal-btn" data-rev="blk-tms" id="revTmsBtn" type="button">Reveal</button>
       </div>
       <div class="panel-toolbar">
-        <input class="search-input" id="tmSearch" placeholder="Search TM number, move name, or type...">
+        <div class="chip-row" id="tmModeChips">
+          <button class="f-chip active" data-tmmode="tms" id="tmModeTms" type="button">TMs</button>
+          <button class="f-chip" data-tmmode="moves" id="tmModeAll" type="button">All Moves</button>
+        </div>
+        <input class="search-input" id="tmSearch" placeholder="Search TM number, move name, type, or effect...">
+        <input class="search-input" id="tmPokeSearch" list="tmPokeList" placeholder="Filter by Pokemon (e.g. Rookidee)...">
+        <datalist id="tmPokeList"></datalist>
       </div>
       <div class="spoiler-block is-masked tm-index-grid" id="blk-tms" data-changed="1"></div>
+      <div class="pager" id="tmListPager"></div>
     </div>
     <div class="panel hidden" id="tmDetailPanel"></div>
   </section>
@@ -1135,22 +1142,172 @@ function renderStaticsAndTrades() {
   blkSt.innerHTML = cards.join('');
 }
 
+let tmViewMode = 'tms', tmListPage = 1, activeMoveId = null;
+const TM_LIST_PAGE_SIZE = 36;
+
+function buildTmLocations(ds) {
+  const itemToTm = new Map();
+  for (const it of (ds.items || [])) {
+    if (!it || !it.id) continue;
+    const raw = (it.ne || it.name || it.ns || '').trim();
+    const m = raw.match(/^(?:TM|MT)\s*0*(\d+)/i);
+    if (m) itemToTm.set(it.id, Number(m[1]));
+  }
+  const locMap = new Map();
+  const addLoc = (tmNum, label) => {
+    if (!tmNum) return;
+    if (!locMap.has(tmNum)) locMap.set(tmNum, []);
+    const arr = locMap.get(tmNum);
+    if (!arr.includes(label)) arr.push(label);
+  };
+  for (const sh of (ds.shops || [])) {
+    if (!sh || !sh.items) continue;
+    for (const iid of sh.items) {
+      const tmNum = itemToTm.get(iid);
+      if (tmNum) addLoc(tmNum, sh.name || (lang === 'es' ? 'Tienda' : 'Shop'));
+    }
+  }
+  const fieldSet = new Set(ds.fieldItems || []);
+  for (const [iid, tmNum] of itemToTm.entries()) {
+    if (fieldSet.has(iid)) addLoc(tmNum, lang === 'es' ? 'Objeto del suelo / NPC' : 'Field / NPC pickup');
+  }
+  return locMap;
+}
+
+function findFilterPokemon(q) {
+  if (!q) return null;
+  const ql = q.trim().toLowerCase();
+  if (!ql) return null;
+  const all = (RAND.species || []).filter(Boolean);
+  return all.find(s => locName(s).toLowerCase() === ql)
+      || all.find(s => locName(s).toLowerCase().startsWith(ql))
+      || all.find(s => locName(s).toLowerCase().includes(ql))
+      || null;
+}
+
+function tmLocSummary(tmNum, locMap) {
+  if (!tmNum) return '';
+  const locs = locMap.get(tmNum) || [];
+  if (!locs.length) return lang === 'es' ? 'MT en el juego' : 'In-game TM';
+  return locs.slice(0, 2).join(' · ') + (locs.length > 2 ? (' +' + (locs.length - 2)) : '');
+}
+
 function renderTmIndex() {
   const q = document.getElementById('tmSearch').value.trim().toLowerCase();
+  const pokeInp = document.getElementById('tmPokeSearch');
+  const pokeQ = pokeInp ? pokeInp.value.trim() : '';
+  const pokeListEl = document.getElementById('tmPokeList');
+  if (pokeListEl && !pokeListEl.children.length) {
+    pokeListEl.innerHTML = (RAND.species || []).filter(Boolean).map(s => `<option value="${esc(locName(s))}"></option>`).join('');
+  }
+  if (pokeInp) pokeInp.placeholder = lang === 'es' ? 'Filtrar por Pokémon (ej. Rookidee)...' : 'Filter by Pokemon (e.g. Rookidee)...';
+  const filterSp = findFilterPokemon(pokeQ);
+  const filterSpOrig = filterSp ? (ORIG.species || []).find(s => s && s.id === filterSp.id) : null;
+  const spLvlMap = new Map();
+  const spTmSet = new Set();
+  if (filterSp) {
+    (filterSp.lvl || []).forEach(e => { if (e && !spLvlMap.has(e[1])) spLvlMap.set(e[1], e[0]); });
+    (filterSp.tm || []).forEach(n => spTmSet.add(n));
+  }
+
   const tms = RAND.tms || [];
   const oTms = ORIG.tms || [];
   const tmBlk = document.getElementById('blk-tms');
-  tmBlk.dataset.changed = (JSON.stringify(tms) !== JSON.stringify(oTms)) ? '1' : '0';
+  const pagerEl = document.getElementById('tmListPager');
   const allSp = (RAND.species || []).filter(Boolean);
+  const tmByMove = new Map();
+  tms.forEach((mid, i) => { if (mid && !tmByMove.has(mid)) tmByMove.set(mid, i + 1); });
+  const tmLocs = buildTmLocations(RAND);
+  const oTmLocs = buildTmLocations(ORIG);
+
+  const lblTms = document.getElementById('tmModeTms');
+  const lblAll = document.getElementById('tmModeAll');
+  if (lblTms) lblTms.textContent = (lang === 'es' ? 'MTs' : 'TMs') + ' (' + tms.length + ')';
+  const validMoves = (RAND.moves || []).filter(m => m && m.id > 0 && locName(m) && !/^[-?]+$/.test(locName(m).trim()));
+  if (lblAll) lblAll.textContent = (lang === 'es' ? 'Todos los Movimientos' : 'All Moves') + ' (' + validMoves.length + ')';
+
+  if (tmViewMode === 'moves') {
+    const movesChanged = JSON.stringify(RAND.moves || []) !== JSON.stringify(ORIG.moves || [])
+      || JSON.stringify(tms) !== JSON.stringify(oTms)
+      || (filterSp && filterSpOrig && (JSON.stringify(filterSp.lvl) !== JSON.stringify(filterSpOrig.lvl) || JSON.stringify(filterSp.tm) !== JSON.stringify(filterSpOrig.tm)));
+    tmBlk.dataset.changed = movesChanged ? '1' : '0';
+    const rows = validMoves.filter(m => {
+      const tmNum = tmByMove.get(m.id);
+      if (filterSp) {
+        const learnsLvl = spLvlMap.has(m.id);
+        const learnsTm = tmNum && spTmSet.has(tmNum);
+        if (!learnsLvl && !learnsTm) return false;
+      }
+      if (!q) return true;
+      const tp = m.type ? typeTitle(m.type) : 'Normal';
+      const code = tmNum ? ((lang === 'es' ? 'MT' : 'TM') + String(tmNum).padStart(2, '0')) : '';
+      const locTxt = tmLocSummary(tmNum, tmLocs);
+      return (locName(m) + ' ' + typeLabel(tp) + ' ' + catLabel(m.cat) + ' ' + moveEffectSummary(m) + ' ' + code + ' ' + locTxt + ' #' + m.id).toLowerCase().includes(q);
+    });
+    const totalPages = Math.max(1, Math.ceil(rows.length / TM_LIST_PAGE_SIZE));
+    tmListPage = Math.min(tmListPage, totalPages);
+    const slice = rows.slice((tmListPage - 1) * TM_LIST_PAGE_SIZE, tmListPage * TM_LIST_PAGE_SIZE);
+    tmBlk.innerHTML = slice.map(m => {
+      const tp = m.type ? typeTitle(m.type) : 'Normal';
+      const tmNum = tmByMove.get(m.id);
+      const code = tmNum ? ((lang === 'es' ? 'MT' : 'TM') + String(tmNum).padStart(2, '0')) : ('#' + String(m.id).padStart(3, '0'));
+      const pwr = m.power ? m.power : '--';
+      const acc = m.acc ? Math.round(m.acc) : '--';
+      const pp = m.pp != null ? m.pp : '--';
+      const locInfo = tmNum ? tmLocSummary(tmNum, tmLocs) : '';
+      const learnTag = filterSp
+        ? [spLvlMap.has(m.id) ? ('Lv ' + spLvlMap.get(m.id)) : '', (tmNum && spTmSet.has(tmNum)) ? code : ''].filter(Boolean).join(' + ')
+        : (lang === 'es' ? 'Ver detalle' : 'View learners');
+      return `<button class="tm-tile" data-move="${m.id}" type="button">
+        <div class="tm-tile-top">
+          <div class="tm-tile-l">
+            <img src="${esc(tmDiscUrl(tp))}" onerror="this.onerror=null;this.src='${FALLBACK_SPR}'" alt="">
+            <div><div style="font-family:var(--display);font-weight:700;font-size:1rem">${esc(locName(m))}</div><div style="font-size:0.74rem;color:var(--muted)">${esc(catLabel(m.cat))} · Pwr ${pwr} · Acc ${acc} · PP ${pp}</div></div>
+          </div>
+          <span class="t-badge t-${tp.toLowerCase()}">${esc(typeLabel(tp))}</span>
+        </div>
+        <div style="font-size:0.8rem;color:var(--muted)">${esc(moveEffectSummary(m))}</div>
+        ${locInfo ? `<div style="font-size:0.74rem;color:var(--cyan);font-family:var(--mono)">${esc(code)} · ${esc(locInfo)}</div>` : ''}
+        <div class="tm-tile-foot"><span>${esc(code)}</span><span style="color:var(--cyan)">${esc(learnTag)}</span></div>
+      </button>`;
+    }).join('') || `<div style="grid-column:1/-1;color:var(--muted);padding:16px">${esc(lang === 'es' ? 'No se encontraron movimientos.' : 'No matching moves found.')}</div>`;
+    if (pagerEl) {
+      pagerEl.innerHTML = `<span>${esc(T('page'))} ${tmListPage} ${esc(T('of'))} ${totalPages} (${rows.length}${filterSp ? (' · ' + locName(filterSp)) : ''})</span><div style="display:flex;gap:8px"><button class="reveal-btn" id="tmListPrev" ${tmListPage<=1?'disabled':''} type="button">${esc(T('prev'))}</button><button class="reveal-btn" id="tmListNext" ${tmListPage>=totalPages?'disabled':''} type="button">${esc(T('next'))}</button></div>`;
+      const pBtn = document.getElementById('tmListPrev'), nBtn = document.getElementById('tmListNext');
+      if (pBtn) pBtn.onclick = () => { if (tmListPage > 1) { tmListPage--; renderTmIndex(); } };
+      if (nBtn) nBtn.onclick = () => { if (tmListPage < totalPages) { tmListPage++; renderTmIndex(); } };
+    }
+    document.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => {
+      activeMoveId = Number(b.dataset.move);
+      activeTmIdx = null;
+      tmPage = 1;
+      document.getElementById('tmIndexPanel').classList.add('hidden');
+      document.getElementById('tmDetailPanel').classList.remove('hidden');
+      renderMoveDetail('');
+    }));
+    syncSpoilers();
+    return;
+  }
+
+  tmBlk.dataset.changed = (JSON.stringify(tms) !== JSON.stringify(oTms) || JSON.stringify([...tmLocs]) !== JSON.stringify([...oTmLocs])) ? '1' : '0';
   const rows = tms.map((mid, i) => {
     const num = i + 1;
     const m = MV_R.get(mid);
     const code = (lang==='es'?'MT':'TM') + String(num).padStart(2, '0');
     const tp = m && m.type ? typeTitle(m.type) : 'Normal';
-    return { num, code, mid, m, tp };
-  }).filter(t => !q || (t.code + ' ' + mvName(t.mid) + ' ' + typeLabel(t.tp)).toLowerCase().includes(q));
+    const locInfo = tmLocSummary(num, tmLocs);
+    return { num, code, mid, m, tp, locInfo };
+  }).filter(t => {
+    if (filterSp && !spTmSet.has(t.num)) return false;
+    if (!q) return true;
+    return (t.code + ' ' + mvName(t.mid) + ' ' + typeLabel(t.tp) + ' ' + moveEffectSummary(t.m) + ' ' + t.locInfo).toLowerCase().includes(q);
+  });
 
-  tmBlk.innerHTML = rows.map(t => {
+  const totalPages = Math.max(1, Math.ceil(rows.length / TM_LIST_PAGE_SIZE));
+  tmListPage = Math.min(tmListPage, totalPages);
+  const slice = rows.slice((tmListPage - 1) * TM_LIST_PAGE_SIZE, tmListPage * TM_LIST_PAGE_SIZE);
+
+  tmBlk.innerHTML = slice.map(t => {
     const cnt = allSp.reduce((acc, s) => acc + ((s.tm && s.tm.includes(t.num)) ? 1 : 0), 0);
     const pwr = t.m && t.m.power ? t.m.power : '--';
     const pp = t.m ? t.m.pp : '--';
@@ -1163,16 +1320,87 @@ function renderTmIndex() {
         <span class="t-badge t-${t.tp.toLowerCase()}">${esc(typeLabel(t.tp))}</span>
       </div>
       <div style="font-size:0.8rem;color:var(--muted)">${esc(moveEffectSummary(t.m))}</div>
+      ${t.locInfo ? `<div style="font-size:0.74rem;color:var(--cyan);font-family:var(--mono)">${esc(t.locInfo)}</div>` : ''}
       <div class="tm-tile-foot"><span>${esc(t.code)}</span><span style="color:var(--cyan)">${cnt} ${esc(T('learners'))}</span></div>
     </button>`;
-  }).join('');
+  }).join('') || `<div style="grid-column:1/-1;color:var(--muted);padding:16px">${esc(lang === 'es' ? 'No se encontraron MTs.' : 'No matching TMs found.')}</div>`;
+  if (pagerEl) {
+    pagerEl.innerHTML = totalPages > 1 ? `<span>${esc(T('page'))} ${tmListPage} ${esc(T('of'))} ${totalPages} (${rows.length})</span><div style="display:flex;gap:8px"><button class="reveal-btn" id="tmListPrev" ${tmListPage<=1?'disabled':''} type="button">${esc(T('prev'))}</button><button class="reveal-btn" id="tmListNext" ${tmListPage>=totalPages?'disabled':''} type="button">${esc(T('next'))}</button></div>` : '';
+    const pBtn = document.getElementById('tmListPrev'), nBtn = document.getElementById('tmListNext');
+    if (pBtn) pBtn.onclick = () => { if (tmListPage > 1) { tmListPage--; renderTmIndex(); } };
+    if (nBtn) nBtn.onclick = () => { if (tmListPage < totalPages) { tmListPage++; renderTmIndex(); } };
+  }
   document.querySelectorAll('[data-tm]').forEach(b => b.addEventListener('click', () => {
     activeTmIdx = Number(b.dataset.tm);
+    activeMoveId = null;
     tmPage = 1;
     document.getElementById('tmIndexPanel').classList.add('hidden');
     document.getElementById('tmDetailPanel').classList.remove('hidden');
     renderTmDetail('');
   }));
+  syncSpoilers();
+}
+
+function renderMoveDetail(learnerQ) {
+  if (activeMoveId == null) return;
+  const m = MV_R.get(activeMoveId);
+  if (!m) return;
+  const tp = m.type ? typeTitle(m.type) : 'Normal';
+  const tmIdx = (RAND.tms || []).indexOf(activeMoveId) + 1;
+  const code = tmIdx > 0 ? ((lang === 'es' ? 'MT' : 'TM') + String(tmIdx).padStart(2, '0')) : ('#' + String(m.id).padStart(3, '0'));
+  const tmLocs = buildTmLocations(RAND);
+  const locInfo = tmIdx > 0 ? tmLocSummary(tmIdx, tmLocs) : '';
+  const learners = [];
+  for (const s of (RAND.species || [])) {
+    if (!s) continue;
+    const lvEntry = (s.lvl || []).find(x => x && x[1] === activeMoveId);
+    const viaTm = tmIdx > 0 && s.tm && s.tm.includes(tmIdx);
+    if (lvEntry || viaTm) {
+      learners.push({ s, tag: [lvEntry ? ('Lv ' + lvEntry[0]) : '', viaTm ? code : ''].filter(Boolean).join(' + ') });
+    }
+  }
+  const filtered = learners.filter(x => !learnerQ || locName(x.s).toLowerCase().includes(learnerQ.toLowerCase()));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / TM_PAGE_SIZE));
+  tmPage = Math.min(tmPage, totalPages);
+  const slice = filtered.slice((tmPage - 1) * TM_PAGE_SIZE, tmPage * TM_PAGE_SIZE);
+  document.getElementById('tmDetailPanel').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+      <button class="reveal-btn" id="tmBackBtn" type="button">${esc(T('backTms'))}</button>
+      <span style="font-family:var(--mono);font-size:0.78rem;color:var(--muted)">${esc(code)}</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:16px;background:var(--bg2);border:1px solid var(--line);border-radius:13px;margin-bottom:16px">
+      <img src="${esc(tmDiscUrl(tp))}" onerror="this.onerror=null;this.src='${FALLBACK_SPR}'" style="width:44px;height:44px;image-rendering:pixelated" alt="">
+      <div style="flex:1">
+        <div style="font-family:var(--display);font-size:1.3rem;font-weight:700">${esc(locName(m))} <span class="t-badge t-${tp.toLowerCase()}" style="vertical-align:middle;margin-left:6px">${esc(typeLabel(tp))}</span></div>
+        <div style="font-size:0.86rem;color:var(--muted);margin-top:3px">${esc(moveEffectSummary(m))}</div>
+        ${locInfo ? `<div style="font-size:0.8rem;color:var(--cyan);font-family:var(--mono);margin-top:6px">${esc(code)} · ${esc(locInfo)}</div>` : ''}
+      </div>
+      <div style="font-family:var(--mono);font-size:0.84rem;display:flex;gap:14px">
+        <span>${esc(catLabel(m.cat))}</span><span>Pwr <strong>${m.power ? m.power : '--'}</strong></span><span>Acc <strong>${m.acc ? Math.round(m.acc) : '--'}</strong></span><span>PP <strong>${m.pp != null ? m.pp : '--'}</strong></span>
+      </div>
+    </div>
+    <div class="panel-title" style="margin-bottom:10px">
+      <span>${esc(T('compat'))} (${filtered.length})</span>
+      <input class="search-input" id="tmLearnerSearch" value="${esc(learnerQ)}" placeholder="${esc(T('compatPh'))}">
+    </div>
+    <div class="tm-learners-grid">
+      ${slice.map(x => `<a class="learner-chip" href="${esc(pageHref('pokedex', 'sp-' + x.s.id))}"><img src="${esc(spSpriteUrl(x.s, false))}" onerror="${spOnErr(x.s, false)}" alt=""><span>${esc(locName(x.s))} <small style="color:var(--cyan);font-family:var(--mono)">${esc(x.tag)}</small></span></a>`).join('')}
+    </div>
+    <div class="pager">
+      <span>${esc(T('page'))} ${tmPage} ${esc(T('of'))} ${totalPages}</span>
+      <div style="display:flex;gap:8px">
+        <button class="reveal-btn" id="tmPrev" ${tmPage<=1?'disabled':''} type="button">${esc(T('prev'))}</button>
+        <button class="reveal-btn" id="tmNext" ${tmPage>=totalPages?'disabled':''} type="button">${esc(T('next'))}</button>
+      </div>
+    </div>`;
+  document.getElementById('tmBackBtn').onclick = () => {
+    activeMoveId = null;
+    document.getElementById('tmDetailPanel').classList.add('hidden');
+    document.getElementById('tmIndexPanel').classList.remove('hidden');
+  };
+  document.getElementById('tmLearnerSearch').addEventListener('input', e => { tmPage = 1; renderMoveDetail(e.target.value); });
+  document.getElementById('tmPrev').onclick = () => { if (tmPage > 1) { tmPage--; renderMoveDetail(document.getElementById('tmLearnerSearch').value); } };
+  document.getElementById('tmNext').onclick = () => { if (tmPage < totalPages) { tmPage++; renderMoveDetail(document.getElementById('tmLearnerSearch').value); } };
 }
 
 function renderTmDetail(learnerQ) {
@@ -1181,6 +1409,8 @@ function renderTmDetail(learnerQ) {
   const m = MV_R.get(mid);
   const tp = m && m.type ? typeTitle(m.type) : 'Normal';
   const code = (lang==='es'?'MT':'TM') + String(activeTmIdx).padStart(2, '0');
+  const tmLocs = buildTmLocations(RAND);
+  const locInfo = tmLocSummary(activeTmIdx, tmLocs);
   const learners = (RAND.species || []).filter(s => s && s.tm && s.tm.includes(activeTmIdx));
   const filtered = learners.filter(s => !learnerQ || locName(s).toLowerCase().includes(learnerQ.toLowerCase()));
   const totalPages = Math.max(1, Math.ceil(filtered.length / TM_PAGE_SIZE));
@@ -1197,6 +1427,7 @@ function renderTmDetail(learnerQ) {
       <div style="flex:1">
         <div style="font-family:var(--display);font-size:1.3rem;font-weight:700">${esc(code)}: ${esc(mvName(mid))} <span class="t-badge t-${tp.toLowerCase()}" style="vertical-align:middle;margin-left:6px">${esc(typeLabel(tp))}</span></div>
         <div style="font-size:0.86rem;color:var(--muted);margin-top:3px">${esc(moveEffectSummary(m))}</div>
+        ${locInfo ? `<div style="font-size:0.8rem;color:var(--cyan);font-family:var(--mono);margin-top:6px">${esc(code)} · ${esc(locInfo)}</div>` : ''}
       </div>
       <div style="font-family:var(--mono);font-size:0.84rem;display:flex;gap:14px">
         <span>${esc(catLabel(m && m.cat))}</span><span>Pwr <strong>${m && m.power ? m.power : '--'}</strong></span><span>Acc <strong>${m && m.acc ? Math.round(m.acc) : '--'}</strong></span><span>PP <strong>${m ? m.pp : '--'}</strong></span>
@@ -1459,28 +1690,47 @@ function renderAll() {
   syncUpNext();
 }
 
-// Omni-search across real ROM data
+// Unified omni-search across ALL ROM data (Pokemon, Moves, TMs, Items, Trainers, Routes)
 const omniInp = document.getElementById('omniSearch'), omniDrop = document.getElementById('omniDrop');
 omniInp.addEventListener('input', () => {
   const q = omniInp.value.trim().toLowerCase();
   if (q.length < 2) { omniDrop.classList.remove('open'); return; }
   const ms = [];
+  let cSp = 0, cMv = 0, cIt = 0, cTr = 0, cRt = 0;
   for (const s of (RAND.species || [])) {
-    if (s && locName(s).toLowerCase().includes(q)) {
+    if (s && (locName(s) + ' #' + s.id).toLowerCase().includes(q)) {
       ms.push({ name: locName(s), kind: T('navDex'), sprite: spSpriteUrl(s, false), href: pageHref('pokedex', 'sp-' + s.id) });
-      if (ms.length >= 4) break;
+      if (++cSp >= 3) break;
     }
   }
-  (RAND.tms || []).forEach((mid, i) => {
-    if (ms.length < 7 && mvName(mid).toLowerCase().includes(q)) {
-      const m = MV_R.get(mid);
-      ms.push({ name: 'TM' + String(i+1).padStart(2,'0') + ': ' + mvName(mid), kind: 'TM', sprite: tmDiscUrl(m && m.type), tmNum: i + 1 });
+  const tmByMove = new Map();
+  (RAND.tms || []).forEach((mid, i) => { if (mid && !tmByMove.has(mid)) tmByMove.set(mid, i + 1); });
+  for (const m of (RAND.moves || [])) {
+    if (!m || !m.id || /^[-?]+$/.test(locName(m).trim())) continue;
+    const tmNum = tmByMove.get(m.id);
+    const tmCode = tmNum ? ((lang==='es'?'MT':'TM') + String(tmNum).padStart(2,'0')) : '';
+    if ((locName(m) + ' ' + tmCode).toLowerCase().includes(q)) {
+      ms.push({ name: (tmCode ? tmCode + ': ' : '') + locName(m), kind: tmCode ? 'TM / MOVE' : 'MOVE', sprite: tmDiscUrl(m.type), moveId: m.id });
+      if (++cMv >= 4) break;
     }
-  });
+  }
+  for (const it of (RAND.items || [])) {
+    if (it && it.id > 0 && locName(it) && !/^[-?]+$/.test(locName(it).trim()) && locName(it).toLowerCase().includes(q)) {
+      ms.push({ name: locName(it), kind: 'ITEM', sprite: itemSpriteUrl(it), itemQ: locName(it) });
+      if (++cIt >= 3) break;
+    }
+  }
   for (const tr of (RAND.trainers || [])) {
     if (tr && locName(tr).toLowerCase().includes(q)) {
       ms.push({ name: locName(tr), kind: T('navTrk'), sprite: trainerSpriteUrl(tr), href: pageHref('tracker', 'tr-' + tr.id) });
-      if (ms.length >= 10) break;
+      if (++cTr >= 3) break;
+    }
+  }
+  for (const w of (RAND.wild || [])) {
+    const lbl = placeLabel(w);
+    if (lbl && lbl.toLowerCase().includes(q)) {
+      ms.push({ name: lbl, kind: 'ROUTE', sprite: FALLBACK_SPR, routeQ: lbl });
+      if (++cRt >= 2) break;
     }
   }
   if (!ms.length) { omniDrop.classList.remove('open'); return; }
@@ -1490,16 +1740,29 @@ omniInp.addEventListener('input', () => {
     e.preventDefault(); omniDrop.classList.remove('open'); omniInp.value = '';
     const item = ms[idx];
     if (item.href) location.href = item.href;
-    else if (item.tmNum) {
-      document.querySelectorAll('.subnav-btn').forEach(x => x.classList.toggle('active', x.dataset.tab === 'tms'));
-      document.querySelectorAll('.tab-view').forEach(x => x.classList.toggle('active', x.id === 'tab-tms'));
-      activeTmIdx = item.tmNum; tmPage = 1;
-      document.getElementById('tmIndexPanel').classList.add('hidden');
-      document.getElementById('tmDetailPanel').classList.remove('hidden');
-      renderTmDetail('');
-    }
+    else if (item.moveId) openGuideMove(item.moveId);
+    else if (item.itemQ) openGuideItem(item.itemQ);
+    else if (item.routeQ) openGuideRoute(item.routeQ);
   }));
 });
+function openGuideMove(moveId) {
+  document.querySelectorAll('.subnav-btn').forEach(x => x.classList.toggle('active', x.dataset.tab === 'tms'));
+  document.querySelectorAll('.tab-view').forEach(x => x.classList.toggle('active', x.id === 'tab-tms'));
+  activeMoveId = moveId; activeTmIdx = null; tmPage = 1;
+  document.getElementById('tmIndexPanel').classList.add('hidden');
+  document.getElementById('tmDetailPanel').classList.remove('hidden');
+  renderMoveDetail('');
+}
+function openGuideItem(itemQ) {
+  document.querySelectorAll('.subnav-btn').forEach(x => x.classList.toggle('active', x.dataset.tab === 'items'));
+  document.querySelectorAll('.tab-view').forEach(x => x.classList.toggle('active', x.id === 'tab-items'));
+  document.getElementById('itemSearch').value = itemQ; itemPage = 1; renderItemDexAndShops();
+}
+function openGuideRoute(routeQ) {
+  document.querySelectorAll('.subnav-btn').forEach(x => x.classList.toggle('active', x.dataset.tab === 'routes'));
+  document.querySelectorAll('.tab-view').forEach(x => x.classList.toggle('active', x.id === 'tab-routes'));
+  document.getElementById('routeSearch').value = routeQ; routePage = 1; renderRoutes();
+}
 omniInp.addEventListener('blur', () => setTimeout(() => omniDrop.classList.remove('open'), 150));
 
 document.querySelectorAll('[data-tmode]').forEach(b => b.addEventListener('click', () => {
@@ -1533,7 +1796,12 @@ document.querySelectorAll('#staticFilterChips .f-chip').forEach(c => c.addEventL
   document.querySelectorAll('#staticFilterChips .f-chip').forEach(x => x.classList.remove('active'));
   c.classList.add('active'); staticFilter = c.dataset.sf; renderStaticsAndTrades();
 }));
-document.getElementById('tmSearch').addEventListener('input', renderTmIndex);
+document.getElementById('tmSearch').addEventListener('input', () => { tmListPage = 1; renderTmIndex(); });
+document.getElementById('tmPokeSearch').addEventListener('input', () => { tmListPage = 1; renderTmIndex(); });
+document.querySelectorAll('#tmModeChips .f-chip').forEach(c => c.addEventListener('click', () => {
+  document.querySelectorAll('#tmModeChips .f-chip').forEach(x => x.classList.remove('active'));
+  c.classList.add('active'); tmViewMode = c.dataset.tmmode; tmListPage = 1; renderTmIndex();
+}));
 document.getElementById('itemSearch').addEventListener('input', () => { itemPage = 1; renderItemDexAndShops(); });
 document.getElementById('shopSearch').addEventListener('input', renderItemDexAndShops);
 document.querySelectorAll('#shopFilterChips .f-chip').forEach(c => c.addEventListener('click', () => {
@@ -1550,11 +1818,23 @@ document.getElementById('themeBtn').addEventListener('click', () => {
   applyStaticLabels();
 });
 
-if (location.hash === '#types') {
-  document.querySelectorAll('.subnav-btn').forEach(x => x.classList.toggle('active', x.dataset.tab === 'types'));
-  document.querySelectorAll('.tab-view').forEach(x => x.classList.toggle('active', x.id === 'tab-types'));
+function applyGuideHash() {
+  const h = location.hash || '';
+  if (h === '#types') {
+    document.querySelectorAll('.subnav-btn').forEach(x => x.classList.toggle('active', x.dataset.tab === 'types'));
+    document.querySelectorAll('.tab-view').forEach(x => x.classList.toggle('active', x.id === 'tab-types'));
+  } else if (h.startsWith('#mv-')) {
+    const id = Number(h.slice(4));
+    if (id > 0) openGuideMove(id);
+  } else if (h.startsWith('#item-')) {
+    openGuideItem(decodeURIComponent(h.slice(6)));
+  } else if (h.startsWith('#route-')) {
+    openGuideRoute(decodeURIComponent(h.slice(7)));
+  }
 }
 renderAll();
+applyGuideHash();
+window.addEventListener('hashchange', applyGuideHash);
 window.addEventListener('storage', syncUpNext);
 </script>
 </body>

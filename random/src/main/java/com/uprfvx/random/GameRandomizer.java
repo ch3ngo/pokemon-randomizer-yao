@@ -688,12 +688,20 @@ public class GameRandomizer {
     // ---- Added for YAO (15/10/2026, v1.1.0; expanded 18/12/2026): global level modifier, see GlobalLevelModifier ----
 
     private int cachedVanillaLeagueLevel = -1;
+    private java.util.List<Integer> cachedVanillaHardCaps = null;
 
     private int getVanillaLeagueLevel() {
         if (cachedVanillaLeagueLevel <= 0) {
             cachedVanillaLeagueLevel = com.uprfvx.random.yao.GlobalLevelModifier.detectVanillaLeagueLevel(romHandler);
         }
         return cachedVanillaLeagueLevel;
+    }
+
+    private java.util.List<Integer> getVanillaHardCaps() {
+        if (cachedVanillaHardCaps == null) {
+            cachedVanillaHardCaps = com.uprfvx.random.yao.GlobalLevelModifier.detectVanillaHardCaps(romHandler);
+        }
+        return cachedVanillaHardCaps;
     }
 
     private void maybeApplyGlobalLevelsToTrainers() {
@@ -705,13 +713,14 @@ public class GameRandomizer {
         }
         try {
             int anchor = getVanillaLeagueLevel();
-            String note = com.uprfvx.random.yao.GlobalLevelModifier.applyToTrainers(romHandler, yao, anchor);
+            java.util.List<Integer> hardCaps = getVanillaHardCaps();
+            String note = com.uprfvx.random.yao.GlobalLevelModifier.applyToTrainers(romHandler, yao, anchor, hardCaps);
             if (note != null && !note.isBlank()) {
                 yao.addRunNote(note);
             }
             if (scaleActive) {
                 String capNote = romHandler.scaleNativeLevelCaps(
-                        com.uprfvx.random.yao.GlobalLevelModifier.scaler(yao, anchor),
+                        com.uprfvx.random.yao.GlobalLevelModifier.scaler(yao, anchor, hardCaps),
                         com.uprfvx.random.yao.GlobalLevelModifier.describe(yao));
                 if (capNote != null && !capNote.isBlank()) {
                     yao.addRunNote(capNote);
@@ -731,7 +740,7 @@ public class GameRandomizer {
             yao.addRunNote(com.uprfvx.random.yao.GlobalLevelModifier.applyToWild(romHandler,
                     // Preserve every native time/season table when changing levels without species randomization.
                     settings.isUseTimeBasedEncounters() || !settings.isRandomizeWildPokemon(),
-                    yao, getVanillaLeagueLevel()));
+                    yao, getVanillaLeagueLevel(), getVanillaHardCaps()));
         } catch (RuntimeException e) {
             yao.addRunNote("The level modifier could not be applied to wild Pokemon (" + e + ").");
         }
@@ -744,7 +753,7 @@ public class GameRandomizer {
         }
         try {
             yao.addRunNote(com.uprfvx.random.yao.GlobalLevelModifier.applyToStatics(
-                    romHandler, yao, getVanillaLeagueLevel()));
+                    romHandler, yao, getVanillaLeagueLevel(), getVanillaHardCaps()));
         } catch (RuntimeException e) {
             yao.addRunNote("The level modifier could not be applied to static Pokemon (" + e + ").");
         }

@@ -64,10 +64,14 @@ public final class GlobalLevelModifier {
     }
 
     /**
-     * Added 18/12/2026: applies the active global level modifier (Percent, Target League, or Flat) to a single level.
-     * Identical formula is mirrored in {@code app.js} so the UI boss cap preview matches the ROM byte-for-byte.
+     * Added 18/12/2026: applies the active global level modifier (Percent, Target League, Flat, or Hard Caps)
+     * to a single level. Identical formula is mirrored in {@code app.js} so UI previews match the ROM byte-for-byte.
      */
     public static int modify(int level, YaoSettings yao, int vanillaLeagueLevel) {
+        return modify(level, yao, vanillaLeagueLevel, null);
+    }
+
+    public static int modify(int level, YaoSettings yao, int vanillaLeagueLevel, List<Integer> vanillaHardCaps) {
         if (yao == null || !yao.isGlobalLevelModifierActive()) {
             return Math.clamp(level, 1, 100);
         }
@@ -75,7 +79,63 @@ public final class GlobalLevelModifier {
             case PERCENT -> modify(level, yao.getLevelModifierPercent());
             case FLAT -> Math.clamp(level + yao.getLevelFlatDelta(), 1, 100);
             case TARGET_LEAGUE -> modifyTargetLeague(level, yao.getLevelTargetLeague(), yao.getLevelCurveShape(), vanillaLeagueLevel);
+            case HARD_CAPS -> modifyHardCaps(level, vanillaHardCaps, yao.getLevelCustomCaps());
         };
+    }
+
+    public static int modifyHardCaps(int level, List<Integer> vanillaCaps, List<Integer> customCaps) {
+        int clamped = Math.clamp(level, 1, 100);
+        if (clamped <= 5 || vanillaCaps == null || customCaps == null || vanillaCaps.isEmpty() || customCaps.isEmpty()) {
+            return clamped;
+        }
+        int n = Math.min(vanillaCaps.size(), customCaps.size());
+        for (int k = 0; k < n; k++) {
+            int curV = vanillaCaps.get(k);
+            int curC = customCaps.get(k);
+            if (clamped <= curV) {
+                int prevV = k == 0 ? 5 : vanillaCaps.get(k - 1);
+                int prevC = k == 0 ? 5 : customCaps.get(k - 1);
+                double t = (clamped - prevV) / Math.max(1.0, curV - prevV);
+                return Math.clamp((int) Math.round(prevC + t * (curC - prevC)), 1, 100);
+            }
+        }
+        int lastV = vanillaCaps.get(n - 1);
+        int lastC = customCaps.get(n - 1);
+        double u = (clamped - lastV) / Math.max(1.0, 100.0 - lastV);
+        return Math.clamp((int) Math.round(lastC + u * (100.0 - lastC)), 1, 100);
+    }
+
+    /** Detects the game's vanilla hard level cap milestones (8 Gym Leaders + first-clear Champion). */
+    public static List<Integer> detectVanillaHardCaps(RomHandler rom) {
+        if (rom == null) return List.of(15, 21, 28, 34, 38, 45, 53, 58, 74);
+        String name = rom.getROMName() == null ? "" : rom.getROMName().toLowerCase(java.util.Locale.ROOT);
+        if (name.contains("boundless")) {
+            return List.of(15, 21, 28, 34, 38, 45, 53, 58, 74);
+        }
+        List<Trainer> trainers = rom.getTrainers();
+        if (trainers == null || trainers.isEmpty()) return List.of();
+        java.util.TreeMap<Integer, Integer> gymCaps = new java.util.TreeMap<>();
+        for (Trainer t : trainers) {
+            if (!hasStoredTrainerLevels(rom, t) || t.getPokemon().isEmpty()) continue;
+            String tag = t.getTag();
+            if (tag == null) continue;
+            if ((tag.startsWith("GYM") || tag.startsWith("GIO")) && tag.endsWith("-LEADER")) {
+                int num = 0;
+                for (int i = 3; i < tag.length() && Character.isDigit(tag.charAt(i)); i++) {
+                    num = num * 10 + (tag.charAt(i) - '0');
+                }
+                int maxLvl = t.getPokemon().stream().mapToInt(TrainerPokemon::getLevel).max().orElse(0);
+                if (num > 0 && maxLvl >= 5) {
+                    gymCaps.merge(num, maxLvl, Math::min);
+                }
+            }
+        }
+        java.util.List<Integer> caps = new java.util.ArrayList<>(gymCaps.values());
+        int champ = detectVanillaLeagueLevel(rom);
+        if (champ >= 20 && (caps.isEmpty() || champ > caps.get(caps.size() - 1))) {
+            caps.add(champ);
+        }
+        return caps;
     }
 
     public static int modifyTargetLeague(int level, int targetLeague, YaoSettings.LevelCurveShape shape, int vanillaLeagueLevel) {
@@ -108,6 +168,8 @@ public final class GlobalLevelModifier {
             case PERCENT -> yao.getLevelModifierPercent() > 0;
             case FLAT -> yao.getLevelFlatDelta() > 0;
             case TARGET_LEAGUE -> yao.getLevelTargetLeague() > (vanillaLeagueLevel > 0 ? vanillaLeagueLevel : DEFAULT_VANILLA_LEAGUE_LEVEL);
+            case HARD_CAPS -> !yao.getLevelCustomCaps().isEmpty()
+                    && yao.getLevelCustomCaps().get(yao.getLevelCustomCaps().size() - 1) >= (vanillaLeagueLevel > 0 ? vanillaLeagueLevel : DEFAULT_VANILLA_LEAGUE_LEVEL);
         };
     }
 
@@ -119,6 +181,7 @@ public final class GlobalLevelModifier {
             case FLAT -> (yao.getLevelFlatDelta() >= 0 ? "+" : "") + yao.getLevelFlatDelta() + " lvls";
             case TARGET_LEAGUE -> "Target League Lv " + yao.getLevelTargetLeague()
                     + " (" + yao.getLevelCurveShape().name().toLowerCase(java.util.Locale.ROOT) + ")";
+            case HARD_CAPS -> "Hard Caps " + yao.getLevelCustomCaps();
         };
     }
 
@@ -160,7 +223,11 @@ public final class GlobalLevelModifier {
 
     /** Returns an IntUnaryOperator suitable for RomHandler.scaleNativeLevelCaps. */
     public static IntUnaryOperator scaler(YaoSettings yao, int vanillaLeagueLevel) {
-        return lvl -> modify(lvl, yao, vanillaLeagueLevel);
+        return scaler(yao, vanillaLeagueLevel, null);
+    }
+
+    public static IntUnaryOperator scaler(YaoSettings yao, int vanillaLeagueLevel, List<Integer> vanillaHardCaps) {
+        return lvl -> modify(lvl, yao, vanillaLeagueLevel, vanillaHardCaps);
     }
 
     /** BW2 tournament records have no level field; their native level must also remain accurate in the guide. */
@@ -177,8 +244,12 @@ public final class GlobalLevelModifier {
         return applyToTrainers(rom, tmp, DEFAULT_VANILLA_LEAGUE_LEVEL);
     }
 
-    /** Trainer Pokemon. Run before trainer movesets are chosen, so the moves match the final levels. */
     public static String applyToTrainers(RomHandler rom, YaoSettings yao, int vanillaLeagueLevel) {
+        return applyToTrainers(rom, yao, vanillaLeagueLevel, null);
+    }
+
+    /** Trainer Pokemon. Run before trainer movesets are chosen, so the moves match the final levels. */
+    public static String applyToTrainers(RomHandler rom, YaoSettings yao, int vanillaLeagueLevel, List<Integer> vanillaHardCaps) {
         List<Trainer> trainers = rom.getTrainers();
         if (trainers == null) {
             return "Level modifier: this game's trainers cannot be edited; trainer levels were left as they are.";
@@ -192,7 +263,7 @@ public final class GlobalLevelModifier {
             if (!hasStoredTrainerLevels(rom, t)) { fixedTeams++; continue; }
             if (scaleActive && !(t.isFirstRivalOrFriend() && protectFirstRival)) {
                 for (TrainerPokemon tp : t.getPokemon()) {
-                    int level = modify(tp.getLevel(), yao, vanillaLeagueLevel);
+                    int level = modify(tp.getLevel(), yao, vanillaLeagueLevel, vanillaHardCaps);
                     if (level != tp.getLevel()) {
                         tp.setLevel(level);
                         changed++;
@@ -263,6 +334,10 @@ public final class GlobalLevelModifier {
     }
 
     public static String applyToWild(RomHandler rom, boolean useTimeOfDay, YaoSettings yao, int vanillaLeagueLevel) {
+        return applyToWild(rom, useTimeOfDay, yao, vanillaLeagueLevel, null);
+    }
+
+    public static String applyToWild(RomHandler rom, boolean useTimeOfDay, YaoSettings yao, int vanillaLeagueLevel, List<Integer> vanillaHardCaps) {
         List<EncounterArea> areas = rom.getEncounters(useTimeOfDay);
         if (areas == null) {
             return "Level modifier: this game's wild encounters cannot be edited; they were left as they are.";
@@ -270,8 +345,8 @@ public final class GlobalLevelModifier {
         int changed = 0;
         for (EncounterArea area : areas) {
             for (Encounter enc : area) {
-                int level = modify(enc.getLevel(), yao, vanillaLeagueLevel);
-                int max = modify(enc.getMaxLevel(), yao, vanillaLeagueLevel);
+                int level = modify(enc.getLevel(), yao, vanillaLeagueLevel, vanillaHardCaps);
+                int max = modify(enc.getMaxLevel(), yao, vanillaLeagueLevel, vanillaHardCaps);
                 if (level != enc.getLevel() || max != enc.getMaxLevel()) {
                     changed++;
                 }
@@ -290,15 +365,19 @@ public final class GlobalLevelModifier {
         return applyToStatics(rom, tmp, DEFAULT_VANILLA_LEAGUE_LEVEL);
     }
 
-    /** Static encounters, gifts and Totem Pokemon (eggs keep their level). */
     public static String applyToStatics(RomHandler rom, YaoSettings yao, int vanillaLeagueLevel) {
+        return applyToStatics(rom, yao, vanillaLeagueLevel, null);
+    }
+
+    /** Static encounters, gifts and Totem Pokemon (eggs keep their level). */
+    public static String applyToStatics(RomHandler rom, YaoSettings yao, int vanillaLeagueLevel, List<Integer> vanillaHardCaps) {
         int changed = 0;
         if (rom.canChangeStaticPokemon()) {
             List<StaticEncounter> statics = rom.getStaticPokemon();
             for (StaticEncounter se : statics) {
-                changed += modifyStatic(se, yao, vanillaLeagueLevel);
+                changed += modifyStatic(se, yao, vanillaLeagueLevel, vanillaHardCaps);
                 for (StaticEncounter linked : se.getLinkedEncounters()) {
-                    changed += modifyStatic(linked, yao, vanillaLeagueLevel);
+                    changed += modifyStatic(linked, yao, vanillaLeagueLevel, vanillaHardCaps);
                 }
             }
             rom.setStaticPokemon(statics);
@@ -306,10 +385,10 @@ public final class GlobalLevelModifier {
         if (rom.hasTotemPokemon()) {
             List<TotemPokemon> totems = rom.getTotemPokemon();
             for (TotemPokemon totem : totems) {
-                totem.setLevel(modify(totem.getLevel(), yao, vanillaLeagueLevel));
+                totem.setLevel(modify(totem.getLevel(), yao, vanillaLeagueLevel, vanillaHardCaps));
                 changed++;
                 for (StaticEncounter ally : totem.getAllies().values()) {
-                    ally.setLevel(modify(ally.getLevel(), yao, vanillaLeagueLevel));
+                    ally.setLevel(modify(ally.getLevel(), yao, vanillaLeagueLevel, vanillaHardCaps));
                 }
             }
             rom.setTotemPokemon(totems);
@@ -317,12 +396,12 @@ public final class GlobalLevelModifier {
         return "Level modifier " + describe(yao) + ": " + changed + " static, gift or Totem Pokemon changed level.";
     }
 
-    private static int modifyStatic(StaticEncounter se, YaoSettings yao, int vanillaLeagueLevel) {
+    private static int modifyStatic(StaticEncounter se, YaoSettings yao, int vanillaLeagueLevel, List<Integer> vanillaHardCaps) {
         if (se.isEgg()) {
             return 0;
         }
-        int level = modify(se.getLevel(), yao, vanillaLeagueLevel);
-        int max = modify(se.getMaxLevel(), yao, vanillaLeagueLevel);
+        int level = modify(se.getLevel(), yao, vanillaLeagueLevel, vanillaHardCaps);
+        int max = modify(se.getMaxLevel(), yao, vanillaLeagueLevel, vanillaHardCaps);
         boolean changed = level != se.getLevel() || max != se.getMaxLevel();
         se.setLevel(level);
         se.setMaxLevel(max);

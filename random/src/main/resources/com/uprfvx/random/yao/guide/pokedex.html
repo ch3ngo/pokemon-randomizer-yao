@@ -259,7 +259,7 @@
       </nav>
       <div class="omni-wrap">
         <svg class="omni-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input class="omni-input" id="omniSearch" type="search" placeholder="Jump to any Pokemon...">
+        <input class="omni-input" id="omniSearch" type="search" placeholder="Search Pokemon, moves, items, trainers, routes...">
         <div class="omni-drop" id="omniDrop"></div>
       </div>
     </div>
@@ -1143,13 +1143,53 @@ function renderDetail() {
 const omniInp = document.getElementById('omniSearch'), omniDrop = document.getElementById('omniDrop');
 omniInp.addEventListener('input', () => {
   const q = omniInp.value.trim().toLowerCase();
-  if (!q) { omniDrop.classList.remove('open'); return; }
-  const ms = (RAND.species || []).filter(s => s && (locName(s) + ' ' + s.id).toLowerCase().includes(q)).slice(0, 6);
+  if (q.length < 2) { omniDrop.classList.remove('open'); return; }
+  const ms = [];
+  let cSp = 0, cMv = 0, cIt = 0, cTr = 0, cRt = 0;
+  for (const s of (RAND.species || [])) {
+    if (s && (locName(s) + ' #' + s.id).toLowerCase().includes(q)) {
+      ms.push({ name: locName(s), kind: 'POKÉDEX', sprite: spSpriteUrl(s, false), spId: s.id });
+      if (++cSp >= 4) break;
+    }
+  }
+  const tmByMove = new Map();
+  (RAND.tms || []).forEach((mid, i) => { if (mid && !tmByMove.has(mid)) tmByMove.set(mid, i + 1); });
+  for (const m of (RAND.moves || [])) {
+    if (!m || !m.id || /^[-?]+$/.test(locName(m).trim())) continue;
+    const tmNum = tmByMove.get(m.id);
+    const tmCode = tmNum ? ((lang==='es'?'MT':'TM') + String(tmNum).padStart(2,'0')) : '';
+    if ((locName(m) + ' ' + tmCode).toLowerCase().includes(q)) {
+      ms.push({ name: (tmCode ? tmCode + ': ' : '') + locName(m), kind: tmCode ? 'TM / MOVE' : 'MOVE', sprite: tmDiscUrl(m.type), href: pageHref('guide', 'mv-' + m.id) });
+      if (++cMv >= 3) break;
+    }
+  }
+  for (const it of (RAND.items || [])) {
+    if (it && it.id > 0 && locName(it) && !/^[-?]+$/.test(locName(it).trim()) && locName(it).toLowerCase().includes(q)) {
+      ms.push({ name: locName(it), kind: 'ITEM', sprite: itemSpriteUrl(it), href: pageHref('guide', 'item-' + encodeURIComponent(locName(it))) });
+      if (++cIt >= 3) break;
+    }
+  }
+  for (const tr of (RAND.trainers || [])) {
+    if (tr && locName(tr).toLowerCase().includes(q)) {
+      ms.push({ name: locName(tr), kind: 'TRAINER', sprite: trainerSpriteUrl(tr), href: pageHref('tracker', 'tr-' + tr.id) });
+      if (++cTr >= 3) break;
+    }
+  }
+  for (const w of (RAND.wild || [])) {
+    const lbl = placeLabel(w);
+    if (lbl && lbl.toLowerCase().includes(q)) {
+      ms.push({ name: lbl, kind: 'ROUTE', sprite: FALLBACK_SPR, href: pageHref('guide', 'route-' + encodeURIComponent(lbl)) });
+      if (++cRt >= 2) break;
+    }
+  }
   if (!ms.length) { omniDrop.classList.remove('open'); return; }
-  omniDrop.innerHTML = ms.map((s, i) => `<button class="omni-item" data-oi="${i}" type="button"><span class="omni-left"><img src="${esc(spSpriteUrl(s, false))}" onerror="${spOnErr(s, false)}" alt="">${esc(locName(s))}</span><span style="font-family:var(--mono);font-size:0.68rem;color:var(--cyan)">POKÉDEX</span></button>`).join('');
+  omniDrop.innerHTML = ms.map((m, i) => `<button class="omni-item" data-oi="${i}" type="button"><span class="omni-left"><img src="${esc(m.sprite)}" onerror="this.onerror=null;this.src='${FALLBACK_SPR}'" alt="">${esc(m.name)}</span><span style="font-family:var(--mono);font-size:0.68rem;color:var(--cyan)">${esc(m.kind)}</span></button>`).join('');
   omniDrop.classList.add('open');
   omniDrop.querySelectorAll('.omni-item').forEach((b, idx) => b.addEventListener('mousedown', e => {
-    e.preventDefault(); omniDrop.classList.remove('open'); omniInp.value = ''; openSpecies(ms[idx].id);
+    e.preventDefault(); omniDrop.classList.remove('open'); omniInp.value = '';
+    const item = ms[idx];
+    if (item.spId) openSpecies(item.spId);
+    else if (item.href) location.href = item.href;
   }));
 });
 omniInp.addEventListener('blur', () => setTimeout(() => omniDrop.classList.remove('open'), 150));

@@ -1621,8 +1621,21 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
             }
             String name = tr.getName() == null ? "" : tr.getName().toLowerCase(java.util.Locale.ROOT);
             String cls = tr.getTrainerclass() == null ? "" : tr.getTrainerclass().getName().toLowerCase(java.util.Locale.ROOT);
-            if (name.contains("xana") || name.contains("benigno") || name.contains("trovato")
-                    || name.contains("serena") || name.contains("kalm") || name.contains("calem")
+            // Added 18/12/2026: Boundless Black 2 Kalos trio (Benigno/Trovato/Xana outside Aspertia Gym)
+            // and Kimono Girls are back-to-back no-heal gauntlets; tag them so GauntletRules protects them.
+            if (name.contains("xana") || name.contains("shauna")) {
+                tr.setTag("RIVAL-GAUNTLET-KALOS-FINAL");
+            } else if (name.contains("benigno") || name.contains("tierno")
+                    || name.contains("trovato") || name.contains("trevor")) {
+                tr.setTag("RIVAL-GAUNTLET-KALOS");
+            } else if (cls.contains("chica kimono") || name.contains("sakura") || name.contains("umeko")
+                    || name.contains("komomo") || name.contains("satsuki") || name.contains("tamao")) {
+                tr.setTag("KIMONO");
+            } else if (tr.getIndex() == 1237 || tr.getIndex() == 1238 || tr.getIndex() == 1239 || tr.getIndex() == 1242) {
+                tr.setTag("ELITE-JOHTO");
+            } else if (tr.getIndex() == 1243) {
+                tr.setTag("CHAMPION-JOHTO");
+            } else if (name.contains("serena") || name.contains("kalm") || name.contains("calem")
                     || name.contains("blasco") || name.contains("wally")
                     || name.contains("matís") || name.contains("hugh")
                     || name.contains("bel") || name.contains("bianca")

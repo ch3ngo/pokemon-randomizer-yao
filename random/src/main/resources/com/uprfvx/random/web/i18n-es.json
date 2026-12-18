@@ -1363,5 +1363,10 @@
   "Apply team spread to": "Aplicar diferencia de equipo a",
   "All trainers": "Todos los entrenadores",
   "Bosses & important": "Jefes e importantes",
-  "Overrides individual level modifiers when active. Levels stay between 1 and 100; the first rival battle is never raised.": "Sustituye a los modificadores individuales cuando está activo. Los niveles se mantienen entre 1 y 100; el primer combate rival nunca sube."
+  "Overrides individual level modifiers when active. Levels stay between 1 and 100; the first rival battle is never raised.": "Sustituye a los modificadores individuales cuando está activo. Los niveles se mantienen entre 1 y 100; el primer combate rival nunca sube.",
+  "Hard Level Caps": "Level Caps duros",
+  "Direct Gym & League hard level caps": "Level caps duros directos de Gimnasios y Liga",
+  "Reset to vanilla": "Restaurar originales",
+  "Boundless Black 2 enforces these exact hard caps natively in-game (unskippable).": "Boundless Black 2 aplica estos level caps exactos de forma nativa en el juego (no saltables).",
+  "Enforce these hard caps in-game (unskippable)": "Aplicar estos level caps duros en el juego (no saltables)"
 }

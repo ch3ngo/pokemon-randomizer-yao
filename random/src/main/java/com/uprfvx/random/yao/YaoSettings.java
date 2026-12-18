@@ -1158,7 +1158,7 @@ public class YaoSettings {
     public static final int MAX_TRAINER_LEVEL_SPREAD = 10;
 
     /** Added 18/12/2026: how the global level modifier computes scaled levels. */
-    public enum LevelModifierMode { PERCENT, TARGET_LEAGUE, FLAT }
+    public enum LevelModifierMode { PERCENT, TARGET_LEAGUE, FLAT, HARD_CAPS }
 
     /** Added 18/12/2026: curve shape used by TARGET_LEAGUE mode between Lv 5 and the vanilla Champion. */
     public enum LevelCurveShape { GENTLE, BALANCED, STEEP }
@@ -1172,6 +1172,7 @@ public class YaoSettings {
     private int levelTargetLeague = DEFAULT_LEVEL_TARGET_LEAGUE;
     private LevelCurveShape levelCurveShape = LevelCurveShape.GENTLE;
     private int levelFlatDelta = 0;
+    private java.util.List<Integer> levelCustomCaps = new java.util.ArrayList<>();
     private boolean levelScaleWildAndStatic = true;
     /** -1 = off; 0..10 = max level gap below a trainer's ace. */
     private int trainerMaxLevelSpread = -1;
@@ -1206,6 +1207,7 @@ public class YaoSettings {
             case "percent", "pct" -> this.levelModifierMode = LevelModifierMode.PERCENT;
             case "target", "target_league", "league" -> this.levelModifierMode = LevelModifierMode.TARGET_LEAGUE;
             case "flat", "additive" -> this.levelModifierMode = LevelModifierMode.FLAT;
+            case "hard_caps", "hardcaps", "caps" -> this.levelModifierMode = LevelModifierMode.HARD_CAPS;
             default -> {
                 warnings.add("Unknown level modifier mode \"" + name + "\"; using percent instead.");
                 this.levelModifierMode = LevelModifierMode.PERCENT;
@@ -1251,6 +1253,19 @@ public class YaoSettings {
 
     public int getLevelFlatDelta() {
         return levelFlatDelta;
+    }
+
+    public java.util.List<Integer> getLevelCustomCaps() {
+        return java.util.Collections.unmodifiableList(levelCustomCaps);
+    }
+
+    public void setLevelCustomCaps(java.util.List<Integer> caps) {
+        this.levelCustomCaps.clear();
+        if (caps == null) return;
+        for (Integer c : caps) {
+            if (c == null) continue;
+            this.levelCustomCaps.add(Math.max(1, Math.min(100, c)));
+        }
     }
 
     public void setLevelFlatDelta(int delta) {
@@ -1308,12 +1323,13 @@ public class YaoSettings {
         }
     }
 
-    /** True when the global level modifier is active in any mode (percent, target league, or flat delta). */
+    /** True when the global level modifier is active in any mode (percent, target league, flat delta, or hard caps). */
     public boolean isGlobalLevelModifierActive() {
         return switch (levelModifierMode) {
             case PERCENT -> levelModifierPercent != 0;
             case TARGET_LEAGUE -> levelTargetLeague > 0;
             case FLAT -> levelFlatDelta != 0;
+            case HARD_CAPS -> !levelCustomCaps.isEmpty();
         };
     }
 
@@ -1574,6 +1590,7 @@ public class YaoSettings {
         copy.levelTargetLeague = levelTargetLeague;
         copy.levelCurveShape = levelCurveShape;
         copy.levelFlatDelta = levelFlatDelta;
+        copy.levelCustomCaps.addAll(levelCustomCaps);
         copy.levelScaleWildAndStatic = levelScaleWildAndStatic;
         copy.trainerMaxLevelSpread = trainerMaxLevelSpread;
         copy.trainerSpreadScope = trainerSpreadScope;
@@ -1842,6 +1859,14 @@ public class YaoSettings {
         }
         if (levelFlatDelta != 0) {
             sb.append("levelmod.flat=").append(levelFlatDelta).append('\n');
+        }
+        if (!levelCustomCaps.isEmpty()) {
+            sb.append("levelmod.caps=");
+            for (int i = 0; i < levelCustomCaps.size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append(levelCustomCaps.get(i));
+            }
+            sb.append('\n');
         }
         if (!levelScaleWildAndStatic) {
             sb.append("levelmod.wildstatic=0\n");
@@ -2241,6 +2266,13 @@ public class YaoSettings {
                 } else {
                     settings.setLevelFlatDelta(delta);
                 }
+            } else if (key.equals("levelmod.caps")) {
+                java.util.List<Integer> parsedCaps = new java.util.ArrayList<>();
+                for (String part : value.split(",")) {
+                    Integer c = parseInt(part.trim());
+                    if (c != null) parsedCaps.add(c);
+                }
+                settings.setLevelCustomCaps(parsedCaps);
             } else if (key.equals("levelmod.wildstatic")) {
                 settings.setLevelScaleWildAndStatic(!"0".equals(value) && !"false".equalsIgnoreCase(value));
             } else if (key.equals("trainer.spread")) {
