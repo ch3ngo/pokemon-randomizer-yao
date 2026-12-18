@@ -1913,10 +1913,10 @@ function buildYaoCards() {
         save(); renderRandomizerContent();
       });
 
-      const modePills = seg([
-        ['target_league', 'Target League'],
-        ['flat', 'Flat +Levels'],
-        ['percent', 'Percentage %'],
+      const modePills = segControl([
+        { value: 'target_league', label: 'Target League' },
+        { value: 'flat', label: 'Flat +Levels' },
+        { value: 'percent', label: 'Percentage %' },
       ], mode, (v) => {
         y._levelOn = true;
         y.levelModifierMode = v;
@@ -1962,12 +1962,12 @@ function buildYaoCards() {
       if (on) {
         let controlBody;
         if (mode === 'target_league') {
-          const curvePills = seg([
-            ['gentle', 'Gentle Start'],
-            ['balanced', 'Balanced'],
-            ['steep', 'Steep Early'],
+          const curvePills = segControl([
+            { value: 'gentle', label: 'Gentle Start' },
+            { value: 'balanced', label: 'Balanced' },
+            { value: 'steep', label: 'Steep Early' },
           ], y.levelCurveShape || 'gentle', (v) => {
-            y.levelCurveShape = v; update(); save(); S.refreshMegaLevel?.();
+            y.levelCurveShape = v; save(); draw(); S.refreshMegaLevel?.();
           });
           controlBody = h('div', { class: 'stack', style: { gap: '8px' } },
             h('div', { class: 'row spread' }, h('span', { class: 'muted', text: 'Target Champion / League level' }), value),
@@ -2025,12 +2025,21 @@ function buildYaoCards() {
           h('label', { class: 'switch' }, spreadToggle, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
         spreadOn ? h('div', { class: 'stack', style: { gap: '8px' } },
           h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Max gap below ace' })),
-            seg([['0', '0 (equal)'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], String(y.trainerMaxLevelSpread), (v) => {
-              y.trainerMaxLevelSpread = Number(v); updateSpreadPreview(); save();
+            segControl([
+              { value: '0', label: '0 (equal)' },
+              { value: '1', label: '1' },
+              { value: '2', label: '2' },
+              { value: '3', label: '3' },
+              { value: '4', label: '4' },
+            ], String(y.trainerMaxLevelSpread), (v) => {
+              y.trainerMaxLevelSpread = Number(v); save(); draw();
             })),
           h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: 'Apply team spread to' })),
-            seg([['all', 'All trainers'], ['important', 'Bosses & important']], y.trainerSpreadScope || 'all', (v) => {
-              y.trainerSpreadScope = v; save();
+            segControl([
+              { value: 'all', label: 'All trainers' },
+              { value: 'important', label: 'Bosses & important' },
+            ], y.trainerSpreadScope || 'all', (v) => {
+              y.trainerSpreadScope = v; save(); draw();
             })),
           spreadPreview) : null);
 
