@@ -207,10 +207,10 @@ GUIDES = [
 <h2>Pokemon Boundless Black 2 v1.0.8 &amp; v1.1.0 (Gen 5, EN &amp; ES)</h2>
 <p>Recognized automatically via ROM code <code>IMWE</code> (works for both English and Spanish patched ROMs).</p>
 <ul>
-  <li><b>Expanded catalog:</b> 1,025 playable base species (Gen 1 to 9, skipping retail Pokestar/Egg slots <code>650..709</code>), 347 alternate forms including 89 Megas, 18 types (including Fairy at index 17), 919 playable moves, 414 abilities decoded via the 16-bit split codec (<code>personal[0x18..0x1A]</code> + <code>personal[0x35..0x37]</code>), and 92 Gen 1 to 9 Legendaries/Mythicals + 10 Ultra Beasts properly tagged.</li>
-  <li><b>Supported randomizers:</b> Base stats, BST, types, abilities (including &gt;255 IDs and exclusions), evolutions (including custom Gen 6 to 9 methods like Eevee &rarr; Sylveon), moves, movesets, TMs &amp; TM compatibility, starters, static/gift Pokemon, shops (with separate TM-shop vs secondary-shop item limits), wild encounters (all 628 areas including Johto), trainers (1,138 trainers), field/pickup items, trades, Gen 5 Locke scripted NPC Revive replacements, and real shiny chance.</li>
-  <li><b>Clean item &amp; TM pools:</b> Uses <code>ItemData</code> pocket bytes to exclude <code>???</code> placeholders, Key Items, HMs, and Z-Crystals from all random pools, and tags <code>MT100..MT199</code> as TMs so they roll in TM ground slots and dedicated TM shops just like standard TMs (never in regular item shops).</li>
-  <li><b>Automatic native hard level cap scaling:</b> When Overall Level Modifier or Trainer Level Modifier is active, YAO automatically scales Boundless Black 2's built-in ARM9 hard level cap table (<code>15, 21, 28, 34, 38, 45, 53, 58, 74</code>) by the same percentage so your in-game hard cap stays in sync with scaled Gym Leaders and League bosses.</li>
+  <li><b>Expanded catalog:</b> 1,025 playable base species (Gen 1 to 9, skipping retail Pokestar/Egg slots <code>650..709</code>), 347 alternate forms including 89 Megas, 18 types (including Fairy at index 17), 919 playable moves, 414 abilities decoded and written via the 16-bit split codec with Boundless Black 2's required <code>personal[0x39..0x3B] = 42 32 01</code> signature so all Gen 8-9 abilities (&gt;=256) work in-game on every species and form, and 92 Gen 1 to 9 Legendaries/Mythicals + 10 Ultra Beasts properly tagged.</li>
+  <li><b>Supported randomizers:</b> Base stats, BST, types, abilities (including &gt;255 IDs and exclusions), evolutions (including all 40 alt-form and custom Gen 6 to 9 methods like Eevee &rarr; Sylveon and Galarian Farfetch'd &rarr; Sirfetch'd), moves, movesets (with accurate escalating/crit power scoring for Triple Axel, Surging Strikes, Population Bomb, etc.), TMs &amp; TM compatibility, starters, static/gift Pokemon, shops (with separate TM-shop vs secondary-shop item limits), wild encounters (all 628 areas including Johto), trainers (1,138 trainers, with 77 protected gauntlet fights including the Kalos Trio, Shadow Triad, Kimono Girls, and Johto Indigo Plateau Elite Four + Champion), field/pickup items, trades, Gen 5 Locke scripted NPC Revive replacements, and real shiny chance.</li>
+  <li><b>Clean item &amp; TM pools + protected QoL items:</b> Uses <code>ItemData</code> pocket bytes to exclude <code>???</code> placeholders, Key Items, HMs, and Z-Crystals from all random pools, separates Berries from Mail via the Berries toggle, controls scripted NPC gifts (Only TMs / All / Only items / Off), always protects the player's room Wii &amp; QoL items (Infinite Rare Candy, mints, Ability Capsule), and tags <code>MT100..MT199</code> as TMs so they roll in TM ground slots and dedicated TM shops just like standard TMs.</li>
+  <li><b>Automatic native hard level cap scaling:</b> Scales Boundless Black 2's built-in ARM9 hard level cap table (<code>15, 21, 28, 34, 38, 45, 53, 58, 74</code>) with the exact same curve as Overall Level Modifier (Target League, Direct Hard Level Caps, Flat +Levels, or Percentage) so your unskippable in-game cap always matches scaled Gym Leaders and League bosses.</li>
   <li><b>Mega Evolution controls:</b> Supports Mega Finale, <b>Disable Enemy Megas</b> (strips all enemy trainer Mega Stones), and <b>Early Player Mega unlock milestones</b> (from the start in Aspertia City, after any Gym from Gym 1 Cheren through Gym 8 Marlon, or disabled completely).</li>
   <li><b>Safely disabled:</b> Only options incompatible with the hack's custom engine (move tutors, type-chart edits, palettes, and retail ARM9 tweaks) are disabled so custom scripts are never broken.</li>
 </ul>
@@ -229,10 +229,10 @@ GUIDES = [
 <h2>Pokemon Boundless Black 2 v1.0.8 y v1.1.0 (Gen 5, EN y ES)</h2>
 <p>Detectado automaticamente mediante el codigo de ROM <code>IMWE</code> (compatible con versiones en ingles y espanol).</p>
 <ul>
-  <li><b>Catalogo expandido:</b> 1.025 especies base jugables (Gen 1 a 9, omitiendo slots de Pokestar/Huevo <code>650..709</code>), 347 formas alternativas incluyendo 89 Megas, 18 tipos (incluyendo Hada en indice 17), 919 movimientos jugables, 414 habilidades decodificadas mediante codec de 16 bits (<code>personal[0x18..0x1A]</code> + <code>personal[0x35..0x37]</code>) y 92 Legendarios/Singulares de Gen 1 a 9 + 10 Ultraentes etiquetados correctamente.</li>
-  <li><b>Randomizacion soportada:</b> Estadisticas base, BST, tipos, habilidades (incluyendo IDs &gt;255 y exclusiones), evoluciones (incluyendo metodos de Gen 6 a 9 como Eevee &rarr; Sylveon), movimientos, movesets, MT y compatibilidad, iniciales, estaticos/regalos, tiendas (con limites separados para tiendas secundarias y tiendas de MT), salvajes (628 areas incluyendo Johto), 1.138 entrenadores, objetos de campo/Recogida, intercambios, sustitucion de Revivir de NPC en modo Locke y probabilidad shiny real.</li>
-  <li><b>Pools limpios de objetos y MT:</b> Usa los bytes de bolsillo de <code>ItemData</code> para excluir marcadores <code>???</code>, Objetos Clave, MO y Cristales Z, y etiqueta <code>MT100..MT199</code> como MT para que aparezcan en puntos de MT del suelo y tiendas de MT igual que las MT estandar (nunca en tiendas normales de objetos).</li>
-  <li><b>Autoescalado de levelcaps nativos:</b> Cuando activas el modificador de nivel global o de entrenadores, YAO escala automaticamente la tabla interna de levelcaps en ARM9 de Boundless Black 2 (<code>15, 21, 28, 34, 38, 45, 53, 58, 74</code>) con el mismo porcentaje para que tu limite en partida coincida con los Gimnasios y la Liga.</li>
+  <li><b>Catalogo expandido:</b> 1.025 especies base jugables (Gen 1 a 9, omitiendo slots de Pokestar/Huevo <code>650..709</code>), 347 formas alternativas incluyendo 89 Megas, 18 tipos (incluyendo Hada en indice 17), 919 movimientos jugables, 414 habilidades decodificadas y escritas con la firma <code>personal[0x39..0x3B] = 42 32 01</code> requerida por Boundless Black 2 para que todas las habilidades de Gen 8-9 (&gt;=256) funcionen en partida en cualquier especie o forma, y 92 Legendarios/Singulares de Gen 1 a 9 + 10 Ultraentes etiquetados correctamente.</li>
+  <li><b>Randomizacion soportada:</b> Estadisticas base, BST, tipos, habilidades (incluyendo IDs &gt;255 y exclusiones), evoluciones (incluyendo las 40 evoluciones de formas alternativas y metodos de Gen 6 a 9 como Eevee &rarr; Sylveon y Farfetch'd de Galar &rarr; Sirfetch'd), movimientos, movesets (con calculo real para Triple Axel, Azote Torrencial, Proliferacion y golpes criticos garantizados), MT y compatibilidad, iniciales, estaticos/regalos, tiendas, salvajes (628 areas incluyendo Johto), 1.138 entrenadores (con 77 combates de gauntlet protegidos incluyendo el Trio de Kalos, Trio Sombrio, Chicas Kimono y Alto Mando + Campeon de Johto), objetos de campo/Recogida, intercambios, modo Locke y probabilidad shiny real.</li>
+  <li><b>Pools limpios de objetos/MT y objetos QoL protegidos:</b> Excluye marcadores <code>???</code>, Objetos Clave, MO y Cristales Z, separa Bayas de Cartas, permite elegir que regalos de NPCs randomizar (Solo MTs / Todos / Solo objetos / Off), protege siempre la Wii del cuarto y los objetos QoL (Caramelo Raro infinito, mentas, Capsula Habilidad) y trata <code>MT100..MT199</code> igual que las MT estandar.</li>
+  <li><b>Autoescalado de levelcaps nativos:</b> Escala la tabla interna de levelcaps en ARM9 de Boundless Black 2 (<code>15, 21, 28, 34, 38, 45, 53, 58, 74</code>) con la misma curva exacta del Modificador de nivel global (Nivel de Liga, Level Caps duros directos, +Niveles fijos o Porcentaje).</li>
   <li><b>Control de Megaevolucion:</b> Soporta Mega Finale, <b>Desactivar Megas enemigas</b> (quita todas las Megapiedras de entrenadores rivales) y <b>hitos de desbloqueo de Mega para el jugador</b> (desde el inicio en Ciudad Engobe, tras cualquier Gimnasio del 1 Cheren al 8 Ciprian, o desactivada por completo).</li>
   <li><b>Desactivado por seguridad:</b> Solo se desactivan las opciones incompatibles con el motor personalizado de la hack (tutores de movimientos, tabla de tipos, paletas y parches ARM9 retail).</li>
 </ul>
@@ -315,8 +315,8 @@ GUIDES = [
   <li><b>Gen 2:</b> Crystal (English)</li>
   <li><b>Gen 3:</b> Emerald, FireRed (EN &amp; ES), LeafGreen, Ruby, Sapphire</li>
   <li><b>Gen 4:</b> SoulSilver (EN &amp; ES), Platinum (EN &amp; ES)</li>
-  <li><b>Gen 5 (Boundless Black 2 v1.0.8 &amp; v1.1.0):</b> Native built-in ARM9 hard level caps (<code>15, 21, 28, 34, 38, 45, 53, 58, 74</code>) are automatically scaled whenever Overall Level Modifier or Trainer Level Modifier is non-zero.</li>
-  <li><b>Gen 5 (retail), Gen 6, Gen 7:</b> Planned for v1.4.0</li>
+  <li><b>Gen 5 (Boundless Black 2 v1.0.8 &amp; v1.1.0):</b> Native built-in ARM9 hard level caps (<code>15, 21, 28, 34, 38, 45, 53, 58, 74</code>) are automatically scaled by Target League, Direct Hard Level Caps, Flat +Levels, or Percentage mode.</li>
+  <li><b>Gen 5 (retail), Gen 6, Gen 7:</b> Planned for v1.5.0</li>
 </ul>
 <p>Because this modifies game code, the randomizer asks for your confirmation before saving. You can also preview your live scaled boss caps in <b>General &rarr; Overall level modifier</b>.</p>
 """,
@@ -337,8 +337,8 @@ GUIDES = [
   <li><b>Gen 2:</b> Crystal (ingles)</li>
   <li><b>Gen 3:</b> Emerald, FireRed (EN y ES), LeafGreen, Ruby, Sapphire</li>
   <li><b>Gen 4:</b> SoulSilver (EN y ES), Platinum (EN y ES)</li>
-  <li><b>Gen 5 (Boundless Black 2 v1.0.8 y v1.1.0):</b> Los levelcaps nativos en ARM9 (<code>15, 21, 28, 34, 38, 45, 53, 58, 74</code>) se escalan automaticamente cuando activas el modificador de nivel global o de entrenadores.</li>
-  <li><b>Gen 5 (retail), Gen 6, Gen 7:</b> Planeado para v1.4.0</li>
+  <li><b>Gen 5 (Boundless Black 2 v1.0.8 y v1.1.0):</b> Los levelcaps nativos en ARM9 (<code>15, 21, 28, 34, 38, 45, 53, 58, 74</code>) se escalan automaticamente con Nivel de Liga, Level Caps duros directos, +Niveles fijos o Porcentaje.</li>
+  <li><b>Gen 5 (retail), Gen 6, Gen 7:</b> Planeado para v1.5.0</li>
 </ul>
 """
     },
@@ -581,8 +581,14 @@ GUIDES = [
 <h2>Locke &amp; Soft-Locke Mode (Experimental)</h2>
 <p>Removes revive items and (on HeartGold, SoulSilver, Black 2, and White 2) patches Pokemon Centers and white-outs so fainted Pokemon stay fainted.</p>
 
-<h2>Offline HTML Guide &amp; Nuzlocke Tracker</h2>
-<p>Generates a single self-contained HTML file (English or Spanish) with reversible per-section spoilers, final scaled boss levels, verified first-run checkpoints, evolution links, a type chart calculator, and a built-in Nuzlocke route/checkpoint tracker with one-click CSV and JSON export.</p>
+<h2>3-File Offline WikiDex Guide, Pokedex &amp; Nuzlocke Tracker</h2>
+<p>Generates three linked, self-contained HTML pages (<code>guide.html</code>, <code>pokedex.html</code>, <code>tracker.html</code>) with synced EN/ES language toggle, light/dark themes, and No-Spoiler / Soft-Spoiler / Full spoiler modes:</p>
+<ul>
+  <li><b>Guide Hub:</b> Overview of what changed, Up Next synced from Tracker, story-ordered Routes &amp; Wild Areas, Static/Gifts/Trades, full <b>TM &amp; All Moves Dex</b> (with Pokemon learnset filter and spoiler-safe TM shop/field locations), Item Dex with real ROM descriptions, Interactive Type Effectiveness Calculator, and adaptive FAQ.</li>
+  <li><b>Pokedex:</b> Full species grid &amp; detail pages with Base Stats, Normal/Shiny sprites, merged multi-stage Evolution Chains, centered Mega &amp; Alt Forms, learnsets, and TM compatibility.</li>
+  <li><b>Tracker:</b> Story-ordered trainer level caps with team reveal toggles, badge counter, and Nuzlocke route encounter checklist with Pokemon sprites and JSON/CSV export.</li>
+  <li><b>Unified Omni-Search:</b> Search Pokemon, All Moves + TMs, Items, Trainers, and Routes from any of the three pages.</li>
+</ul>
 """,
         "es_html": """
 <h2>Probabilidad shiny real</h2>
@@ -607,8 +613,14 @@ GUIDES = [
 <h2>Modo Locke y Soft-Locke (Experimental)</h2>
 <p>Elimina objetos de revivir y (en HeartGold, SoulSilver, Negro 2 y Blanco 2) parchea los Centros Pokemon para que los Pokemon debilitados no revivan.</p>
 
-<h2>Guia HTML offline y tracker Nuzlocke</h2>
-<p>Genera un archivo HTML autonomo (ingles o espanol) con spoilers reversibles por seccion, niveles finales de jefes, checkpoints verificados, enlaces evolutivos, calculadora de tipos y tracker Nuzlocke con exportacion CSV y JSON en un clic.</p>
+<h2>Guia WikiDex offline de 3 archivos, Pokedex y Tracker Nuzlocke</h2>
+<p>Genera tres paginas HTML enlazadas y autonomas (<code>guide.html</code>, <code>pokedex.html</code>, <code>tracker.html</code>) con cambio de idioma EN/ES sincronizado, tema claro/oscuro y modos Sin Spoilers / Soft-Spoiler / Completo:</p>
+<ul>
+  <li><b>Guia central:</b> Resumen de cambios, seccion Siguiente paso sincronizada con el Tracker, Rutas ordenadas por historia, Estaticos/Regalos/Intercambios, <b>Dex de MTs y Todos los Movimientos</b> (con filtro por Pokemon y ubicaciones de MTs en tiendas/suelo protegidas por spoiler), Dex de Objetos con descripciones reales de la ROM, Calculadora interactiva de tipos y FAQ adaptada.</li>
+  <li><b>Pokedex:</b> Rejilla completa y fichas detalladas con estadisticas base, sprites normal/shiny, cadenas evolutivas completas, Megas y formas alternativas centradas, movimientos por nivel y compatibilidad de MTs.</li>
+  <li><b>Tracker:</b> Entrenadores y levelcaps ordenados por historia con revelacion por equipo, contador de medallas y checklist Nuzlocke por ruta con sprites y exportacion JSON/CSV.</li>
+  <li><b>Buscador global unificado:</b> Busca Pokemon, Movimientos, MTs, Objetos, Entrenadores y Rutas desde cualquiera de las tres paginas.</li>
+</ul>
 """
     },
     {
