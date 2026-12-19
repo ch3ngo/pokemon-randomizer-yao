@@ -1006,6 +1006,8 @@ public class TrainerPokemonRandomizer extends Randomizer {
         com.uprfvx.random.yao.YaoSettings.GauntletMode gauntletMode = yao.getGauntletMode();
         int gauntletCap = yao.getGauntletCap();
         com.uprfvx.random.yao.YaoSettings.EarlyGameTeamCapMode earlyGameMode = yao.getEarlyGameTeamCapMode();
+        boolean trimOversized = earlyGameMode != com.uprfvx.random.yao.YaoSettings.EarlyGameTeamCapMode.YOLO
+                && yao.isEarlyGameTrimOversized();
         boolean protectRival1 = earlyGameMode == com.uprfvx.random.yao.YaoSettings.EarlyGameTeamCapMode.SAFE
                 || (earlyGameMode == com.uprfvx.random.yao.YaoSettings.EarlyGameTeamCapMode.CUSTOM && yao.isEarlyGameProtectRival1());
         int activeLevelMod = yao.getLevelModifierPercent() != 0
@@ -1024,7 +1026,7 @@ public class TrainerPokemonRandomizer extends Randomizer {
                 additional = additionalNormal;
             }
 
-            if (additional == 0) {
+            if (additional == 0 && !trimOversized) {
                 continue;
             }
 
@@ -1077,10 +1079,39 @@ public class TrainerPokemonRandomizer extends Randomizer {
                     }
                 }
             }
-            int earlyCapMax = com.uprfvx.random.yao.GauntletRules.earlyGameMaxPokemon(
-                    t, originalSize, unscaledHighest, maxPokemon, yao, romHandler.getROMName());
+            int earlyCapMax = trimOversized
+                    ? com.uprfvx.random.yao.GauntletRules.earlyGameHardCap(
+                            t, unscaledHighest, maxPokemon, yao, romHandler.getROMName())
+                    : com.uprfvx.random.yao.GauntletRules.earlyGameMaxPokemon(
+                            t, unscaledHighest, originalSize, maxPokemon, yao, romHandler.getROMName());
+            if (trimOversized && t.getPokemon().size() > earlyCapMax) {
+                // Trim excess early-game Pokemon from ALL trainers (including regular trainers) while preserving
+                // the ace (last slot) and any forced starter slot. Never adds Pokemon.
+                while (t.getPokemon().size() > earlyCapMax) {
+                    int dropIdx = 0;
+                    int minLv = Integer.MAX_VALUE;
+                    int lastIdx = t.getPokemon().size() - 1;
+                    for (int k = 0; k < lastIdx; k++) {
+                        if (k == t.getForceStarterPosition()) continue;
+                        int lvK = t.getPokemon().get(k).getLevel();
+                        if (lvK < minLv) {
+                            minLv = lvK;
+                            dropIdx = k;
+                        }
+                    }
+                    t.getPokemon().remove(dropIdx);
+                    if (t.getForceStarterPosition() > dropIdx) {
+                        t.setForceStarterPosition(t.getForceStarterPosition() - 1);
+                    }
+                }
+                earlyGameLimitedCount++;
+                continue;
+            }
             if (earlyCapMax < Math.min(maxPokemon, originalSize + additional)) {
                 earlyGameLimitedCount++;
+            }
+            if (additional == 0) {
+                continue;
             }
             maxPokemon = earlyCapMax;
             // Determine max level of additional Pokemon, either

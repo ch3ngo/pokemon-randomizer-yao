@@ -1122,7 +1122,7 @@ function renderDetail() {
             <th><div style="display:flex;flex-direction:column;align-items:flex-start;gap:6px"><span>${esc(T('abilities'))}</span>${canMask(abChanged) ? `<button class="mini-btn" data-rev-sec="ab" type="button">${esc(maskAb ? T('reveal') : T('hide'))}</button>` : ''}</div></th>
             <td><div class="spoiler-block ${maskAb ? 'is-masked' : ''}">${(s.abilities || []).map((aid, i) => `<div style="margin-bottom:6px"><strong>${esc(abName(aid))}</strong> <span style="font-family:var(--mono);font-size:0.7rem;color:var(--cyan)">(Slot ${i+1})</span></div>`).join('')}</div></td>
           </tr>
-          ${s.catchRate ? `<tr><th>${esc(T('catchRate'))}</th><td style="font-family:var(--mono)">${s.catchRate}</td></tr>` : ''}
+          ${s.catchRate ? `<tr><th>${esc(T('catchRate'))}</th><td><span style="font-family:var(--mono);font-weight:700">${s.catchRate}</span> <span style="font-size:0.78rem;color:var(--muted)">(${esc(s.catchRate >= 200 ? (lang==='es'?'Muy fácil (Poké Ball)':'Very easy (Poké Ball)') : s.catchRate >= 120 ? (lang==='es'?'Fácil (Super Ball, bien con Poké Ball)':'Easy (Great Ball, decent with Poké Ball)') : s.catchRate >= 75 ? (lang==='es'?'Moderado (Super / Ultra Ball)':'Moderate (Great / Ultra Ball)') : s.catchRate >= 45 ? (lang==='es'?'Difícil (Ultra Ball + estado)':'Hard (Ultra Ball + status)') : s.catchRate >= 15 ? (lang==='es'?'Muy difícil (Ultra / Ocaso Ball + PS bajos)':'Very hard (Ultra / Dusk Ball + low HP)') : (lang==='es'?'Legendario (Ultra / Turno Ball + sueño)':'Legendary (Ultra / Timer Ball + sleep)'))})</span></td></tr>` : ''}
           ${s.expYield ? `<tr><th>${esc(T('baseExp'))}</th><td style="font-family:var(--mono)">${s.expYield}</td></tr>` : ''}
         </table>
       </aside>

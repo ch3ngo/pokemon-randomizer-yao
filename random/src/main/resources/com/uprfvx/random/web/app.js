@@ -150,17 +150,17 @@ const S = {
 function defaultYao() {
   return {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
-    boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20, scope: 'all', minGap: 10 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
+    boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20, scope: 'all', minGap: 10, singleFloor: 30 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
     incrementalMovesets: true, movesetCurveMode: 'balanced', movesetCurveBoss: true, movesetCurveImportant: true, movesetCurveRegular: true, movesetEarlyCeiling: 64, movesetLateCeiling: 155, movesetEarlyFloor: 25, movesetLateFloor: 65, movesetCustomCurve: [
       { level: 14, floor: 28, ceiling: 66 },
       { level: 26, floor: 42, ceiling: 88 },
       { level: 42, floor: 58, ceiling: 124 },
       { level: 60, floor: 65, ceiling: 155 },
     ], movesetsMatchStats: true, movesetsMatchStatsStartLevel: 0, movesetsDropWeakLate: true, movesetsDropWeakStartLevel: 0, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
-    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, earlyGameTeamCap: true, earlyGameTeamCapMode: 'safe', earlyGameProtectRival1: true, earlyGameCustomSteps: [
-      { maxBaseLevel: 6, maxPokemon: 3 },
-      { maxBaseLevel: 14, maxPokemon: 4 },
-      { maxBaseLevel: 20, maxPokemon: 5 },
+    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, earlyGameTeamCap: true, earlyGameTeamCapMode: 'safe', earlyGameProtectRival1: true, earlyGameTrimOversized: true, earlyGameCustomSteps: [
+      { maxBaseLevel: 6, maxPokemon: 2 },
+      { maxBaseLevel: 14, maxPokemon: 3 },
+      { maxBaseLevel: 20, maxPokemon: 4 },
     ], stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, npcGiftItemsMode: 'tms_only', allowBerriesInBadItems: false, lockeReviveReplacements: [25], noPrematureEvosWild: true, noPrematureEvosRegularTrainers: true, noPrematureEvosBossTrainers: true, noPrematureEvosStatic: false, incrementalDifficulty: 'off', incrementalDifficultyWild: true, incrementalDifficultyRegularTrainers: true, incrementalDifficultyBossTrainers: true, incrementalDifficultyStatic: false, incrementalDifficultyBands: [
       { maxLevel: 12, minBst: 0, maxBst: 420, legendaries: 'none' },
       { maxLevel: 22, minBst: 0, maxBst: 490, legendaries: 'none' },
@@ -3314,6 +3314,7 @@ function buildYaoCards() {
       const s = y.evolutionScale;
       if (!s.scope) s.scope = 'all';
       if (s.minGap == null) s.minGap = 10;
+      if (s.singleFloor == null) s.singleFloor = 30;
       const previewFrom = exampleLevel ? Math.max(exampleLevel, s.minLevel) : null;
       const preview = previewFrom && s.enabled
         ? 'Level ' + previewFrom + ' -> approximately Level ' + Math.max(2, Math.round(previewFrom * (1 - s.percent / 100)))
@@ -3321,6 +3322,7 @@ function buildYaoCards() {
       const minLbl = h('span', { class: 'mono', style: { color: 'var(--cyan)' }, text: String(s.minLevel) });
       const pctLbl = h('span', { class: 'mono', style: { color: 'var(--cyan)' }, text: '-' + s.percent + '%' });
       const gapLbl = h('span', { class: 'mono', style: { color: 'var(--cyan)' }, text: s.minGap > 0 ? ('+' + s.minGap + ' levels') : 'Off' });
+      const singleFloorLbl = h('span', { class: 'mono', style: { color: 'var(--cyan)' }, text: s.singleFloor > 0 ? ('Lv ' + s.singleFloor) : 'Off' });
       box.replaceChildren(
         h('div', { class: 'opt' },
           h('div', { class: 'name' }, h('span', { class: 't', text: 'Lower high-level evolutions' }),
@@ -3344,7 +3346,14 @@ function buildYaoCards() {
             gapLbl),
           slider({ min: 0, max: 20, step: 1, value: s.minGap, format: (v) => v > 0 ? ('+' + v + ' levels') : 'Off', disabled: !s.enabled, onInput: (v) => { s.minGap = v; save(); gapLbl.textContent = v > 0 ? ('+' + v + ' levels') : 'Off'; }, onCommit: () => draw() }),
           preview ? h('div', { class: 'faint', style: { fontSize: '13px' }, text: preview + ' (rounded, for a representative evolution level in this game).' }) : null,
-          h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'Applied BEFORE "Fully evolved by level" and "Make Evolutions Easier" so capped evolutions (e.g. Lv 40) are never double-reduced. Custom evolutions you set manually are never lowered.' })));
+          h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'Applied BEFORE "Fully evolved by level" and "Make Evolutions Easier" so capped evolutions (e.g. Lv 40) are never double-reduced. Custom evolutions you set manually are never lowered.' })),
+        h('div', { class: 'stack', style: { marginTop: '6px', paddingTop: '10px', borderTop: '1px solid var(--border)', gap: '6px' } },
+          h('div', { class: 'row spread' },
+            h('div', { class: 'name' },
+              h('label', { class: 'field', text: 'Strong single-evolution floor' }),
+              infoButton('Minimum evolution level for strong 2-stage lines (final BST 480+, such as Feebas -> Milotic, Wimpod -> Golisopod, or Onix -> Steelix). Applies to both percentage scaling and stone/item-to-level evolutions. Set to 0 (Off) to disable.')),
+            singleFloorLbl),
+          slider({ min: 0, max: 50, step: 1, value: s.singleFloor, format: (v) => v > 0 ? ('Lv ' + v) : 'Off', onInput: (v) => { s.singleFloor = v; save(); singleFloorLbl.textContent = v > 0 ? ('Lv ' + v) : 'Off'; }, onCommit: () => draw() })));
     };
     draw();
     return h('div', { class: 'card stack' }, sectionHead('Evolution level scale', 'Make high-level evolutions happen earlier, by a percentage instead of a fixed level.'), box);
@@ -3421,8 +3430,8 @@ function buildYaoCards() {
       };
       const defaultEarlySteps = () => {
         const rn = String((S.rom && S.rom.name) || '').toLowerCase();
-        if (rn.includes('boundless')) return [{ maxBaseLevel: 6, maxPokemon: 3 }, { maxBaseLevel: 14, maxPokemon: 4 }, { maxBaseLevel: 20, maxPokemon: 5 }];
-        if (rn.includes('black 2') || rn.includes('white 2') || rn.includes('negro 2') || rn.includes('blanco 2')) return [{ maxBaseLevel: 6, maxPokemon: 3 }, { maxBaseLevel: 13, maxPokemon: 4 }, { maxBaseLevel: 18, maxPokemon: 5 }];
+        if (rn.includes('boundless')) return [{ maxBaseLevel: 6, maxPokemon: 2 }, { maxBaseLevel: 14, maxPokemon: 3 }, { maxBaseLevel: 20, maxPokemon: 4 }];
+        if (rn.includes('black 2') || rn.includes('white 2') || rn.includes('negro 2') || rn.includes('blanco 2')) return [{ maxBaseLevel: 6, maxPokemon: 2 }, { maxBaseLevel: 13, maxPokemon: 3 }, { maxBaseLevel: 18, maxPokemon: 4 }];
         if (rn.includes('black') || rn.includes('white') || rn.includes('negro') || rn.includes('blanco')) return [{ maxBaseLevel: 7, maxPokemon: 2 }, { maxBaseLevel: 8, maxPokemon: 3 }, { maxBaseLevel: 14, maxPokemon: 4 }];
         if (rn.includes('heartgold') || rn.includes('soulsilver')) return [{ maxBaseLevel: 6, maxPokemon: 4 }, { maxBaseLevel: 10, maxPokemon: 5 }];
         if (rn.includes('gold') || rn.includes('silver') || rn.includes('crystal')) return [{ maxBaseLevel: 6, maxPokemon: 4 }, { maxBaseLevel: 8, maxPokemon: 5 }];
@@ -3440,7 +3449,7 @@ function buildYaoCards() {
       };
       const earlyMode = y.earlyGameTeamCapMode || (y.earlyGameTeamCap !== false ? 'safe' : 'yolo');
       const earlyDesc = {
-        safe: 'Safe Pokemon limits (default): caps early trainers using this game\'s real starter + route + fishing-rod progression (scaled automatically by your level modifier) and keeps Rival 1 fair. Never shrinks vanilla teams.',
+        safe: 'Safe Pokemon limits (default): caps early trainers using this game\'s real starter + route + fishing-rod progression (scaled automatically by your level modifier) and keeps Rival 1 fair.',
         custom: 'Custom: define your own base-level cutoffs and max Pokemon per stage (scaled automatically by your level modifier). Above your last cutoff, teams unlock up to 6 Pokemon.',
         yolo: 'YOLO: ignores all early-game route limits and gives every trainer (including early routes and Rival 1) your full extra Pokemon count. Good luck.',
       };
@@ -3547,6 +3556,18 @@ function buildYaoCards() {
             draw();
           }, false),
           h('div', { class: 'muted', style: { fontSize: '13px' }, text: earlyDesc[earlyMode] || earlyDesc.safe }),
+          earlyMode !== 'yolo'
+            ? h('div', { class: 'opt', style: { marginTop: '2px' } },
+                h('div', { class: 'name' },
+                  h('span', { class: 't', text: 'Hard cap: trim oversized teams (all trainers)' }),
+                  infoButton('When on, early trainers (regular, important, rivals, and bosses) that exceed the stage cap are trimmed down while keeping their ace. When off, vanilla teams are never shrunk and the cap only limits extra added Pokemon.')),
+                (() => {
+                  const i = h('input', { type: 'checkbox' });
+                  i.checked = y.earlyGameTrimOversized !== false;
+                  i.addEventListener('change', () => { y.earlyGameTrimOversized = i.checked; save(); draw(); });
+                  return h('label', { class: 'switch' }, i, h('span', { class: 'track' }), h('span', { class: 'thumb' }));
+                })())
+            : null,
           customBox));
     };
     draw();

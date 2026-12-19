@@ -48,6 +48,9 @@ final class YaoJson {
         if (in.has("earlyGameProtectRival1")) {
             yao.setEarlyGameProtectRival1(in.bool("earlyGameProtectRival1", true));
         }
+        if (in.has("earlyGameTrimOversized")) {
+            yao.setEarlyGameTrimOversized(in.bool("earlyGameTrimOversized", true));
+        }
         if (in.has("earlyGameCustomSteps")) {
             List<com.uprfvx.random.yao.GauntletRules.ProgressionStep> steps = new ArrayList<>();
             for (Object entry : in.list("earlyGameCustomSteps")) {
@@ -337,6 +340,9 @@ final class YaoJson {
         if (scale.has("minGap")) {
             yao.setEvolutionScaleMinGap(scale.integer("minGap", 10));
         }
+        if (scale.has("singleFloor")) {
+            yao.setEvolutionScaleSingleFloor(scale.integer("singleFloor", 30));
+        }
         Json.Obj sprites = in.object("playerSprites");
         if (sprites.has("male") || sprites.has("female")) {
             yao.setPlayerSprites(sprites.string("male", ""), sprites.string("female", ""));
@@ -396,6 +402,7 @@ final class YaoJson {
         out.put("earlyGameTeamCap", yao.isEarlyGameTeamCap());
         out.put("earlyGameTeamCapMode", yao.getEarlyGameTeamCapMode().name().toLowerCase(Locale.ROOT));
         out.put("earlyGameProtectRival1", yao.isEarlyGameProtectRival1());
+        out.put("earlyGameTrimOversized", yao.isEarlyGameTrimOversized());
         List<Map<String, Object>> earlySteps = new ArrayList<>();
         for (com.uprfvx.random.yao.GauntletRules.ProgressionStep s : yao.getEarlyGameCustomSteps()) {
             Map<String, Object> sm = new LinkedHashMap<>();
@@ -547,6 +554,7 @@ final class YaoJson {
         scale.put("percent", yao.getEvolutionScalePercent());
         scale.put("scope", yao.getEvolutionScaleScope().name().toLowerCase(Locale.ROOT));
         scale.put("minGap", yao.getEvolutionScaleMinGap());
+        scale.put("singleFloor", yao.getEvolutionScaleSingleFloor());
         out.put("evolutionScale", scale);
         Map<String, Object> sprites = new LinkedHashMap<>();
         sprites.put("male", yao.getPlayerSpriteMale());

@@ -111,58 +111,58 @@ public final class GauntletRules {
         String key = detectGameFamily(romName);
         return switch (key) {
             case "rb", "frlg" -> List.of(
-                    new ProgressionStep(7, 3),   // Starter + R1 + R22
-                    new ProgressionStep(9, 4),   // + R2 (Rival 1b / early forest)
-                    new ProgressionStep(14, 5)   // + Viridian Forest through Brock (Lv 14); R3/Mt. Moon Lv 15+ = 6
+                    new ProgressionStep(7, 2),   // Starter + R1 + R22 (3 - 1)
+                    new ProgressionStep(9, 3),   // + R2 (4 - 1)
+                    new ProgressionStep(14, 4)   // + Viridian Forest through Brock (5 - 1); R3/Mt. Moon Lv 15+ = 6
             );
             case "yellow" -> List.of(
-                    new ProgressionStep(7, 3),   // Starter + R1 + R22
-                    new ProgressionStep(9, 4),   // + R2 (Rival 1b Lv 9)
-                    new ProgressionStep(12, 5)   // + Viridian Forest through Brock (Lv 12); R3 Lv 13+ = 6
+                    new ProgressionStep(7, 2),
+                    new ProgressionStep(9, 3),
+                    new ProgressionStep(12, 4)
             );
             case "gs", "crystal" -> List.of(
-                    new ProgressionStep(6, 4),   // Starter + R29 + R30 + R31
-                    new ProgressionStep(8, 5)    // + R46 / Dark Cave; Sprout Tower & Falkner (Lv 9+) = 6
+                    new ProgressionStep(6, 3),
+                    new ProgressionStep(8, 4)
             );
             case "hgss" -> List.of(
-                    new ProgressionStep(6, 4),   // Starter + R29 + R30 + R31
-                    new ProgressionStep(10, 5)   // + R46 / Dark Cave / Sprout Tower; Falkner (Lv 13+) = 6
+                    new ProgressionStep(6, 3),
+                    new ProgressionStep(10, 4)
             );
             case "rs", "emerald", "oras" -> List.of(
-                    new ProgressionStep(6, 4),   // Starter + R101 + R103 + R102
-                    new ProgressionStep(9, 5)    // + R104 / Petalburg Woods; R116 & Roxanne (Lv 14-15) = 6
+                    new ProgressionStep(6, 3),
+                    new ProgressionStep(9, 4)
             );
             case "dp", "platinum" -> List.of(
-                    new ProgressionStep(6, 4),   // Starter + R201 + Lake Verity + R202
-                    new ProgressionStep(9, 5)    // + R203/R204 (Old Rod in Jubilife Gate unlocks 6+ by Oreburgh/Roark Lv 10+)
+                    new ProgressionStep(6, 3),
+                    new ProgressionStep(9, 4)
             );
             case "bw" -> List.of(
-                    new ProgressionStep(7, 2),   // Accumula N: Starter + R1
-                    new ProgressionStep(8, 3),   // R2 Bianca / Striaton Cheren: + R2
-                    new ProgressionStep(14, 4)   // Striaton Gym (Lv 14): + Dreamyard (no fishing rod); R3/Wellspring Lv 15+ = 6
+                    new ProgressionStep(7, 1),   // Accumula N: Starter + R1 (2 - 1)
+                    new ProgressionStep(8, 2),   // R2: 3 - 1
+                    new ProgressionStep(14, 3)   // Striaton Gym: 4 - 1; R3/Wellspring Lv 15+ = 6
             );
             case "bw2" -> List.of(
-                    new ProgressionStep(6, 3),   // R20: Starter + R19 + R20
-                    new ProgressionStep(13, 4),  // Floccesy Ranch Rival (Lv 8) through Cheren (Lv 13): + Floccesy Ranch (no rod)
-                    new ProgressionStep(18, 5)   // Virbank Complex (1 route) through Roxie (Lv 18): 5 areas; Castelia Sewers Lv 19+ = 6
+                    new ProgressionStep(6, 2),   // R20: Starter + R19 + R20 (3 - 1)
+                    new ProgressionStep(13, 3),  // Floccesy Ranch through Cheren (4 - 1)
+                    new ProgressionStep(18, 4)   // Virbank Complex through Roxie Lv 18 (5 - 1); Castelia Sewers Lv 19+ = 6
             );
             case "boundless_bw2" -> List.of(
-                    new ProgressionStep(6, 3),   // R20: Starter + R19 + R20
-                    new ProgressionStep(14, 4),  // Floccesy Ranch Rival (Lv 8), Kalos door fight (Lv 12), Cheren (Lv 14): 4 areas
-                    new ProgressionStep(20, 5)   // Virbank Complex (1 route) through Lt. Surge (Lv 18) & Roxie (Lv 20): 5 areas; Castelia Lv 21+ = 6
+                    new ProgressionStep(6, 2),   // R20: Starter + R19 + R20 (3 - 1)
+                    new ProgressionStep(14, 3),  // Floccesy Ranch, Kalos door fight, Cheren Lv 14 (4 - 1)
+                    new ProgressionStep(20, 4)   // Virbank Complex through Lt. Surge Lv 18 & Roxie Lv 20 (5 - 1); Castelia Lv 21+ = 6
             );
             case "xy" -> List.of(
-                    new ProgressionStep(6, 3),   // R2 + Santalune Forest: Starter + 2
-                    new ProgressionStep(12, 5)   // R3 + R22 + Viola (Lv 12): 5 areas (Old Rod after Gym 1); R4/Lumiose Lv 13+ = 6
+                    new ProgressionStep(6, 2),
+                    new ProgressionStep(12, 4)
             );
             case "sm", "usum" -> List.of(
-                    new ProgressionStep(7, 3),   // R1 + Hau'oli Outskirts
-                    new ProgressionStep(10, 5)   // Trainer's School + Hau'oli City (Rod on Akala); R2/Verdant Cavern Lv 11+ = 6
+                    new ProgressionStep(7, 2),
+                    new ProgressionStep(10, 4)
             );
             default -> List.of(
-                    new ProgressionStep(9, 3),
-                    new ProgressionStep(14, 4),
-                    new ProgressionStep(19, 5)
+                    new ProgressionStep(9, 2),
+                    new ProgressionStep(14, 3),
+                    new ProgressionStep(19, 4)
             );
         };
     }
@@ -237,6 +237,36 @@ public final class GauntletRules {
             }
         }
         return Math.min(baseMaxPokemon, Math.max(originalSize, cap));
+    }
+
+    /**
+     * Added (19/12/2026): Hard maximum team size for ALL early-game trainers (regular, important, rivals, bosses).
+     * Unlike {@link #earlyGameMaxPokemon}, this enforces the cap even if the ROM's base team already exceeded it
+     * (trimming down to cap while keeping the ace), and never adds Pokemon.
+     */
+    public static int earlyGameHardCap(Trainer t, int unscaledHighestLevel, int baseMaxPokemon,
+                                       YaoSettings yao, String romName) {
+        if (yao == null) return baseMaxPokemon;
+        YaoSettings.EarlyGameTeamCapMode mode = yao.getEarlyGameTeamCapMode();
+        if (mode == YaoSettings.EarlyGameTeamCapMode.YOLO) {
+            return baseMaxPokemon;
+        }
+        if (t != null && t.shouldNotGetBuffs()) {
+            boolean protectRival1 = mode == YaoSettings.EarlyGameTeamCapMode.SAFE || yao.isEarlyGameProtectRival1();
+            if (protectRival1) return 1;
+        }
+        List<ProgressionStep> steps = (mode == YaoSettings.EarlyGameTeamCapMode.CUSTOM
+                && !yao.getEarlyGameCustomSteps().isEmpty())
+                ? yao.getEarlyGameCustomSteps()
+                : earlyGameCurveFor(romName);
+        int cap = 6;
+        for (ProgressionStep step : steps) {
+            if (unscaledHighestLevel <= step.maxBaseLevel()) {
+                cap = step.maxPokemon();
+                break;
+            }
+        }
+        return Math.max(1, Math.min(baseMaxPokemon, cap));
     }
 
     /**

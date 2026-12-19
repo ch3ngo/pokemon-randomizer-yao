@@ -269,7 +269,11 @@
         <button class="chip" data-f="e4" id="fE4">Elite Four &amp; Champion</button>
         <button class="chip" data-f="regular" id="fReg">Regular Trainers</button>
       </div>
-      <input class="inp" id="trainerFilter" style="max-width:260px" placeholder="Filter by name or city...">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <button class="chip" id="btnHideDone" type="button">Hide completed</button>
+        <button class="chip active" id="btnHidePost" type="button">Main story only</button>
+        <input class="inp" id="trainerFilter" style="max-width:240px" placeholder="Filter by name or city...">
+      </div>
     </div>
     <div class="cap-list" id="capList"></div>
     <div class="pager" id="capPager"></div>
@@ -661,6 +665,7 @@ const TRK_UI = {
     badges:'Badges', caught:'Caught', dead:'Fallen',
     stCaps:'Level Caps & Trainers', stRoutes:'Nuzlocke Route Encounters',
     fAll:'All', fCaps:'Level Caps', fHard:'Hard Caps', fGym:'Gym Leaders', fRival:'Rivals', fBoss:'Bosses', fE4:'Elite Four & Champion', fReg:'Regular Trainers',
+    hideDone:'Hide completed', mainOnly:'Main story only', variants:'Starter variant:',
     trPh:'Filter by name or city...', rPh:'Filter routes...',
     nextCap:'Next Cap', hardCap:'HARD CAP · EXP LOCKED', hardShort:'HARD CAP', softCap:'LEVEL CAP',
     revealTeam:'Reveal Team', hideTeam:'Hide Team',
@@ -676,6 +681,7 @@ const TRK_UI = {
     badges:'Medallas', caught:'Capturados', dead:'Caídos',
     stCaps:'Level Caps y Entrenadores', stRoutes:'Encuentros por Ruta (Nuzlocke)',
     fAll:'Todos', fCaps:'Level Caps', fHard:'Caps Duros', fGym:'Líderes', fRival:'Rivales', fBoss:'Jefes', fE4:'Alto Mando y Campeón', fReg:'Entrenadores Normales',
+    hideDone:'Ocultar completados', mainOnly:'Solo historia principal', variants:'Variante inicial:',
     trPh:'Filtrar por nombre o ciudad...', rPh:'Filtrar rutas...',
     nextCap:'Siguiente Cap', hardCap:'CAP DURO · EXP BLOQUEADA', hardShort:'CAP DURO', softCap:'LEVEL CAP',
     revealTeam:'Ver Equipo', hideTeam:'Ocultar Equipo',
@@ -686,8 +692,9 @@ const TRK_UI = {
 };
 function T(k) { return (TRK_UI[lang] && TRK_UI[lang][k]) || TRK_UI.en[k] || k; }
 
-let saved = { done: {}, routes: {} };
+let saved = { done: {}, routes: {}, hideDone: false, mainOnly: true };
 try { saved = Object.assign(saved, JSON.parse(localStorage.getItem(LS_TRACKER_STATE) || '{}')); } catch (e) {}
+if (saved.mainOnly == null) saved.mainOnly = true;
 function persist() { try { localStorage.setItem(LS_TRACKER_STATE, JSON.stringify(saved)); } catch (e) {} }
 
 // Map only the PRIMARY trainer per checkpoint (prevents BW2 Normal+Challenge Mode duplicates in Level Caps!)
@@ -729,7 +736,7 @@ function _interpOrdForLv(lv) {
   }
   return best + 0.5 + (lv * 0.001);
 }
-const CAPS = _rawTrs.map(tr => {
+const _rawCaps = _rawTrs.map(tr => {
   const cp = primaryCpByTrId.get(tr.id) || null;
   const tag = String(tr.tag || '').toUpperCase();
   const enCls = String(tr.enClass || '').toLowerCase();
@@ -743,7 +750,7 @@ const CAPS = _rawTrs.map(tr => {
   const stage = cp ? (cp.stage || 999) : 1000;
   const lv = cp ? cp.level : (tr.lv || 0);
   const hasDocOrd = tr.ord != null;
-  const isPost = tr.phase === 'post';
+  const isPost = tr.phase === 'post' || (!hasDocOrd && !cp && lv >= 68);
   let sortKey;
   if (isPost) {
     sortKey = 100000 + (hasDocOrd ? Number(tr.ord) : (lv * 100));
@@ -754,8 +761,24 @@ const CAPS = _rawTrs.map(tr => {
   } else {
     sortKey = _mainPts.length ? _interpOrdForLv(lv) : (lv * 1000 + tr.id);
   }
-  return { id: 'tr-' + tr.id, tr, cp, stage, sortKey, isPost, lv, kind, isCap, hard, peek: null };
+  return { id: 'tr-' + tr.id, tr, cp, stage, sortKey, isPost, lv, kind, isCap, hard, peek: null, variants: [tr], activeVar: 0 };
 }).sort((a, b) => (a.sortKey - b.sortKey) || (a.lv - b.lv) || (a.tr.id - b.tr.id));
+// Merge starter-variant duplicate battles (same name + place + level within 2, up to 3 variants) into one card
+const CAPS = [];
+_rawCaps.forEach(c => {
+  const nm = String(c.tr.name || c.tr.enName || '').toLowerCase().trim();
+  const pl = String(c.tr.place || '').toLowerCase().trim();
+  const prev = CAPS.length ? CAPS[CAPS.length - 1] : null;
+  if (prev && prev.variants.length < 3 && !prev.isCap && !c.isCap
+      && String(prev.tr.name || prev.tr.enName || '').toLowerCase().trim() === nm
+      && String(prev.tr.place || '').toLowerCase().trim() === pl
+      && Math.abs(prev.lv - c.lv) <= 2 && prev.kind === c.kind) {
+    prev.variants.push(c.tr);
+    if (c.lv > prev.lv) prev.lv = c.lv;
+  } else {
+    CAPS.push(c);
+  }
+});
 const POOL = (RAND.species || []).filter(s => s && !s.mega);
 const ROUTES = sortedWildList(RAND.wild).map(({ w, origIdx }) => ({ id: 'r-' + origIdx, w }));
 let capPage = 1;
@@ -790,6 +813,10 @@ function applyStaticLabels() {
   document.getElementById('fBoss').textContent = T('fBoss');
   document.getElementById('fE4').textContent = T('fE4');
   document.getElementById('fReg').textContent = T('fReg');
+  const hd = document.getElementById('btnHideDone');
+  if (hd) { hd.textContent = T('hideDone'); hd.classList.toggle('active', !!saved.hideDone); }
+  const mp = document.getElementById('btnHidePost');
+  if (mp) { mp.textContent = T('mainOnly'); mp.classList.toggle('active', !!saved.mainOnly); }
   document.getElementById('trainerFilter').placeholder = T('trPh');
   document.getElementById('routeFilter').placeholder = T('rPh');
   document.querySelectorAll('.sp-mode').forEach(x => x.classList.toggle('active', x.dataset.mode === spoilerMode));
@@ -833,6 +860,8 @@ function renderCaps() {
   const q = document.getElementById('trainerFilter').value.trim().toLowerCase();
   const nextId = (CAPS.find(c => c.isCap && !saved.done[c.id]) || {}).id;
   const rows = CAPS.filter(c => {
+    if (saved.hideDone && saved.done[c.id]) return false;
+    if (saved.mainOnly && c.isPost && !c.isCap) return false;
     if (f === 'caps' && !c.isCap) return false;
     if (f === 'hard' && !c.hard) return false;
     if (['gym','rival','boss','e4','regular'].includes(f) && c.kind !== f) return false;
@@ -840,9 +869,9 @@ function renderCaps() {
     return true;
   });
   if (f === 'caps' || f === 'hard' || f === 'gym' || f === 'e4') {
-    rows.sort((a, b) => (a.stage - b.stage) || (a.lv - b.lv) || (a.order - b.order));
+    rows.sort((a, b) => (a.stage - b.stage) || (a.sortKey - b.sortKey) || (a.lv - b.lv));
   } else {
-    rows.sort((a, b) => (a.order - b.order) || (a.lv - b.lv));
+    rows.sort((a, b) => (a.sortKey - b.sortKey) || (a.lv - b.lv) || (a.tr.id - b.tr.id));
   }
   const totalPages = Math.max(1, Math.ceil(rows.length / CAP_PAGE_SIZE));
   capPage = Math.min(capPage, totalPages);
@@ -853,16 +882,20 @@ function renderCaps() {
     const showTeam = c.peek !== null ? c.peek : (spoilerMode === 'off');
     const capPill = c.hard ? `<span class="hard-badge">${esc(T('hardShort'))}</span>` : (c.isCap ? `<span class="cap-badge">${esc(T('softCap'))}</span>` : '');
     const kindLabel = c.kind === 'e4' ? 'ELITE FOUR / CHAMP' : c.kind.toUpperCase();
-    const party = c.tr.party || [];
+    const curTr = (c.variants && c.variants[c.activeVar]) ? c.variants[c.activeVar] : c.tr;
+    const party = curTr.party || [];
+    const varTabs = (c.variants && c.variants.length > 1)
+      ? `<div style="display:flex;align-items:center;gap:6px;padding:6px 14px 0;flex-wrap:wrap"><span style="font-size:0.74rem;color:var(--muted)">${esc(T('variants'))}</span>${c.variants.map((v, vi) => `<button class="chip ${vi === c.activeVar ? 'active' : ''}" data-var="${c.id}:${vi}" type="button" style="padding:2px 8px;font-size:0.72rem">${c.variants.length === 3 ? ['Snivy','Tepig','Oshawott'][vi] : ('#' + (vi + 1))}</button>`).join('')}</div>`
+      : '';
     return `
       <article class="cap-row ${done ? 'done' : ''} ${c.id === nextId ? 'next-up' : ''}">
         <div class="cap-head">
           <button class="chk ${done ? 'on' : ''}" data-done="${c.id}">${done ? '✓' : ''}</button>
-          <div class="tr-sprite"><img src="${esc(trainerSpriteUrl(c.tr))}" onerror="${trainerOnErr()}" alt=""></div>
+          <div class="tr-sprite"><img src="${esc(trainerSpriteUrl(curTr))}" onerror="${trainerOnErr()}" alt=""></div>
           <div class="cap-lv">Lv ${c.lv}</div>
           <div>
-            <div class="cap-title">${esc(locName(c.tr))}</div>
-            <div class="cap-loc">${esc(trLoc(c.tr))} · ${party.length} Pokemon</div>
+            <div class="cap-title">${esc(locName(curTr))}</div>
+            <div class="cap-loc">${esc(trLoc(curTr))} · ${party.length} Pokemon${c.variants.length > 1 ? (' · ' + c.variants.length + ' teams') : ''}</div>
           </div>
           <div class="cap-right">
             <span class="kind-pill">${esc(kindLabel)}</span>
@@ -870,6 +903,7 @@ function renderCaps() {
             <button class="peek-btn" data-peek="${c.id}" type="button">${esc(showTeam ? T('hideTeam') : T('revealTeam'))}</button>
           </div>
         </div>
+        ${showTeam ? varTabs : ''}
         <div class="team-box ${showTeam ? '' : 'hidden'}" data-count="${Math.min(6, Math.max(1, party.length))}">
           ${party.map(m => {
             const sp = SP_R.get(m.species);
@@ -890,7 +924,21 @@ function renderCaps() {
       </article>`;
   }).join('');
   document.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', () => {
-    saved.done[b.dataset.done] = !saved.done[b.dataset.done]; persist(); renderCaps(); updateStrip();
+    const id = b.dataset.done;
+    const nowDone = !saved.done[id];
+    saved.done[id] = nowDone;
+    if (nowDone) {
+      const clicked = CAPS.find(x => x.id === id);
+      if (clicked && (clicked.isCap || clicked.kind === 'gym' || clicked.kind === 'e4')) {
+        CAPS.forEach(x => { if (!x.isPost && x.sortKey < clicked.sortKey) saved.done[x.id] = true; });
+      }
+    }
+    persist(); renderCaps(); updateStrip();
+  }));
+  document.querySelectorAll('[data-var]').forEach(b => b.addEventListener('click', () => {
+    const [cid, vi] = b.dataset.var.split(':');
+    const c = CAPS.find(x => x.id === cid);
+    if (c) { c.activeVar = parseInt(vi, 10) || 0; renderCaps(); }
   }));
   document.querySelectorAll('[data-peek]').forEach(b => b.addEventListener('click', () => {
     const c = CAPS.find(x => x.id === b.dataset.peek);
@@ -1022,6 +1070,20 @@ document.querySelectorAll('#capFilters .chip').forEach(c => c.addEventListener('
   document.querySelectorAll('#capFilters .chip').forEach(x => x.classList.remove('active'));
   c.classList.add('active'); capPage = 1; renderCaps();
 }));
+document.getElementById('btnHideDone').addEventListener('click', () => {
+  saved.hideDone = !saved.hideDone;
+  persist();
+  applyStaticLabels();
+  capPage = 1;
+  renderCaps();
+});
+document.getElementById('btnHidePost').addEventListener('click', () => {
+  saved.mainOnly = !saved.mainOnly;
+  persist();
+  applyStaticLabels();
+  capPage = 1;
+  renderCaps();
+});
 document.getElementById('trainerFilter').addEventListener('input', () => { capPage = 1; renderCaps(); });
 document.getElementById('routeFilter').addEventListener('input', renderRoutes);
 document.querySelectorAll('.sp-mode').forEach(b => b.addEventListener('click', () => {

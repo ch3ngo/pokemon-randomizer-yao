@@ -176,6 +176,7 @@ public class YaoSettings {
 
     private EarlyGameTeamCapMode earlyGameTeamCapMode = EarlyGameTeamCapMode.SAFE;
     private boolean earlyGameProtectRival1 = true;
+    private boolean earlyGameTrimOversized = true;
     private List<GauntletRules.ProgressionStep> earlyGameCustomSteps = new ArrayList<>();
 
     public EarlyGameTeamCapMode getEarlyGameTeamCapMode() { return earlyGameTeamCapMode; }
@@ -200,6 +201,8 @@ public class YaoSettings {
     }
     public boolean isEarlyGameProtectRival1() { return earlyGameProtectRival1; }
     public void setEarlyGameProtectRival1(boolean v) { earlyGameProtectRival1 = v; }
+    public boolean isEarlyGameTrimOversized() { return earlyGameTrimOversized; }
+    public void setEarlyGameTrimOversized(boolean v) { earlyGameTrimOversized = v; }
     public List<GauntletRules.ProgressionStep> getEarlyGameCustomSteps() {
         return Collections.unmodifiableList(earlyGameCustomSteps);
     }
@@ -499,6 +502,7 @@ public class YaoSettings {
     private int evolutionScalePercent = 0;   // ...by this percentage; 0 = off
     private EvolutionScaleScope evolutionScaleScope = EvolutionScaleScope.ALL;
     private int evolutionScaleMinGap = 10;   // minimum level gap kept between consecutive stages (0 = off)
+    private int evolutionScaleSingleFloor = 30; // minimum level floor for strong 2-stage lines (BST >= 480; 0 = off)
 
     // Shop randomization leaves these alone: the everyday supplies when keepBasicShopItems is on, plus any
     // items listed explicitly (see ProtectedShopItems).
@@ -1553,6 +1557,14 @@ public class YaoSettings {
         this.evolutionScaleMinGap = Math.max(0, Math.min(30, gap));
     }
 
+    public int getEvolutionScaleSingleFloor() {
+        return evolutionScaleSingleFloor;
+    }
+
+    public void setEvolutionScaleSingleFloor(int floor) {
+        this.evolutionScaleSingleFloor = Math.max(0, Math.min(60, floor));
+    }
+
     /**
      * Lowers every level-up evolution at or above {@code minLevel} by {@code percent}. The minimum level is moved
      * into 2 to 100 and the percentage into 0 to 90 (0 turns it off), each repair reported as a warning.
@@ -1742,6 +1754,7 @@ public class YaoSettings {
         copy.stoneEvolutionLearnsets = stoneEvolutionLearnsets;
         copy.earlyGameTeamCapMode = earlyGameTeamCapMode;
         copy.earlyGameProtectRival1 = earlyGameProtectRival1;
+        copy.earlyGameTrimOversized = earlyGameTrimOversized;
         copy.earlyGameCustomSteps.addAll(earlyGameCustomSteps);
         copy.incrementalDifficulty = incrementalDifficulty;
         copy.incrementalDifficultyWild = incrementalDifficultyWild;
@@ -1796,6 +1809,7 @@ public class YaoSettings {
         copy.evolutionScalePercent = evolutionScalePercent;
         copy.evolutionScaleScope = evolutionScaleScope;
         copy.evolutionScaleMinGap = evolutionScaleMinGap;
+        copy.evolutionScaleSingleFloor = evolutionScaleSingleFloor;
         copy.codePatchesAccepted = codePatchesAccepted;
         copy.warnings.addAll(warnings);
         return copy;
@@ -1867,6 +1881,7 @@ public class YaoSettings {
             sb.append("earlyteamcap=").append(earlyGameTeamCapMode.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
         }
         if (!earlyGameProtectRival1) sb.append("earlyteamcap.rival1=0\n");
+        if (!earlyGameTrimOversized) sb.append("earlyteamcap.trim=0\n");
         if (!earlyGameCustomSteps.isEmpty()) {
             StringBuilder eb = new StringBuilder();
             for (GauntletRules.ProgressionStep s : earlyGameCustomSteps) {
@@ -2043,6 +2058,9 @@ public class YaoSettings {
                 sb.append("evoscale.gap=").append(evolutionScaleMinGap).append('\n');
             }
         }
+        if (evolutionScaleSingleFloor != 30) {
+            sb.append("evoscale.singlefloor=").append(evolutionScaleSingleFloor).append('\n');
+        }
         if (keepBasicShopItems) {
             sb.append("shopkeep.basics=1\n");
         }
@@ -2201,6 +2219,8 @@ public class YaoSettings {
                 settings.setEarlyGameTeamCapMode(value);
             } else if (key.equals("earlyteamcap.rival1")) {
                 settings.setEarlyGameProtectRival1(!(value.equals("0") || value.equalsIgnoreCase("false")));
+            } else if (key.equals("earlyteamcap.trim")) {
+                settings.setEarlyGameTrimOversized(!(value.equals("0") || value.equalsIgnoreCase("false")));
             } else if (key.equals("earlyteamcap.steps")) {
                 List<GauntletRules.ProgressionStep> parsed = new ArrayList<>();
                 for (String part : value.split(",")) {
@@ -2492,6 +2512,9 @@ public class YaoSettings {
             } else if (key.equals("evoscale.gap")) {
                 Integer g = parseInt(value);
                 if (g != null) settings.setEvolutionScaleMinGap(g);
+            } else if (key.equals("evoscale.singlefloor")) {
+                Integer sf = parseInt(value);
+                if (sf != null) settings.setEvolutionScaleSingleFloor(sf);
             } else if (key.startsWith("evo.")) {
                 String[] parts = value.split(":");
                 Integer from = parts.length == 4 ? parseInt(parts[0]) : null;

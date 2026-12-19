@@ -277,6 +277,16 @@ public final class EvolutionEditor {
                 if (editedPairs.contains(pair(from.getNumber(), to.getNumber()))) {
                     continue;
                 }
+                boolean alreadyLevel = false;
+                for (Evolution ex : from.getEvolutionsFrom()) {
+                    if (ex.getTo() == to && ex.getType().usesLevelThreshold()) {
+                        alreadyLevel = true;
+                        break;
+                    }
+                }
+                if (alreadyLevel) {
+                    continue;
+                }
                 if (countReal(from) >= maxSlots) {
                     fullSlots++;
                     notes.add("Stone evolutions also by level: " + from.getFullName() + " has no free evolution slot ("
@@ -285,6 +295,12 @@ public final class EvolutionEditor {
                 }
                 int level = stone.getEstimatedEvoLvl() > 1 ? stone.getEstimatedEvoLvl()
                         : (int) Math.round(bstOf(to) / 16.0);
+                // Added 19/12/2026: strong single-evolution lines (e.g. Feebas -> Milotic, Onix -> Steelix)
+                // respect the configurable single-evolution level floor (default Lv 30, 0 = off).
+                int singleFloor = yao.getEvolutionScaleSingleFloor();
+                if (singleFloor > 0 && isStrongSingleEvolution(from, to)) {
+                    level = Math.max(singleFloor, level);
+                }
                 if (levelCap > 0) {
                     int cap = to.getEvolutionsFrom().stream().anyMatch(e -> e.getType() != EvolutionType.NONE)
                             ? (int) Math.ceil(0.75 * levelCap) : levelCap;
@@ -326,6 +342,10 @@ public final class EvolutionEditor {
             order.add(EvolutionType.LEVEL_MALE_ONLY);
         } else if (stoneType == EvolutionType.STONE_FEMALE_ONLY) {
             order.add(EvolutionType.LEVEL_FEMALE_ONLY);
+        } else if (multiStone && stoneType == EvolutionType.ITEM_DAY) {
+            order.add(EvolutionType.LEVEL_DAY);
+        } else if (multiStone && stoneType == EvolutionType.ITEM_NIGHT) {
+            order.add(EvolutionType.LEVEL_NIGHT);
         }
         if (!multiStone) {
             order.add(EvolutionType.LEVEL);
@@ -348,13 +368,23 @@ public final class EvolutionEditor {
         return null;
     }
 
+    private static boolean isStrongSingleEvolution(Species from, Species to) {
+        return from != null && to != null
+                && from.getEvolutionsTo().isEmpty()
+                && !hasRealEvolution(to)
+                && bstOf(to) >= 480;
+    }
+
     private static int bstOf(Species species) {
         return species.getBaseStats() == null ? 400 : species.getBST(false);
     }
 
     private static boolean isStone(EvolutionType type) {
         return type == EvolutionType.STONE || type == EvolutionType.STONE_MALE_ONLY
-                || type == EvolutionType.STONE_FEMALE_ONLY;
+                || type == EvolutionType.STONE_FEMALE_ONLY
+                || type == EvolutionType.ITEM
+                || type == EvolutionType.ITEM_DAY
+                || type == EvolutionType.ITEM_NIGHT;
     }
 
     // ---------------------------------------------------------------- level edits and scale
@@ -373,6 +403,7 @@ public final class EvolutionEditor {
         int minLevel = yao.getEvolutionScaleMinLevel();
         YaoSettings.EvolutionScaleScope scope = yao.getEvolutionScaleScope();
         int minGap = yao.getEvolutionScaleMinGap();
+        int singleFloor = yao.getEvolutionScaleSingleFloor();
         if (percent > 0) {
             int changed = 0;
             List<String> examples = new ArrayList<>();
@@ -403,6 +434,10 @@ public final class EvolutionEditor {
                     int level = evo.getExtraInfo();
                     if (level >= minLevel) {
                         int scaled = Math.max(2, (int) Math.round(level * (100 - percent) / 100.0));
+                        // Strong single-evolution lines (e.g. Feebas -> Milotic, Wimpod -> Golisopod) respect the configurable floor.
+                        if (singleFloor > 0 && isStrongSingleEvolution(from, evo.getTo()) && level >= singleFloor) {
+                            scaled = Math.max(singleFloor, scaled);
+                        }
                         if (scaled < level) {
                             originalLevels.put(evo, level);
                             evo.updateEvolutionMethod(evo.getType(), scaled);
