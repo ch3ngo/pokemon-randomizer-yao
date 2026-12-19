@@ -18,6 +18,10 @@ public class DSStaticPokemon {
         this.levelEntries = levelEntries;
     }
 
+    public InFileEntry[] getSpeciesEntries() {
+        return speciesEntries;
+    }
+
     public Species getPokemon(AbstractDSRomHandler parent, NARCArchive scriptNARC) {
         // TODO: made AbstractDSRomHandler.readWord/writeWord public for this to work. Kind of ugly.
         return parent.getSpecies().get(parent.readWord(scriptNARC.files.get(speciesEntries[0].getFile()),

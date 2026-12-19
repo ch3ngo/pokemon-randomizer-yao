@@ -424,14 +424,36 @@ public final class GuideDataCollector {
         }
         List<Object> out = new ArrayList<>();
         for (StaticEncounter se : rom.getStaticPokemon()) {
-            Map<String, Object> o = new LinkedHashMap<>();
-            o.put("species", se.getSpecies().getNumber());
-            o.put("level", se.getLevel());
-            o.put("egg", se.isEgg());
-            o.put("loc", null);
-            out.add(o);
+            out.add(staticRow(se));
+            if (se.getKind() == StaticEncounter.Kind.HIDDEN_GROTTO) {
+                for (StaticEncounter linked : se.getLinkedEncounters()) {
+                    out.add(staticRow(linked));
+                }
+            }
         }
         return out;
+    }
+
+    private static Map<String, Object> staticRow(StaticEncounter se) {
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("species", se.getSpecies().getNumber());
+        o.put("level", se.getLevel());
+        o.put("egg", se.isEgg());
+        o.put("kind", staticKindKey(se.getKind()));
+        o.put("loc", null);
+        return o;
+    }
+
+    private static String staticKindKey(StaticEncounter.Kind kind) {
+        if (kind == null) return "static";
+        return switch (kind) {
+            case GIFT -> "gift";
+            case EGG -> "egg";
+            case FOSSIL -> "fossil";
+            case HIDDEN_GROTTO -> "grotto";
+            case ROAMER -> "roamer";
+            default -> "static";
+        };
     }
 
     /**

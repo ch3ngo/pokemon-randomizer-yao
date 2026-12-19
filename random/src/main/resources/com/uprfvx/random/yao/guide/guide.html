@@ -102,7 +102,7 @@
   .panel-title { font-family: var(--display); font-size: 1.15rem; font-weight: 700; margin: 0 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 
   .spoiler-block { width: 100%; border-radius: 12px; transition: filter 180ms ease, opacity 180ms ease; }
-  .spoiler-block.is-masked { filter: blur(11px); opacity: 0.42; user-select: none; pointer-events: none; }
+  .spoiler-block.is-masked, .swap-side.is-masked, .sp-foot-masked { filter: blur(9px); opacity: 0.36; user-select: none; pointer-events: none; }
 
   .fit-grid { display: grid; gap: 12px; width: 100%; }
   .fit-grid[data-count="1"] { grid-template-columns: 1fr; }
@@ -377,12 +377,15 @@
       <div class="panel-toolbar">
         <div class="chip-row" id="staticFilterChips">
           <button class="f-chip active" data-sf="all" id="sfAll" type="button">All</button>
-          <button class="f-chip" data-sf="static" id="sfStatic" type="button">Static &amp; Gifts</button>
+          <button class="f-chip" data-sf="gift" id="sfGift" type="button">Gifts &amp; Eggs</button>
+          <button class="f-chip" data-sf="fossil" id="sfFossil" type="button">Fossils</button>
+          <button class="f-chip" data-sf="static" id="sfStatic" type="button">Static Encounters</button>
+          <button class="f-chip" data-sf="grotto" id="sfGrotto" type="button">Hidden Grottoes</button>
           <button class="f-chip" data-sf="trade" id="sfTrade" type="button">In-Game Trades</button>
         </div>
         <input class="search-input" id="staticSearch" placeholder="Filter by location or Pokemon...">
       </div>
-      <div class="spoiler-block is-masked uniform-grid-2" id="blk-static" data-changed="1"></div>
+      <div class="uniform-grid-2" id="blk-static"></div>
     </div>
   </section>
 
@@ -861,19 +864,19 @@ const HUB_UI = {
     spExplainSoft:'Soft-Spoiler: unchanged vanilla data is visible; randomized data stays blurred.',
     spExplainStrict:'No-Spoiler: all encounters, starters, shops and gifts stay blurred until revealed.',
     spExplainOff:'Full: all randomized data is visible immediately.',
-    starters:'Starter Pokemon', reveal:'Reveal', hide:'Hide', revealEnc:'Reveal Encounters',
+    starters:'Starter Pokemon', reveal:'Reveal', hide:'Hide', revAll:'Reveal All', hideAll:'Hide All', revealEnc:'Reveal Encounters',
     routesTitle:'Routes & Wild Encounters', routePh:'Filter by route or Pokemon...',
     staticTitle:'Static Encounters, Gifts & In-Game Trades',
     tmTitle:'TM & Move Dex', tmPh:'Search TM number, move name, or type...',
     itemDexTitle:'Item Dex', itemPh:'Search items...',
     shopsTitle:'Randomized Shops', shopPh:'Search shop or item sold...', staticPh:'Filter by location or Pokemon...',
-    sfAll:'All', sfStatic:'Static & Gifts', sfTrade:'In-Game Trades', shfAll:'All', shfReg:'Regular Marts', shfSpec:'Secondary Shops',
+    sfAll:'All', sfGift:'Gifts & Eggs', sfFossil:'Fossils', sfStatic:'Static Encounters', sfGrotto:'Hidden Grottoes', sfTrade:'In-Game Trades', shfAll:'All', shfReg:'Regular Marts', shfSpec:'Secondary Shops',
     typeTitle:'Type Effectiveness Calculator', tcDef:'Defense (Solo / Dual + Ability)', tcOff:'Offense (1 to 4 Move Coverage)',
     defT1:'Defending Type 1', defT2:'Defending Type 2', defAb:'Defensive Ability',
     offHint:'Pick 1 to 4 move types to check your offensive coverage across all defending types:',
     faqTitle:'Game Mechanics & FAQ', faqSub:'Adapted to this ROM + active settings',
     vanilla:'Vanilla', changed:'Changed', patched:'Patched', original:'Original', randomized:'Randomized',
-    gift:'Gift', trade:'In-Game Trade', offer:'Offer:', anySp:'Any species',
+    gift:'Gift', egg:'Egg', fossil:'Fossil', staticEnc:'Static', grotto:'Hidden Grotto', roamer:'Roamer', trade:'In-Game Trade', offer:'Offer:', anySp:'Any species',
     learners:'learners ->', backTms:'← Back to All TMs', compat:'Compatible Pokemon', compatPh:'Search compatible Pokemon...',
     page:'Page', of:'of', prev:'← Prev', next:'Next →',
     shops:'Shops', field:'Field pickups', regularMart:'Regular Mart', specialMart:'Secondary',
@@ -893,19 +896,19 @@ const HUB_UI = {
     spExplainSoft:'Spoiler Suave: los datos sin cambios son visibles; lo randomizado queda difuminado.',
     spExplainStrict:'Sin Spoilers: encuentros, iniciales, tiendas y regalos quedan ocultos hasta revelarlos.',
     spExplainOff:'Completo: todos los datos randomizados se muestran directamente.',
-    starters:'Pokémon Iniciales', reveal:'Revelar', hide:'Ocultar', revealEnc:'Ver Encuentros',
+    starters:'Pokémon Iniciales', reveal:'Revelar', hide:'Ocultar', revAll:'Revelar todo', hideAll:'Ocultar todo', revealEnc:'Ver Encuentros',
     routesTitle:'Rutas y Encuentros Salvajes', routePh:'Filtrar por ruta o Pokémon...',
     staticTitle:'Estáticos, Regalos e Intercambios',
     tmTitle:'MTs y Movimientos', tmPh:'Buscar número de MT, movimiento o tipo...',
     itemDexTitle:'Objetos', itemPh:'Buscar objetos...',
     shopsTitle:'Tiendas Randomizadas', shopPh:'Buscar tienda u objeto...', staticPh:'Filtrar por lugar o Pokémon...',
-    sfAll:'Todos', sfStatic:'Estáticos y Regalos', sfTrade:'Intercambios', shfAll:'Todas', shfReg:'Tiendas Normales', shfSpec:'Secundarias',
+    sfAll:'Todos', sfGift:'Regalos y Huevos', sfFossil:'Fósiles', sfStatic:'Estáticos', sfGrotto:'Claros Ocultos', sfTrade:'Intercambios', shfAll:'Todas', shfReg:'Tiendas Normales', shfSpec:'Secundarias',
     typeTitle:'Calculadora de Efectividad de Tipos', tcDef:'Defensa (Solo / Dual + Habilidad)', tcOff:'Ofensiva (1 a 4 Tipos)',
     defT1:'Tipo Defensor 1', defT2:'Tipo Defensor 2', defAb:'Habilidad Defensiva',
     offHint:'Elige de 1 a 4 tipos de movimiento para comprobar tu cobertura ofensiva:',
     faqTitle:'Mecánicas del Juego y FAQ', faqSub:'Adaptado a esta ROM + ajustes activos',
     vanilla:'Original', changed:'Cambiado', patched:'Parcheado', original:'Original', randomized:'Randomizado',
-    gift:'Regalo', trade:'Intercambio', offer:'Pide:', anySp:'Cualquier especie',
+    gift:'Regalo', egg:'Huevo', fossil:'Fósil', staticEnc:'Estático', grotto:'Claro Oculto', roamer:'Errante', trade:'Intercambio', offer:'Pide:', anySp:'Cualquier especie',
     learners:'compatibles ->', backTms:'← Volver a todas las MTs', compat:'Pokémon Compatibles', compatPh:'Buscar Pokémon compatible...',
     page:'Página', of:'de', prev:'← Ant.', next:'Sig. →',
     shops:'Tiendas', field:'En el suelo', regularMart:'Tienda Normal', specialMart:'Secundaria',
@@ -963,7 +966,10 @@ function applyStaticLabels() {
   document.getElementById('lblStaticTitle').textContent = T('staticTitle');
   document.getElementById('staticSearch').placeholder = T('staticPh');
   document.getElementById('sfAll').textContent = T('sfAll');
+  document.getElementById('sfGift').textContent = T('sfGift');
+  document.getElementById('sfFossil').textContent = T('sfFossil');
   document.getElementById('sfStatic').textContent = T('sfStatic');
+  document.getElementById('sfGrotto').textContent = T('sfGrotto');
   document.getElementById('sfTrade').textContent = T('sfTrade');
   document.getElementById('lblTmTitle').textContent = T('tmTitle');
   document.getElementById('tmSearch').placeholder = T('tmPh');
@@ -1083,6 +1089,69 @@ function renderRoutes() {
 
 let staticFilter = 'all', shopFilter = 'all';
 
+const unlockedStatics = new Set();
+let staticRevealAll = false;
+
+function inferStaticKind(st, loc) {
+  if (st.egg || st.kind === 'egg') return 'egg';
+  if (st.kind && st.kind !== 'static') return st.kind;
+  const l = String(loc || '').toLowerCase();
+  if (l.includes('hidden grotto') || l.includes('claro oculto')) return 'grotto';
+  if (l.includes('fossil') || l.includes('fósil')) return 'fossil';
+  if (l.includes('gift') || l.includes('regalo') || l.includes('dream research') || l.includes('marvelous bridge') || l.includes('pokéstar') || l.includes('pokéwood')) return 'gift';
+  return 'static';
+}
+
+const STATIC_STORY_ORDER = [
+  // Pre-Gym 1 & Gym 2: Aspertia -> R19 -> Floccesy -> R20 -> Floccesy Ranch -> Virbank -> Pokestar Studios
+  [/aspertia|engobe|route 19|ruta 19|route 20|ruta 20|floccesy ranch|rancho ocre/, 10],
+  [/virbank|hormig|pok[eé]star|pok[eé]wood/, 20],
+  // Gym 3 & 4: Castelia -> Route 4 -> Nimbasa -> Route 5
+  [/castelia|porcelana|dream research|laboratorio de sue/, 30],
+  [/route 4|ruta 4/, 40],
+  [/nimbasa|route 5|ruta 5/, 50],
+  // Gym 5: Driftveil (Zorua) -> Relic Passage (Volcarona)
+  [/driftveil|fayenza/, 55],
+  [/relic passage|pasadizo ancestral/, 58],
+  // Gym 6: Route 6 / Weather Institute / Route 7
+  [/route 6|ruta 6|weather institute|instituto meteorol|route 7|ruta 7/, 65],
+  // Gym 7 path: Undella Town/Bay -> Route 13 (Cobalion) -> Route 11 (Virizion)
+  [/undella|arenisca/, 75],
+  [/route 13|ruta 13/, 80],
+  [/route 11(?!.*vermil)|ruta 11(?!.*carm)/, 85],
+  // Gym 8 path: Seaside Cave (Crustle) -> Route 22 (Terrakion)
+  [/seaside cave|gruta marina/, 90],
+  [/route 22|ruta 22/, 95],
+  // Post-game Unova: Floccesy (Alder's House) -> Black City/White Forest -> Route 15 -> Marvelous Bridge -> Accumula -> Nacrene -> Dreamyard -> Twist Mountain -> Clay Tunnel -> Legendaries -> Nature Preserve -> PWT
+  [/floccesy town|pueblo ocre/, 115],
+  [/black city|white forest|ciudad negra|bosque blanco/, 120],
+  [/route 15|ruta 15/, 122],
+  [/marvelous bridge|puente progreso/, 125],
+  [/accumula|terracota/, 128],
+  [/nacrene|esmalte|may[oó]lica.*museo|may[oó]lica.*puerta/, 132],
+  [/dreamyard|solar de los sue/, 136],
+  [/twist mountain|monte tuerca/, 140],
+  [/clay tunnel|t[uú]nel yak/, 144],
+  [/celestial tower|torre de los cielos|strange house|villa horroris|reversal mountain|monta[nñ]a reversia|route 23|ruta 23|giant chasm|boquete gigante/, 148],
+  [/nature preserve|reserva natural/, 154],
+  [/world tournament|pwt/, 158],
+  // Post-game Johto & Boundless specials
+  [/goldenrod|trigal|mt\.?\s*mortar|monte mortero|dragon.?s den|guarida drag|vermilion|carm[ií]n/, 165],
+  [/boundless/, 175],
+];
+
+function staticStoryOrder(locEn, sk, level, fallbackOrd) {
+  const s = String(locEn || '').toLowerCase();
+  if (sk === 'grotto') {
+    const gm = s.match(/#(\d+)/);
+    return 500 + (gm ? parseInt(gm[1], 10) : 99);
+  }
+  for (const [rx, score] of STATIC_STORY_ORDER) {
+    if (rx.test(s)) return score;
+  }
+  return 250 + (fallbackOrd != null ? Math.min(200, fallbackOrd) : Math.min(200, level || 0));
+}
+
 function renderStaticsAndTrades() {
   const statics = RAND.statics || [], oStatics = ORIG.statics || [];
   const trades = RAND.trades || [], oTrades = ORIG.trades || [];
@@ -1090,56 +1159,92 @@ function renderStaticsAndTrades() {
   const entries = [];
   statics.forEach((st, i) => {
     const o = oStatics[i];
+    const locEn = st.loc ? (st.loc.en || '') : '';
     const loc = st.loc ? (lang==='es' ? (st.loc.es || st.loc.en) : st.loc.en) : ('Static #' + (i+1));
-    entries.push({ kind: 'static', ord: st.ord != null ? st.ord : (st.n != null ? st.n : (i + 1)), level: st.level || 0, loc, st, o });
+    const sk = inferStaticKind(st, loc);
+    const filterGroup = sk === 'fossil' ? 'fossil' : (sk === 'gift' || sk === 'egg') ? 'gift' : (sk === 'grotto' ? 'grotto' : 'static');
+    const changed = !o || o.species !== st.species || o.level !== st.level;
+    entries.push({
+      id: 'st-' + i, kind: 'static', sk, filterGroup, changed,
+      storyOrd: staticStoryOrder(locEn, sk, st.level, st.ord != null ? st.ord : st.n),
+      idx: i, level: st.level || 0, loc, st, o
+    });
   });
   trades.forEach((tr, i) => {
     const o = oTrades[i];
+    const locEn = tr.loc ? (tr.loc.en || '') : '';
     const loc = tr.loc ? (lang==='es' ? (tr.loc.es || tr.loc.en) : tr.loc.en) : (tr.ot || ('Trade #' + (i+1)));
-    entries.push({ kind: 'trade', ord: tr.ord != null ? tr.ord : (tr.n != null ? tr.n : (1000 + i)), level: 0, loc, tr, o });
+    const changed = !o || o.give !== tr.give || o.want !== tr.want;
+    entries.push({
+      id: 'tr-' + i, kind: 'trade', sk: 'trade', filterGroup: 'trade', changed,
+      storyOrd: staticStoryOrder(locEn, 'trade', 0, tr.ord != null ? tr.ord : (1000 + i)),
+      idx: i, level: 0, loc, tr, o
+    });
   });
-  // Sort earlier in story -> later
-  entries.sort((a, b) => (a.ord - b.ord) || (a.level - b.level));
+  // Sort cleanly in full story order (then level, then original index)
+  entries.sort((a, b) => (a.storyOrd - b.storyOrd) || (a.level - b.level) || (a.idx - b.idx));
 
   const filtered = entries.filter(e => {
-    if (staticFilter !== 'all' && e.kind !== staticFilter) return false;
+    if (staticFilter !== 'all' && e.filterGroup !== staticFilter) return false;
     if (!q) return true;
     if (e.loc.toLowerCase().includes(q)) return true;
     if (e.kind === 'static') return spName(e.st.species).toLowerCase().includes(q) || (e.o && spName(e.o.species, true).toLowerCase().includes(q));
     return spName(e.tr.give).toLowerCase().includes(q) || (e.tr.want && spName(e.tr.want).toLowerCase().includes(q));
   });
 
+  const badgeFor = (sk) => {
+    if (sk === 'gift') return ['tag-pat', T('gift')];
+    if (sk === 'egg') return ['tag-pat', T('egg')];
+    if (sk === 'fossil') return ['tag-chg', T('fossil')];
+    if (sk === 'grotto') return ['tag-van', T('grotto')];
+    if (sk === 'roamer') return ['tag-chg', T('roamer')];
+    return ['tag-chg', T('staticEnc')];
+  };
+  const revAllBtn = document.getElementById('revStaticBtn');
+  if (revAllBtn) {
+    const anyMaskable = entries.some(e => spoilerMode === 'strict' || (spoilerMode === 'soft' && e.changed));
+    revAllBtn.style.display = anyMaskable ? '' : 'none';
+    revAllBtn.textContent = staticRevealAll ? T('hideAll') : T('revAll');
+  }
   const cards = filtered.map(e => {
+    const maskable = spoilerMode === 'strict' || (spoilerMode === 'soft' && e.changed);
+    const masked = maskable && !staticRevealAll && !unlockedStatics.has(e.id);
+    const revBtn = maskable
+      ? `<button class="reveal-btn" data-strev="${e.id}" type="button" style="padding:3px 8px;font-size:0.72rem">${masked ? T('reveal') : T('hide')}</button>`
+      : '';
     if (e.kind === 'static') {
       const st = e.st, o = e.o;
       const sp = SP_R.get(st.species);
       const ab = sp && sp.abilities && sp.abilities.length ? abName(sp.abilities[0]) : '';
+      const [bCls, bLbl] = badgeFor(e.sk);
       return `<article class="event-card">
-        <div class="event-top"><span class="route-title">${esc(e.loc)}</span><span class="tag-pat">${esc(T('gift'))}</span></div>
+        <div class="event-top"><span class="route-title">${esc(e.loc)}</span><div style="display:flex;align-items:center;gap:6px"><span class="${bCls}">${esc(bLbl)}</span>${revBtn}</div></div>
         <div class="event-swap">
           <div class="swap-side"><img src="${esc(spSpriteUrl(o?o.species:st.species, false))}" onerror="${spOnErr(o?o.species:st.species, false)}" alt=""><div><div class="swap-lbl">${esc(T('original'))}</div><div class="swap-name">${esc(o?spName(o.species, true):spName(st.species))} Lv${o?o.level:st.level}</div></div></div>
           <span style="text-align:center;font-family:var(--mono);color:var(--cyan);font-weight:700">-></span>
-          <a class="swap-side" href="${esc(pageHref('pokedex', 'sp-' + st.species))}"><img src="${esc(spSpriteUrl(st.species, false))}" onerror="${spOnErr(st.species, false)}" alt=""><div><div class="swap-lbl" style="color:var(--cyan)">${esc(T('randomized'))}</div><div class="swap-name">${esc(spName(st.species))} Lv${st.level}</div></div></a>
+          <a class="swap-side ${masked ? 'is-masked' : ''}" href="${esc(pageHref('pokedex', 'sp-' + st.species))}"><img src="${esc(spSpriteUrl(st.species, false))}" onerror="${spOnErr(st.species, false)}" alt=""><div><div class="swap-lbl" style="color:var(--cyan)">${esc(T('randomized'))}</div><div class="swap-name">${esc(spName(st.species))} Lv${st.level}</div></div></a>
         </div>
-        <div class="event-foot"><span>${st.egg ? 'Egg' : ('Lv ' + st.level)}</span><span>${esc(ab)}</span></div>
+        <div class="event-foot"><span>${st.egg ? esc(T('egg')) : ('Lv ' + st.level)}</span><span class="${masked ? 'sp-foot-masked' : ''}">${esc(ab)}</span></div>
       </article>`;
     }
     const tr = e.tr, o = e.o;
     return `<article class="event-card">
-      <div class="event-top"><span class="route-title">${esc(e.loc)}</span><span class="tag-chg">${esc(T('trade'))}</span></div>
+      <div class="event-top"><span class="route-title">${esc(e.loc)}</span><div style="display:flex;align-items:center;gap:6px"><span class="tag-chg">${esc(T('trade'))}</span>${revBtn}</div></div>
       <div class="event-swap">
         <div class="swap-side"><img src="${esc(spSpriteUrl(o?o.give:tr.give, false))}" onerror="${spOnErr(o?o.give:tr.give, false)}" alt=""><div><div class="swap-lbl">${esc(T('original'))}</div><div class="swap-name">${esc(o?spName(o.give, true):spName(tr.give))}</div></div></div>
         <span style="text-align:center;font-family:var(--mono);color:var(--cyan);font-weight:700">-></span>
-        <a class="swap-side" href="${esc(pageHref('pokedex', 'sp-' + tr.give))}"><img src="${esc(spSpriteUrl(tr.give, false))}" onerror="${spOnErr(tr.give, false)}" alt=""><div><div class="swap-lbl" style="color:var(--cyan)">${esc(T('randomized'))}</div><div class="swap-name">${esc(spName(tr.give))}</div></div></a>
+        <a class="swap-side ${masked ? 'is-masked' : ''}" href="${esc(pageHref('pokedex', 'sp-' + tr.give))}"><img src="${esc(spSpriteUrl(tr.give, false))}" onerror="${spOnErr(tr.give, false)}" alt=""><div><div class="swap-lbl" style="color:var(--cyan)">${esc(T('randomized'))}</div><div class="swap-name">${esc(spName(tr.give))}</div></div></a>
       </div>
-      <div class="event-foot"><span>${esc(T('offer'))} <strong>${esc(tr.want ? spName(tr.want) : T('anySp'))}</strong></span><span>OT: ${esc(tr.ot || '--')}</span></div>
+      <div class="event-foot"><span class="${masked ? 'sp-foot-masked' : ''}">${esc(T('offer'))} <strong>${esc(tr.want ? spName(tr.want) : T('anySp'))}</strong></span><span>OT: ${esc(tr.ot || '--')}</span></div>
     </article>`;
   });
   const blkSt = document.getElementById('blk-static');
-  const stChanged = JSON.stringify(statics.map(x=>x.species)) !== JSON.stringify(oStatics.map(x=>x.species))
-    || JSON.stringify(trades.map(x=>[x.give,x.want])) !== JSON.stringify(oTrades.map(x=>[x.give,x.want]));
-  blkSt.dataset.changed = stChanged ? '1' : '0';
   blkSt.innerHTML = cards.join('');
+  blkSt.querySelectorAll('[data-strev]').forEach(btn => btn.addEventListener('click', () => {
+    const id = btn.dataset.strev;
+    if (unlockedStatics.has(id)) unlockedStatics.delete(id); else unlockedStatics.add(id);
+    renderStaticsAndTrades();
+  }));
 }
 
 let tmViewMode = 'tms', tmListPage = 1, activeMoveId = null;
@@ -1776,10 +1881,16 @@ document.querySelectorAll('[data-tmode]').forEach(b => b.addEventListener('click
 ['defType1','defType2','defAbility'].forEach(id => document.getElementById(id).addEventListener('change', renderTypeResults));
 document.querySelectorAll('.sp-mode[data-mode]').forEach(b => b.addEventListener('click', () => {
   spoilerMode = b.dataset.mode; localStorage.setItem(LS_SPOILER, spoilerMode);
-  if (spoilerMode !== 'off') { document.querySelectorAll('.spoiler-block[data-changed]').forEach(el => delete el.dataset.unlocked); unlockedRoutes.clear(); }
-  applyStaticLabels(); syncSpoilers();
+  if (spoilerMode !== 'off') { document.querySelectorAll('.spoiler-block[data-changed]').forEach(el => delete el.dataset.unlocked); unlockedRoutes.clear(); unlockedStatics.clear(); staticRevealAll = false; }
+  applyStaticLabels(); syncSpoilers(); renderStaticsAndTrades();
 }));
 document.querySelectorAll('[data-rev]').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.rev === 'blk-static') {
+    staticRevealAll = !staticRevealAll;
+    if (!staticRevealAll) unlockedStatics.clear();
+    renderStaticsAndTrades();
+    return;
+  }
   const el = document.getElementById(b.dataset.rev);
   const masked = el.classList.toggle('is-masked');
   if (!masked) el.dataset.unlocked = '1'; else delete el.dataset.unlocked;

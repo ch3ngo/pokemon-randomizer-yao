@@ -417,10 +417,24 @@ S|Anorith|25|{TWIST MOUNTAIN} ({FOSSIL}) || {TWIST MOUNTAIN} ({FOSSIL})
 S|Lileep|25|{TWIST MOUNTAIN} ({FOSSIL}) || {TWIST MOUNTAIN} ({FOSSIL})
 S|Tirtouga|25|{NACRENE CITY} (Museum) || {NACRENE CITY} (Museo)
 S|Archen|25|{NACRENE CITY} (Museum) || {NACRENE CITY} (Museo)
-S|Zorua|25|{NACRENE CITY}
+S|Zorua|25|{DRIFTVEIL CITY}
 S|Minccino|20|{ROUTE 5}
 S|Liepard|20|{ROUTE 5}
+S|Pikachu|25|Pokéstar Studios || Estudios Pokéwood
+S|Pikachu|50|World Tournament Lobby || Vestíbulo del PWT
+S|#1041|40|Boundless Gift (Poipole) || Regalo Boundless (Poipole)
+S|#1052|5|Boundless Gift (Cosmog) || Regalo Boundless (Cosmog)
+S|#1069|10|Floccesy Town (Alder's House) || Pueblo Ocre (Casa de Mirto)
+S|Manaphy|*|Boundless Egg (Manaphy) || Huevo Boundless (Manaphy)
+S|#717|90|Boundless Gift (Floette) || Regalo Boundless (Floette)
+S|Eevee|5|Goldenrod City (Bill) || Ciudad Trigal (Bill)
+S|Dratini|15|Dragon's Den || Guarida Dragón
+S|Tyrogue|10|Mt. Mortar || Monte Mortero
+S|Musharna|75|{DREAMYARD}
+S|Snorlax|50|Route 11 / Vermilion || Ruta 11 / Carmín
+S|#1000|90|Boundless Static (Xerneas) || Estático Boundless (Xerneas)
 S|Foongus|*|{ROUTE 6} / {ROUTE 7}
+S|Amoonguss|*|{ROUTE 6} / {ROUTE 7}
 T|Cottonee|Petilil|{ROUTE 4}
 T|Petilil|Cottonee|{ROUTE 4}
 T|Emolga|Gigalith|{ROUTE 7}

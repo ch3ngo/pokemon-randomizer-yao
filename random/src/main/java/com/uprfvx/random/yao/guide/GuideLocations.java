@@ -316,6 +316,17 @@ public final class GuideLocations {
         List<Found> out = new ArrayList<>();
         boolean[] used = family == null ? new boolean[0] : new boolean[family.statics.size()];
         for (StaticEncounter se : list) {
+            if (se.getKind() == StaticEncounter.Kind.HIDDEN_GROTTO) {
+                int g = se.getGrottoIndex();
+                Found f = g > 0
+                        ? new Found("Hidden Grotto #" + g, "Claro Oculto #" + g, true)
+                        : new Found("Hidden Grotto", "Claro Oculto", true);
+                out.add(f);
+                for (int li = 0; li < se.getLinkedEncounters().size(); li++) {
+                    out.add(f);
+                }
+                continue;
+            }
             int idx = family == null ? -1 : matchStatic(family, used, se.getSpecies().getBaseForme().getNumber(), se.getLevel());
             if (idx >= 0) {
                 used[idx] = true;

@@ -2320,6 +2320,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
             sh.setFormeNumber(formeNumber);
             se.setLevel(statP.getLevel(scriptNARC, 0));
             se.setEgg(Arrays.stream(staticEggOffsets).anyMatch(x-> x == currentOffset));
+            se.setKind(detectGen5StaticKind(statP, scriptNARC, se.isEgg()));
             for (int levelEntry = 1; levelEntry < statP.getLevelCount(); levelEntry++) {
                 StaticEncounter linkedStatic = new StaticEncounter(basePK);
                 SpeciesHolder linkedSH = linkedStatic.getSpeciesHolder();
@@ -2359,7 +2360,9 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
 
             try {
                 NARCArchive hhNARC = this.readNARC(romEntry.getFile("HiddenHollows"));
+                int hhNum = 0;
                 for (byte[] hhEntry : hhNARC.files) {
+                    hhNum++;
                     for (int version = 0; version < 2; version++) {
                         if (version != romEntry.getIntValue("HiddenHollowIndex")) continue;
                         for (int raritySlot = 0; raritySlot < 3; raritySlot++) {
@@ -2367,6 +2370,8 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                             for (int group = 0; group < 4; group++) {
                                 Species newPK = pokes[readWord(hhEntry, version * 78 + raritySlot * 26 + group * 2)];
                                 StaticEncounter se = new StaticEncounter(newPK);
+                                se.setKind(StaticEncounter.Kind.HIDDEN_GROTTO);
+                                se.setGrottoIndex(hhNum);
                                 SpeciesHolder sh = se.getSpeciesHolder();
                                 sh.setAltFormeAllowed();
                                 sh.setFormeNumber(hhEntry[version * 78 + raritySlot * 26 + 20 + group]);
@@ -2413,6 +2418,7 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                 for (int i = 0; i < romEntry.getRoamingPokemon().size(); i++) {
                     RoamingPokemon roamer = romEntry.getRoamingPokemon().get(i);
                     StaticEncounter se = new StaticEncounter(roamer.getPokemon(this));
+                    se.setKind(StaticEncounter.Kind.ROAMER);
                     se.setLevel(roamer.getLevel(this));
                     sp.add(se);
                 }
@@ -2422,6 +2428,38 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         }
 
         return sp;
+    }
+
+    /** Added for YAO (19/12/2026): classify Gen 5 script static encounters by their actual script opcode. */
+    private StaticEncounter.Kind detectGen5StaticKind(DSStaticPokemon statP, NARCArchive scriptNARC, boolean isEgg) {
+        if (isEgg) {
+            return StaticEncounter.Kind.EGG;
+        }
+        InFileEntry[] entries = statP.getSpeciesEntries();
+        if (entries != null && entries.length > 0) {
+            int fIdx = entries[0].getFile();
+            int off = entries[0].getOffset();
+            // BW2 Nacrene Museum fossil revival script (1253) and BW1 (877)
+            if ((romEntry.getRomType() == Gen5Constants.Type_BW2 && fIdx == 1253)
+                    || (romEntry.getRomType() == Gen5Constants.Type_BW && fIdx == 877)) {
+                return StaticEncounter.Kind.FOSSIL;
+            }
+            if (scriptNARC != null && fIdx >= 0 && fIdx < scriptNARC.files.size()) {
+                byte[] b = scriptNARC.files.get(fIdx);
+                if (b != null && off >= 4 && off <= b.length) {
+                    int op4 = readWord(b, off - 4);
+                    if (op4 == 0x010F) return StaticEncounter.Kind.EGG;
+                    if (op4 == 0x010C || op4 == 0x010E) return StaticEncounter.Kind.GIFT;
+                }
+                if (b != null && off >= 2 && off <= b.length) {
+                    int op2 = readWord(b, off - 2);
+                    if (op2 == 0x0174) return StaticEncounter.Kind.STATIC;
+                    // Zorua gift in BW2 uses custom script command before species
+                    if (romEntry.getRomType() == Gen5Constants.Type_BW2 && fIdx == 208) return StaticEncounter.Kind.GIFT;
+                }
+            }
+        }
+        return StaticEncounter.Kind.STATIC;
     }
 
     @Override

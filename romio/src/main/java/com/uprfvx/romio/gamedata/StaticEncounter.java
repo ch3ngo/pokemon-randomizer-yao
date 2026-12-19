@@ -37,8 +37,15 @@ public class StaticEncounter {
     private int level;
     private int maxLevel = 0;
 
+    /** Added for YAO (19/12/2026): accurate category for guide display and filtering. */
+    public enum Kind {
+        STATIC, GIFT, EGG, FOSSIL, HIDDEN_GROTTO, ROAMER
+    }
+
     private Item heldItem;
     private boolean isEgg = false;
+    private Kind kind = Kind.STATIC;
+    private int grottoIndex = 0;
     private boolean resetMoves = false;
 
     private boolean restrictedPool = false;
@@ -74,6 +81,8 @@ public class StaticEncounter {
         this.maxLevel = original.maxLevel;
         this.heldItem = original.heldItem;
         this.isEgg = original.isEgg;
+        this.kind = original.kind;
+        this.grottoIndex = original.grottoIndex;
         this.resetMoves = original.resetMoves;
         this.restrictedPool = original.restrictedPool;
         this.restrictedList = new ArrayList<>(original.restrictedList);
@@ -118,6 +127,24 @@ public class StaticEncounter {
 
     public void setHeldItem(Item heldItem) {
         this.heldItem = heldItem;
+    }
+
+    public Kind getKind() {
+        return isEgg ? Kind.EGG : kind;
+    }
+
+    public void setKind(Kind kind) {
+        if (kind != null) {
+            this.kind = kind;
+        }
+    }
+
+    public int getGrottoIndex() {
+        return grottoIndex;
+    }
+
+    public void setGrottoIndex(int grottoIndex) {
+        this.grottoIndex = grottoIndex;
     }
 
     public boolean canMegaEvolve() {
