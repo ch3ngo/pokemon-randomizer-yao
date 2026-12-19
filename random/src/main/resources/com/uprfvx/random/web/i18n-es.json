@@ -1384,5 +1384,11 @@
   "Min BP (floor)": "Pot. mín.",
   "Max BP (ceiling)": "Pot. máx.",
   "+ Add stage": "+ Añadir fase",
+  "Leave Min BP or Max BP blank for unlimited.": "Deja Pot. mín. o Pot. máx. vacío para sin límite.",
+  "Apply percentage to": "Aplicar porcentaje a",
+  "All stages": "Todas las fases",
+  "Early & middle only": "Solo fases iniciales y medias",
+  "Final stages only": "Solo fases finales",
+  "Minimum gap between stages": "Diferencia mínima entre fases",
   "Smoothly interpolates floor and ceiling across every single level:": "Interpola suavemente mínimo y máximo en cada nivel:"
 }

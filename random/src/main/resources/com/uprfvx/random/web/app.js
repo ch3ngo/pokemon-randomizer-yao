@@ -150,13 +150,13 @@ const S = {
 function defaultYao() {
   return {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
-    boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
+    boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20, scope: 'all', minGap: 10 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
     incrementalMovesets: true, movesetCurveMode: 'balanced', movesetCurveBoss: true, movesetCurveImportant: true, movesetCurveRegular: true, movesetEarlyCeiling: 64, movesetLateCeiling: 155, movesetEarlyFloor: 25, movesetLateFloor: 65, movesetCustomCurve: [
       { level: 14, floor: 28, ceiling: 66 },
       { level: 26, floor: 42, ceiling: 88 },
       { level: 42, floor: 58, ceiling: 124 },
       { level: 60, floor: 65, ceiling: 155 },
-    ], movesetsMatchStats: true, movesetsMatchStatsStartLevel: 26, movesetsDropWeakLate: true, movesetsDropWeakStartLevel: 26, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
+    ], movesetsMatchStats: true, movesetsMatchStatsStartLevel: 0, movesetsDropWeakLate: true, movesetsDropWeakStartLevel: 0, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
     typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, earlyGameTeamCap: true, earlyGameTeamCapMode: 'safe', earlyGameProtectRival1: true, earlyGameCustomSteps: [
       { maxBaseLevel: 6, maxPokemon: 3 },
       { maxBaseLevel: 14, maxPokemon: 4 },
@@ -1215,7 +1215,7 @@ function renderSubgroups(g, rerender) {
             const tC = clamp((baseLv - 5) / 45, 0, 1);
             const tF = clamp((baseLv - 5) / 40, 0, 1);
             return {
-              level: baseLv,
+              level: scaleLevelGlobal(baseLv),
               floor: Math.round(peF + (plF - peF) * tF),
               ceiling: Math.round(peC + (plC - peC) * Math.pow(tC, 1.4)),
             };
@@ -1224,9 +1224,17 @@ function renderSubgroups(g, rerender) {
         if (cm === 'custom' && (!Array.isArray(S.yao.movesetCustomCurve) || !S.yao.movesetCustomCurve.length)) {
           S.yao.movesetCustomCurve = presetStagesFor('balanced');
         }
+        const fmtBpRange = (flr, ceil) => {
+          const noMin = !flr || flr <= 0;
+          const noMax = !ceil || ceil >= 9999;
+          if (noMin && noMax) return 'Unlimited';
+          if (noMax) return flr + '+ BP';
+          if (noMin) return 'up to ' + ceil + ' BP';
+          return flr + '–' + ceil + ' BP';
+        };
         const stagePills = cm === 'custom'
           ? (S.yao.movesetCustomCurve || []).slice().sort((a, b) => a.level - b.level).map((st, idx) => ({
-            tag: 'Stage ' + (idx + 1), baseLv: st.level, flr: st.floor, ceil: st.ceiling,
+            tag: 'Stage ' + (idx + 1), lv: st.level, flr: st.floor, ceil: st.ceiling,
           }))
           : [
             { tag: 'Early (Gym 1)', baseLv: g1Lv },
@@ -1237,15 +1245,14 @@ function renderSubgroups(g, rerender) {
             const tC = clamp((baseLv - 5) / 45, 0, 1);
             const tF = clamp((baseLv - 5) / 40, 0, 1);
             return {
-              tag, baseLv,
+              tag, lv: scaleLevelGlobal(baseLv),
               flr: Math.round(eF + (lF - eF) * tF),
               ceil: Math.round(eC + (lC - eC) * Math.pow(tC, 1.4)),
             };
           });
         const milestonePills = cm === 'off' ? null : h('div', { class: 'row wrap', style: { gap: '6px' } },
-          ...stagePills.map(({ tag, baseLv, flr, ceil }) => {
-            const sLv = scaleLevelGlobal(baseLv);
-            const lbl = tag + ' · Lv ' + sLv + ': ' + flr + '–' + ceil + ' BP';
+          ...stagePills.map(({ tag, lv, flr, ceil }) => {
+            const lbl = tag + ' · Lv ' + lv + ': ' + fmtBpRange(flr, ceil);
             return h('span', { class: 'pill', style: { fontSize: '11.5px', borderColor: 'rgba(38,230,255,0.35)', color: 'var(--cyan)' }, 'data-no-i18n': true, text: lbl });
           }));
         let customEl = null;
@@ -1262,34 +1269,45 @@ function renderSubgroups(g, rerender) {
             h('span', { class: 'faint', style: { fontSize: '11.5px' }, text: 'Max BP (ceiling)' }),
             h('span'));
           const rows = stages.map((st, idx) => {
-            const sLv = scaleLevelGlobal(st.level);
             const lvInp = h('input', {
-              type: 'number', min: 1, max: 100, value: sLv,
+              type: 'number', min: 1, max: 100, value: st.level,
               style: { width: '68px', padding: '5px 7px' },
               onchange: () => {
-                const entered = clamp(parseInt(lvInp.value, 10) || sLv, 1, 100);
-                st.level = unscaleLevelGlobal(entered);
+                st.level = clamp(parseInt(lvInp.value, 10) || st.level, 1, 100);
                 stages.sort((a, b) => a.level - b.level);
                 persist(); drawCurve();
               },
             });
             const lvCell = h('div', { class: 'row', style: { gap: '6px', alignItems: 'center' } },
               lvInp,
-              h('span', { class: 'faint', style: { fontSize: '11.5px' }, 'data-no-i18n': true, text: gymContextLabel(sLv) }));
+              h('span', { class: 'faint', style: { fontSize: '11.5px' }, 'data-no-i18n': true, text: gymContextLabel(st.level) }));
             const flrInp = h('input', {
-              type: 'number', min: 0, max: 200, step: 5, value: st.floor,
+              type: 'number', min: 0, max: 200, step: 5,
+              value: (st.floor && st.floor > 0) ? st.floor : '',
+              placeholder: 'No min',
               style: { width: '100%', padding: '5px 7px' },
               onchange: () => {
-                st.floor = clamp(parseInt(flrInp.value, 10) || 0, 0, 200);
-                if (st.ceiling < st.floor) st.ceiling = st.floor;
+                const raw = String(flrInp.value || '').trim();
+                if (!raw) { st.floor = 0; }
+                else {
+                  st.floor = clamp(parseInt(raw, 10) || 0, 0, 200);
+                  if (st.ceiling > 0 && st.ceiling < 9999 && st.ceiling < st.floor) st.ceiling = st.floor;
+                }
                 persist(); drawCurve();
               },
             });
             const ceilInp = h('input', {
-              type: 'number', min: 40, max: 250, step: 5, value: st.ceiling,
+              type: 'number', min: 40, max: 999, step: 5,
+              value: (st.ceiling > 0 && st.ceiling < 9999) ? st.ceiling : '',
+              placeholder: 'Unlimited',
               style: { width: '100%', padding: '5px 7px' },
               onchange: () => {
-                st.ceiling = clamp(parseInt(ceilInp.value, 10) || 60, Math.max(40, st.floor), 250);
+                const raw = String(ceilInp.value || '').trim();
+                if (!raw) { st.ceiling = 9999; }
+                else {
+                  const n = parseInt(raw, 10);
+                  st.ceiling = (!n || n <= 0 || n >= 9999) ? 9999 : clamp(n, Math.max(40, st.floor || 0), 999);
+                }
                 persist(); drawCurve();
               },
             });
@@ -1307,7 +1325,9 @@ function renderSubgroups(g, rerender) {
               const last = stages[stages.length - 1] || { level: 50, floor: 60, ceiling: 150 };
               const prev = stages[stages.length - 2] || { level: 25, floor: 40, ceiling: 90 };
               const midLv = Math.min(100, Math.max(prev.level + 1, Math.round((prev.level + last.level) / 2)));
-              stages.push({ level: midLv === last.level ? Math.min(100, last.level + 5) : midLv, floor: Math.round((prev.floor + last.floor) / 2), ceiling: Math.round((prev.ceiling + last.ceiling) / 2) });
+              const cA = prev.ceiling >= 9999 ? 150 : prev.ceiling;
+              const cB = last.ceiling >= 9999 ? 150 : last.ceiling;
+              stages.push({ level: midLv === last.level ? Math.min(100, last.level + 5) : midLv, floor: Math.round(((prev.floor || 0) + (last.floor || 0)) / 2), ceiling: (prev.ceiling >= 9999 && last.ceiling >= 9999) ? 9999 : Math.round((cA + cB) / 2) });
               stages.sort((a, b) => a.level - b.level);
               persist(); drawCurve();
             },
@@ -1323,7 +1343,8 @@ function renderSubgroups(g, rerender) {
               h('button', { type: 'button', class: 'chip', text: 'Challenging', onclick: () => loadPreset('challenging') }),
               addBtn),
             hdr,
-            ...rows);
+            ...rows,
+            h('div', { class: 'muted', style: { fontSize: '12px' }, text: 'Leave Min BP or Max BP blank for unlimited.' }));
         }
         let tierSection = null;
         if (cm !== 'off') {
@@ -1388,8 +1409,8 @@ function renderSubgroups(g, rerender) {
     if (block.yaoToggles) {
       if (block.yaoTogglesTitle) el.append(h('div', { class: 'subblock-divider' }), h('div', { class: 'subblock-label', text: block.yaoTogglesTitle }));
       const START_KEYS = {
-        movesetsMatchStats: ['movesetsMatchStatsStartLevel', 26],
-        movesetsDropWeakLate: ['movesetsDropWeakStartLevel', 26],
+        movesetsMatchStats: ['movesetsMatchStatsStartLevel', 'applies to all non-mixed attackers by Lv '],
+        movesetsDropWeakLate: ['movesetsDropWeakStartLevel', 'reaches 100% of the stage power floor by Lv '],
       };
       for (const [key, label, tip] of block.yaoToggles) {
         const wrap = h('div', { class: 'stack', style: { gap: '4px' } });
@@ -1399,26 +1420,24 @@ function renderSubgroups(g, rerender) {
           i.addEventListener('change', () => { S.yao[key] = i.checked; persist(); updateSideCounts(); drawToggle(); });
           let startRow = null;
           if (on && START_KEYS[key]) {
-            const [sKey, defBase] = START_KEYS[key];
-            const curBase = clamp(parseInt(S.yao[sKey] ?? defBase, 10) || defBase, 1, 100);
-            const curScaled = scaleLevelGlobal(curBase);
+            const [sKey, rampDesc] = START_KEYS[key];
+            const stored = parseInt(S.yao[sKey] ?? 0, 10) || 0;
+            const shownLv = stored > 0 ? clamp(stored, 1, 100) : scaleLevelGlobal(26);
             const inp = h('input', {
-              type: 'number', min: 1, max: 100, value: curScaled,
+              type: 'number', min: 1, max: 100, value: shownLv,
               style: { width: '68px', padding: '4px 8px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-2, #121526)', color: 'var(--text)', fontFamily: 'var(--mono)' },
             });
             const hint = h('span', { class: 'faint', style: { fontSize: '12px' }, 'data-no-i18n': true });
-            const updHint = (scaledLv) => {
-              const bLv = unscaleLevelGlobal(scaledLv);
-              const fullLv = scaleLevelGlobal(Math.min(100, bLv + 20));
-              const ctx = gymContextLabel(scaledLv);
-              hint.textContent = ctx + ' · full by Lv ' + fullLv;
+            const updHint = (lv) => {
+              const fullLv = Math.min(100, lv + 20);
+              hint.textContent = gymContextLabel(lv) + ' · ' + rampDesc + fullLv;
             };
-            updHint(curScaled);
+            updHint(shownLv);
             inp.addEventListener('change', () => {
-              const sVal = clamp(parseInt(inp.value, 10) || curScaled, 1, 100);
-              inp.value = sVal;
-              S.yao[sKey] = unscaleLevelGlobal(sVal);
-              updHint(sVal);
+              const val = clamp(parseInt(inp.value, 10) || shownLv, 1, 100);
+              inp.value = val;
+              S.yao[sKey] = val;
+              updHint(val);
               persist();
             });
             startRow = h('div', { class: 'row wrap', style: { gap: '8px', alignItems: 'center', paddingLeft: '12px', paddingBottom: '4px' } },
@@ -2679,10 +2698,10 @@ function buildYaoCards() {
         { maxLevel: 100, minBst: 500, maxBst: 9999, legendaries: 'all' },
       ],
     };
-    const cloneBands = (arr) => arr.map((b) => ({ maxLevel: b.maxLevel, minBst: b.minBst, maxBst: b.maxBst, legendaries: b.legendaries }));
+    const cloneBandsScaled = (arr) => arr.map((b) => ({ maxLevel: b.maxLevel >= 100 ? 100 : scaleLevelGlobal(b.maxLevel), minBst: b.minBst, maxBst: b.maxBst, legendaries: b.legendaries }));
     const ensureBands = () => {
       if (!Array.isArray(y.incrementalDifficultyBands) || !y.incrementalDifficultyBands.length) {
-        y.incrementalDifficultyBands = cloneBands(PRESET_BANDS.standard);
+        y.incrementalDifficultyBands = cloneBandsScaled(PRESET_BANDS.standard);
       }
       return y.incrementalDifficultyBands;
     };
@@ -2690,7 +2709,7 @@ function buildYaoCards() {
     const GYM_STAGE_NAMES = ['1st Gym', '2nd Gym', '3rd Gym', '4th Gym', 'After 4th Gym'];
     const renderStageSummary = (bands, isPreset) => {
       const rows = bands.map((b, idx) => {
-        const sLv = scaleLevelGlobal(b.maxLevel);
+        const sLv = isPreset ? scaleLevelGlobal(b.maxLevel) : b.maxLevel;
         const stageLbl = isPreset
           ? (idx < 4 ? (GYM_STAGE_NAMES[idx] + ' (up to Lv ' + sLv + ')') : ('After 4th Gym (Lv ' + (scaleLevelGlobal(bands[3].maxLevel) + 1) + '+)'))
           : (b.maxLevel >= 100 ? ('Final stage (up to Lv 100)') : ('Up to Lv ' + sLv + ' (' + gymContextLabel(sLv) + ')'));
@@ -2740,13 +2759,11 @@ function buildYaoCards() {
           h('span', { text: '' }),
         );
         const rows = bands.map((b, idx) => {
-          const sLv = scaleLevelGlobal(b.maxLevel);
           const lvlIn = h('input', {
-            type: 'number', min: 1, max: 100, value: sLv,
+            type: 'number', min: 1, max: 100, value: b.maxLevel,
             style: { width: '100%', padding: '6px 8px' },
             onchange: (e) => {
-              const entered = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || sLv));
-              b.maxLevel = unscaleLevelGlobal(entered);
+              b.maxLevel = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || b.maxLevel));
               bands.sort((a, c) => a.maxLevel - c.maxLevel);
               save();
               draw();
@@ -2799,9 +2816,9 @@ function buildYaoCards() {
         });
         const controlsRow = h('div', { class: 'row wrap', style: { gap: '6px', alignItems: 'center' } },
           h('span', { class: 'muted', style: { fontSize: '12.5px' }, text: 'Start from preset:' }),
-          h('button', { type: 'button', class: 'chip', text: 'Gentle', onclick: () => { y.incrementalDifficultyBands = cloneBands(PRESET_BANDS.gentle); save(); draw(); } }),
-          h('button', { type: 'button', class: 'chip', text: 'Balanced', onclick: () => { y.incrementalDifficultyBands = cloneBands(PRESET_BANDS.standard); save(); draw(); } }),
-          h('button', { type: 'button', class: 'chip', text: 'Challenging', onclick: () => { y.incrementalDifficultyBands = cloneBands(PRESET_BANDS.hard); save(); draw(); } }),
+          h('button', { type: 'button', class: 'chip', text: 'Gentle', onclick: () => { y.incrementalDifficultyBands = cloneBandsScaled(PRESET_BANDS.gentle); save(); draw(); } }),
+          h('button', { type: 'button', class: 'chip', text: 'Balanced', onclick: () => { y.incrementalDifficultyBands = cloneBandsScaled(PRESET_BANDS.standard); save(); draw(); } }),
+          h('button', { type: 'button', class: 'chip', text: 'Challenging', onclick: () => { y.incrementalDifficultyBands = cloneBandsScaled(PRESET_BANDS.hard); save(); draw(); } }),
           h('button', {
             type: 'button', class: 'btn', text: '+ Add level band',
             disabled: bands.length >= 8,
@@ -3288,30 +3305,46 @@ function buildYaoCards() {
   const evoScaleCard = (() => {
     const box = h('div', { class: 'stack' });
     const exampleLevel = f.exampleEvolutionLevel;
+    const SCALE_SCOPES = [
+      { value: 'all', label: 'All stages' },
+      { value: 'non_final', label: 'Early & middle only' },
+      { value: 'final_only', label: 'Final stages only' },
+    ];
     const draw = () => {
       const s = y.evolutionScale;
-      // The preview always uses an example level at or above the current threshold (the real rule only touches
-      // evolutions at "From level" or higher), and matches EvolutionEditor.java's own math exactly: round down,
-      // floored at 2 (the game's own minimum level), never at the threshold itself.
+      if (!s.scope) s.scope = 'all';
+      if (s.minGap == null) s.minGap = 10;
       const previewFrom = exampleLevel ? Math.max(exampleLevel, s.minLevel) : null;
       const preview = previewFrom && s.enabled
-        ? 'Level ' + previewFrom + ' → approximately Level ' + Math.max(2, Math.round(previewFrom * (1 - s.percent / 100)))
+        ? 'Level ' + previewFrom + ' -> approximately Level ' + Math.max(2, Math.round(previewFrom * (1 - s.percent / 100)))
         : null;
       const minLbl = h('span', { class: 'mono', style: { color: 'var(--cyan)' }, text: String(s.minLevel) });
       const pctLbl = h('span', { class: 'mono', style: { color: 'var(--cyan)' }, text: '-' + s.percent + '%' });
+      const gapLbl = h('span', { class: 'mono', style: { color: 'var(--cyan)' }, text: s.minGap > 0 ? ('+' + s.minGap + ' levels') : 'Off' });
       box.replaceChildren(
         h('div', { class: 'opt' },
           h('div', { class: 'name' }, h('span', { class: 't', text: 'Lower high-level evolutions' }),
-            infoButton('Lowers every level-up evolution at or above the chosen level by a percentage. Evolutions you set yourself above are never touched by it.')),
+            infoButton('Lowers level-up evolutions at or above the chosen level by a percentage. Applied BEFORE "Fully evolved by level" so the level cap acts as a true ceiling without double-reducing. Custom evolutions you set manually are never touched.')),
           (() => { const i = h('input', { type: 'checkbox' }); i.checked = s.enabled; i.addEventListener('change', () => { s.enabled = i.checked; save(); draw(); }); return h('label', { class: 'switch' }, i, h('span', { class: 'track' }), h('span', { class: 'thumb' })); })()),
-        !s.enabled ? h('div', { class: 'faint', style: { fontSize: '12.5px' }, text: 'Turn on the switch above to adjust the threshold and percentage.' }) : null,
+        !s.enabled ? h('div', { class: 'faint', style: { fontSize: '12.5px' }, text: 'Turn on the switch above to adjust the threshold, percentage, stage scope, and minimum gap.' }) : null,
         h('div', { class: 'stack' + (s.enabled ? '' : ' dep-off') },
           h('div', { class: 'row spread' }, h('label', { class: 'field', text: 'From level' }), minLbl),
           slider({ min: 2, max: 60, step: 1, value: s.minLevel, format: (v) => 'from level ' + v, disabled: !s.enabled, onInput: (v) => { s.minLevel = v; save(); minLbl.textContent = String(v); }, onCommit: () => draw() }),
           h('div', { class: 'row spread' }, h('label', { class: 'field', text: 'Lower by' }), pctLbl),
           slider({ min: 5, max: 90, step: 5, value: s.percent, format: (v) => '-' + v + '%', disabled: !s.enabled, onInput: (v) => { s.percent = v; save(); pctLbl.textContent = '-' + v + '%'; }, onCommit: () => draw() }),
+          h('div', { class: 'stack', style: { gap: '6px', marginTop: '4px' } },
+            h('div', { class: 'name' },
+              h('span', { class: 't', text: 'Apply percentage to' }),
+              infoButton('All stages: scales every eligible level evolution. Early & middle only: lowers first/middle evolutions (e.g. Mankey -> Primeape) while leaving final evolutions (e.g. Primeape -> Annihilape) untouched. Final stages only: lowers only final evolutions.')),
+            segControl(SCALE_SCOPES, s.scope, (v) => { s.scope = v; save(); draw(); }, false, !s.enabled)),
+          h('div', { class: 'row spread', style: { marginTop: '4px' } },
+            h('div', { class: 'name' },
+              h('label', { class: 'field', text: 'Minimum gap between stages' }),
+              infoButton('Keeps at least this many levels between consecutive stages in a 3-stage line so scaling never crams stage 2 and stage 3 right next to each other (never raises an evolution above its original level).')),
+            gapLbl),
+          slider({ min: 0, max: 20, step: 1, value: s.minGap, format: (v) => v > 0 ? ('+' + v + ' levels') : 'Off', disabled: !s.enabled, onInput: (v) => { s.minGap = v; save(); gapLbl.textContent = v > 0 ? ('+' + v + ' levels') : 'Off'; }, onCommit: () => draw() }),
           preview ? h('div', { class: 'faint', style: { fontSize: '13px' }, text: preview + ' (rounded, for a representative evolution level in this game).' }) : null,
-          h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'Applied after "Make Evolutions Easier" and "Earlier level evolutions" (if either is on). Custom evolutions you set manually above are never lowered.' })));
+          h('div', { class: 'faint', style: { fontSize: '13px' }, text: 'Applied BEFORE "Fully evolved by level" and "Make Evolutions Easier" so capped evolutions (e.g. Lv 40) are never double-reduced. Custom evolutions you set manually are never lowered.' })));
     };
     draw();
     return h('div', { class: 'card stack' }, sectionHead('Evolution level scale', 'Make high-level evolutions happen earlier, by a percentage instead of a fixed level.'), box);

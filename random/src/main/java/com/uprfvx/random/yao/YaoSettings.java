@@ -352,21 +352,21 @@ public class YaoSettings {
     private boolean independentSectionSeeds = true;
     private int starterReroll = 0;
     private boolean movesetsMatchStats = true;
-    /** Base level at which stat-category matching starts ramping (default 26, around Gym 3; scaled automatically). */
-    private int movesetsMatchStatsStartLevel = 26;
+    /** 0 = auto (scaled Gym 3 / base Lv 26); 1..100 = exact battle level where stat-category matching starts. */
+    private int movesetsMatchStatsStartLevel = 0;
     private boolean movesetsDropWeakLate = true;
-    /** Base level at which weak-move filtering starts ramping (default 26, around Gym 3; scaled automatically). */
-    private int movesetsDropWeakStartLevel = 26;
+    /** 0 = auto (scaled Gym 3 / base Lv 26); 1..100 = exact battle level where weak-move filtering starts. */
+    private int movesetsDropWeakStartLevel = 0;
     private boolean movesetsAllowStatus = true;
 
     public boolean isMovesetsMatchStats() { return movesetsMatchStats; }
     public void setMovesetsMatchStats(boolean value) { movesetsMatchStats = value; }
     public int getMovesetsMatchStatsStartLevel() { return movesetsMatchStatsStartLevel; }
-    public void setMovesetsMatchStatsStartLevel(int lv) { movesetsMatchStatsStartLevel = Math.max(1, Math.min(100, lv)); }
+    public void setMovesetsMatchStatsStartLevel(int lv) { movesetsMatchStatsStartLevel = Math.max(0, Math.min(100, lv)); }
     public boolean isMovesetsDropWeakLate() { return movesetsDropWeakLate; }
     public void setMovesetsDropWeakLate(boolean value) { movesetsDropWeakLate = value; }
     public int getMovesetsDropWeakStartLevel() { return movesetsDropWeakStartLevel; }
-    public void setMovesetsDropWeakStartLevel(int lv) { movesetsDropWeakStartLevel = Math.max(1, Math.min(100, lv)); }
+    public void setMovesetsDropWeakStartLevel(int lv) { movesetsDropWeakStartLevel = Math.max(0, Math.min(100, lv)); }
     public boolean isMovesetsAllowStatus() { return movesetsAllowStatus; }
     public void setMovesetsAllowStatus(boolean value) { movesetsAllowStatus = value; }
 
@@ -490,8 +490,15 @@ public class YaoSettings {
 
     private final List<EvolutionEdit> evolutionEdits = new ArrayList<>();
     private final List<EvolutionRemoval> evolutionRemovals = new ArrayList<>();
+    /** Added 19/12/2026: which evolution stages the percentage scale applies to. */
+    public enum EvolutionScaleScope {
+        ALL, NON_FINAL, FINAL_ONLY
+    }
+
     private int evolutionScaleMinLevel = 0;  // level evolutions at or above this level are lowered...
     private int evolutionScalePercent = 0;   // ...by this percentage; 0 = off
+    private EvolutionScaleScope evolutionScaleScope = EvolutionScaleScope.ALL;
+    private int evolutionScaleMinGap = 10;   // minimum level gap kept between consecutive stages (0 = off)
 
     // Shop randomization leaves these alone: the everyday supplies when keepBasicShopItems is on, plus any
     // items listed explicitly (see ProtectedShopItems).
@@ -717,12 +724,12 @@ public class YaoSettings {
         OFF, GENTLE, BALANCED, CHALLENGING, CUSTOM
     }
 
-    /** Added 19/12/2026: editable power floor/ceiling milestone for Custom moveset curve. */
+    /** Added 19/12/2026: editable power floor/ceiling milestone for Custom moveset curve (floor 0 = no min, ceiling 9999 = unlimited). */
     public record MovesetMilestone(int level, int floor, int ceiling) {
         public static MovesetMilestone sanitize(int level, int floor, int ceiling) {
             int lv = Math.max(1, Math.min(100, level));
             int flr = Math.max(0, Math.min(200, floor));
-            int ceil = Math.max(Math.max(40, flr), Math.min(250, ceiling));
+            int ceil = (ceiling <= 0 || ceiling >= 9999) ? 9999 : Math.max(Math.max(40, flr), Math.min(999, ceiling));
             return new MovesetMilestone(lv, flr, ceil);
         }
     }
@@ -1521,6 +1528,31 @@ public class YaoSettings {
         return evolutionScalePercent;
     }
 
+    public EvolutionScaleScope getEvolutionScaleScope() {
+        return evolutionScaleScope;
+    }
+
+    public void setEvolutionScaleScope(EvolutionScaleScope scope) {
+        this.evolutionScaleScope = scope != null ? scope : EvolutionScaleScope.ALL;
+    }
+
+    public void setEvolutionScaleScope(String name) {
+        if (name == null || name.isBlank()) { this.evolutionScaleScope = EvolutionScaleScope.ALL; return; }
+        switch (name.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "non_final", "early_mid", "middle" -> this.evolutionScaleScope = EvolutionScaleScope.NON_FINAL;
+            case "final_only", "final" -> this.evolutionScaleScope = EvolutionScaleScope.FINAL_ONLY;
+            default -> this.evolutionScaleScope = EvolutionScaleScope.ALL;
+        }
+    }
+
+    public int getEvolutionScaleMinGap() {
+        return evolutionScaleMinGap;
+    }
+
+    public void setEvolutionScaleMinGap(int gap) {
+        this.evolutionScaleMinGap = Math.max(0, Math.min(30, gap));
+    }
+
     /**
      * Lowers every level-up evolution at or above {@code minLevel} by {@code percent}. The minimum level is moved
      * into 2 to 100 and the percentage into 0 to 90 (0 turns it off), each repair reported as a warning.
@@ -1762,6 +1794,8 @@ public class YaoSettings {
         copy.evolutionRemovals.addAll(evolutionRemovals);
         copy.evolutionScaleMinLevel = evolutionScaleMinLevel;
         copy.evolutionScalePercent = evolutionScalePercent;
+        copy.evolutionScaleScope = evolutionScaleScope;
+        copy.evolutionScaleMinGap = evolutionScaleMinGap;
         copy.codePatchesAccepted = codePatchesAccepted;
         copy.warnings.addAll(warnings);
         return copy;
@@ -1887,9 +1921,9 @@ public class YaoSettings {
         if (!movesetCurveImportant) sb.append("moves.curve.important=0\n");
         if (!movesetCurveRegular) sb.append("moves.curve.regular=0\n");
         if (!movesetsMatchStats) sb.append("moves.matchstats=0\n");
-        if (movesetsMatchStatsStartLevel != 26) sb.append("moves.matchstats.level=").append(movesetsMatchStatsStartLevel).append('\n');
+        if (movesetsMatchStatsStartLevel > 0) sb.append("moves.matchstats.level=").append(movesetsMatchStatsStartLevel).append('\n');
         if (!movesetsDropWeakLate) sb.append("moves.dropweak=0\n");
-        if (movesetsDropWeakStartLevel != 26) sb.append("moves.dropweak.level=").append(movesetsDropWeakStartLevel).append('\n');
+        if (movesetsDropWeakStartLevel > 0) sb.append("moves.dropweak.level=").append(movesetsDropWeakStartLevel).append('\n');
         if (!movesetsAllowStatus) sb.append("moves.allowstatus=0\n");
         if (healingMovePp > 0) sb.append("moves.healing.pp=").append(healingMovePp).append('\n');
         if (tradeAnyPokemon) sb.append("trades.any=1\n");
@@ -2002,6 +2036,12 @@ public class YaoSettings {
         }
         if (evolutionScalePercent != 0) {
             sb.append("evoscale=").append(evolutionScaleMinLevel).append(':').append(evolutionScalePercent).append('\n');
+            if (evolutionScaleScope != EvolutionScaleScope.ALL) {
+                sb.append("evoscale.scope=").append(evolutionScaleScope.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
+            }
+            if (evolutionScaleMinGap != 10) {
+                sb.append("evoscale.gap=").append(evolutionScaleMinGap).append('\n');
+            }
         }
         if (keepBasicShopItems) {
             sb.append("shopkeep.basics=1\n");
@@ -2447,6 +2487,11 @@ public class YaoSettings {
                 } else {
                     settings.setEvolutionLevelScale(level, percent);
                 }
+            } else if (key.equals("evoscale.scope")) {
+                settings.setEvolutionScaleScope(value);
+            } else if (key.equals("evoscale.gap")) {
+                Integer g = parseInt(value);
+                if (g != null) settings.setEvolutionScaleMinGap(g);
             } else if (key.startsWith("evo.")) {
                 String[] parts = value.split(":");
                 Integer from = parts.length == 4 ? parseInt(parts[0]) : null;

@@ -71,7 +71,7 @@ public class TrainerMovesetRandomizer extends Randomizer {
                 if (incremental && settings.getYaoSettings().isMovesetCurveEnabledFor(t.isBoss(), t.isImportant(), t.isRegular())) {
                     var yao = settings.getYaoSettings();
                     int progLevel = com.uprfvx.random.yao.GlobalLevelModifier.unscale(tp.getLevel(), yao);
-                    movesAtLevel = TrainerMoveProgression.narrow(movesAtLevel, progLevel, tier,
+                    movesAtLevel = TrainerMoveProgression.narrow(movesAtLevel, progLevel, tp.getLevel(), tier,
                             getAtkSpatkRatio(tp, tp.getSpecies()),
                             yao.isMovesetsMatchStats(), yao.isMovesetsDropWeakLate(), yao.isMovesetsAllowStatus(), yao);
                     movesAtLevel = ensureMovesWithinCeiling(movesAtLevel, tp, tier, yao);
@@ -334,14 +334,18 @@ public class TrainerMovesetRandomizer extends Randomizer {
      * Added for YAO (17/12/2026): if a Pokemon's entire randomized learnset at low level exceeded the
      * power ceiling (so narrow() had to keep overpowered moves), replace them with legal moves within ceiling.
      */
-    private static double effectiveCeilingFor(int progLevel, TrainerGroups.Group tier,
+    private static double effectiveCeilingFor(int progLevel, int actualLevel, TrainerGroups.Group tier,
                                               com.uprfvx.random.yao.YaoSettings yao) {
         if (yao.getMovesetCurveMode() == com.uprfvx.random.yao.YaoSettings.MovesetCurveMode.CUSTOM
                 && yao.hasCustomMovesetCurve()) {
+            double c = TrainerMoveProgression.interpolateCustomCurve(actualLevel, yao.getMovesetCustomCurve(), true);
+            if (c >= 9999.0) {
+                return 9999.0;
+            }
             double bonus = tier == TrainerGroups.Group.LEAGUE ? 10
                     : tier == TrainerGroups.Group.EVIL_BOSSES || tier == TrainerGroups.Group.OTHER_BOSSES ? 6
                     : tier == TrainerGroups.Group.GYM_LEADERS ? 4 : 0;
-            return Math.min(250.0, TrainerMoveProgression.interpolateCustomCurve(progLevel, yao.getMovesetCustomCurve(), true) + bonus);
+            return Math.min(999.0, c + bonus);
         }
         return TrainerMoveProgression.powerCeiling(progLevel, tier,
                 yao.getMovesetCurveMode(), yao.getMovesetEarlyCeiling(), yao.getMovesetLateCeiling());
@@ -351,7 +355,10 @@ public class TrainerMovesetRandomizer extends Randomizer {
                                                 TrainerGroups.Group tier,
                                                 com.uprfvx.random.yao.YaoSettings yao) {
         int progLevel = com.uprfvx.random.yao.GlobalLevelModifier.unscale(tp.getLevel(), yao);
-        double ceiling = effectiveCeilingFor(progLevel, tier, yao);
+        double ceiling = effectiveCeilingFor(progLevel, tp.getLevel(), tier, yao);
+        if (ceiling >= 9999.0) {
+            return pool;
+        }
         boolean hasOverpowered = false;
         int legalAttacks = 0;
         for (Move m : pool) {
@@ -407,7 +414,10 @@ public class TrainerMovesetRandomizer extends Randomizer {
 
             for (TrainerPokemon tp : t.getPokemon()) {
                 int progLevel = com.uprfvx.random.yao.GlobalLevelModifier.unscale(tp.getLevel(), yao);
-                double ceiling = effectiveCeilingFor(progLevel, tier, yao);
+                double ceiling = effectiveCeilingFor(progLevel, tp.getLevel(), tier, yao);
+                if (ceiling >= 9999.0) {
+                    continue;
+                }
 
                 int[] currentIds = resolveCurrentMoves(tp, romLearnsets);
                 boolean needsCap = false;

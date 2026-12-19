@@ -649,20 +649,35 @@ public class GameRandomizer {
 
     private void maybeEditEvolutionLevels() {
         com.uprfvx.random.yao.YaoSettings yao = settings.getYaoSettings();
-        if (yao.getEvolutionEdits().isEmpty() && yao.getEvolutionScalePercent() == 0
-                && !yao.isStoneEvolutionsAlsoLevel()) {
+        int fullyEvolvedLevel = yao.getFullyEvolvedByLevel();
+        int cap = fullyEvolvedLevel > 0 ? fullyEvolvedLevel
+                : settings.isMakeEvolutionsEasier() ? settings.getMakeEvolutionsEasierLvl() : 0;
+        boolean hasScaleOrEdits = !yao.getEvolutionEdits().isEmpty()
+                || yao.getEvolutionScalePercent() > 0
+                || yao.isStoneEvolutionsAlsoLevel();
+        if (!hasScaleOrEdits && cap <= 0) {
             return;
         }
         romHandler.markEvolutionDataChanged();
         try {
             if (yao.isStoneEvolutionsAlsoLevel()) {
-                // Added (13/10/2026, Phase 19): runs after the evolution randomization, the user's edits and the
-                // "make evolutions easier" steps, and before the level scale so the scale also covers these.
-                int fully = yao.getFullyEvolvedByLevel();
-                int cap = fully > 0 ? fully : settings.isMakeEvolutionsEasier() ? settings.getMakeEvolutionsEasierLvl() : 0;
                 evolutionEditor().addLevelRoutesToStoneEvolutions(cap).forEach(yao::addRunNote);
             }
-            evolutionEditor().applyLevels().forEach(yao::addRunNote);
+            // Modified (19/12/2026): run percentage scale FIRST, then apply Fully evolved by level / Make Evolutions
+            // Easier level cap SECOND as a true ceiling so capped evolutions (e.g. Lv 40) are never double-reduced.
+            if (hasScaleOrEdits) {
+                evolutionEditor().applyLevels().forEach(yao::addRunNote);
+            }
+            if (fullyEvolvedLevel > 0) {
+                romHandler.condenseLevelEvolutions(fullyEvolvedLevel);
+                yao.addRunNote("Fully evolved by level " + fullyEvolvedLevel
+                        + ": level evolutions above that level were brought down to it (middle stages by 75% of it).");
+            } else if (settings.isMakeEvolutionsEasier()) {
+                romHandler.condenseLevelEvolutions(settings.getMakeEvolutionsEasierLvl());
+            }
+            if (!yao.getEvolutionEdits().isEmpty()) {
+                evolutionEditor().reapplyManualLevels();
+            }
         } catch (RuntimeException e) {
             yao.addRunNote("Evolution levels could not be adjusted (" + e + ").");
         }
@@ -1075,17 +1090,8 @@ public class GameRandomizer {
             romHandler.removeImpossibleEvolutions(changeMoveEvos, useEstimatedLevels);
         }
 
-        // Easier evolutions
-        // Modified from YAO (12/10/2026): "fully evolved by level" is independent of the Make Evolutions Easier
-        // checkbox. When set, it condenses level evolutions on its own and replaces the native level.
-        int fullyEvolvedLevel = settings.getYaoSettings().getFullyEvolvedByLevel();
-        if (fullyEvolvedLevel > 0) {
-            romHandler.condenseLevelEvolutions(fullyEvolvedLevel);
-            settings.getYaoSettings().addRunNote("Fully evolved by level " + fullyEvolvedLevel
-                    + ": level evolutions above that level were brought down to it (middle stages by 75% of it).");
-        } else if (settings.isMakeEvolutionsEasier()) {
-            romHandler.condenseLevelEvolutions(settings.getMakeEvolutionsEasierLvl());
-        }
+        // Easier evolutions (non-level conversions run here; condenseLevelEvolutions runs in maybeEditEvolutionLevels
+        // AFTER percentage scaling so the level cap acts as a true ceiling without double-reducing).
         if (settings.isMakeEvolutionsEasier()) {
             boolean wildsRandomizer = settings.isRandomizeWildPokemon();
             romHandler.makeEvolutionsEasier(wildsRandomizer, useEstimatedLevels);

@@ -114,7 +114,7 @@ public final class TrainerMoveProgression {
         return early + (late - early) * t;
     }
 
-    /** Piecewise-linear interpolation across user-defined Custom power curve milestones. */
+    /** Piecewise-linear interpolation across user-defined Custom power curve milestones (ceiling >= 9999 = unlimited). */
     public static double interpolateCustomCurve(int level, List<YaoSettings.MovesetMilestone> curve, boolean isCeiling) {
         if (curve == null || curve.isEmpty()) {
             return isCeiling ? 155.0 : 25.0;
@@ -131,9 +131,12 @@ public final class TrainerMoveProgression {
             YaoSettings.MovesetMilestone a = curve.get(i);
             YaoSettings.MovesetMilestone b = curve.get(i + 1);
             if (level <= b.level()) {
-                double t = (level - a.level()) / (double) Math.max(1, b.level() - a.level());
                 double va = isCeiling ? a.ceiling() : a.floor();
                 double vb = isCeiling ? b.ceiling() : b.floor();
+                if (isCeiling && (va >= 9999 || vb >= 9999)) {
+                    return 9999.0;
+                }
+                double t = (level - a.level()) / (double) Math.max(1, b.level() - a.level());
                 return va + (vb - va) * t;
             }
         }
@@ -201,6 +204,13 @@ public final class TrainerMoveProgression {
     /** Added (16/12/2026): preset/custom floor & ceiling curves from YaoSettings. */
     public static List<Move> narrow(List<Move> pool, int level, TrainerGroups.Group tier, double atkSpatkRatio,
                                     boolean matchStats, boolean dropWeakLate, boolean allowStatus, YaoSettings yao) {
+        return narrow(pool, level, level, tier, atkSpatkRatio, matchStats, dropWeakLate, allowStatus, yao);
+    }
+
+    /** Added (19/12/2026): evaluates presets on progLevel and explicit Custom/start levels on actualLevel. */
+    public static List<Move> narrow(List<Move> pool, int progLevel, int actualLevel, TrainerGroups.Group tier,
+                                    double atkSpatkRatio, boolean matchStats, boolean dropWeakLate,
+                                    boolean allowStatus, YaoSettings yao) {
         List<Move> result = new ArrayList<>(pool);
         if (result.isEmpty()) {
             return result;
@@ -214,59 +224,67 @@ public final class TrainerMoveProgression {
         double tierBonus = tier == TrainerGroups.Group.LEAGUE ? 10
                 : tier == TrainerGroups.Group.EVIL_BOSSES || tier == TrainerGroups.Group.OTHER_BOSSES ? 6
                 : tier == TrainerGroups.Group.GYM_LEADERS ? 4 : 0;
+        double customCeil = useCustomCurve ? interpolateCustomCurve(actualLevel, yao.getMovesetCustomCurve(), true) : 0;
         double ceiling = useCustomCurve
-                ? Math.min(250.0, interpolateCustomCurve(level, yao.getMovesetCustomCurve(), true) + tierBonus)
-                : powerCeiling(level, tier, mode, cEarlyCeil, cLateCeil);
+                ? (customCeil >= 9999 ? 9999.0 : Math.min(999.0, customCeil + tierBonus))
+                : powerCeiling(progLevel, tier, mode, cEarlyCeil, cLateCeil);
 
-        // 1. ceiling
-        List<Move> attacks = new ArrayList<>();
-        for (Move mv : result) {
-            if (isAttack(mv)) {
-                attacks.add(mv);
-            }
-        }
-        List<Move> tooStrong = new ArrayList<>();
-        for (Move mv : attacks) {
-            if (effectivePower(mv) > ceiling) {
-                tooStrong.add(mv);
-            }
-        }
-        if (!attacks.isEmpty() && tooStrong.size() == attacks.size()) {
-            // Everything exceeds the ceiling: keep the four weakest so the picker has real choices.
-            List<Move> sorted = new ArrayList<>(attacks);
-            sorted.sort((a, b) -> Double.compare(effectivePower(a), effectivePower(b)));
-            tooStrong.removeAll(sorted.subList(0, Math.min(4, sorted.size())));
-        }
-        result.removeAll(tooStrong);
-
-        // 2. floor: incremental from chosen base level (default 26, around Gym 3; evaluated on unscaled progression level)
-        int dropStart = yao == null ? 26 : yao.getMovesetsDropWeakStartLevel();
-        if (dropWeakLate && level >= dropStart) {
-            double ramp = Math.max(0.25, Math.min(1.0, (level - dropStart + 5) / 25.0));
-            double baseFloor = useCustomCurve
-                    ? interpolateCustomCurve(level, yao.getMovesetCustomCurve(), false)
-                    : powerFloor(level, tier, mode, cEarlyFloor, cLateFloor);
-            double floor = baseFloor * ramp;
-            List<Move> filler = new ArrayList<>();
-            int attackCount = 0;
+        // 1. ceiling (skipped when unlimited >= 9999)
+        if (ceiling < 9999.0) {
+            List<Move> attacks = new ArrayList<>();
             for (Move mv : result) {
                 if (isAttack(mv)) {
-                    attackCount++;
-                    if (effectivePower(mv) < floor) {
-                        filler.add(mv);
-                    }
+                    attacks.add(mv);
                 }
             }
-            if (attackCount - filler.size() >= 4) {
-                result.removeAll(filler);
+            List<Move> tooStrong = new ArrayList<>();
+            for (Move mv : attacks) {
+                if (effectivePower(mv) > ceiling) {
+                    tooStrong.add(mv);
+                }
+            }
+            if (!attacks.isEmpty() && tooStrong.size() == attacks.size()) {
+                // Everything exceeds the ceiling: keep the four weakest so the picker has real choices.
+                List<Move> sorted = new ArrayList<>(attacks);
+                sorted.sort((a, b) -> Double.compare(effectivePower(a), effectivePower(b)));
+                tooStrong.removeAll(sorted.subList(0, Math.min(4, sorted.size())));
+            }
+            result.removeAll(tooStrong);
+        }
+
+        // 2. floor: 0 = auto (Gym 3 / base Lv 26 on progLevel), 1..100 = exact actualLevel
+        int customDrop = yao == null ? 0 : yao.getMovesetsDropWeakStartLevel();
+        int dropEvalLv = customDrop > 0 ? actualLevel : progLevel;
+        int dropStart = customDrop > 0 ? customDrop : 26;
+        if (dropWeakLate && dropEvalLv >= dropStart) {
+            double ramp = Math.max(0.25, Math.min(1.0, (dropEvalLv - dropStart + 5) / 25.0));
+            double baseFloor = useCustomCurve
+                    ? interpolateCustomCurve(actualLevel, yao.getMovesetCustomCurve(), false)
+                    : powerFloor(progLevel, tier, mode, cEarlyFloor, cLateFloor);
+            double floor = baseFloor * ramp;
+            if (floor > 0) {
+                List<Move> filler = new ArrayList<>();
+                int attackCount = 0;
+                for (Move mv : result) {
+                    if (isAttack(mv)) {
+                        attackCount++;
+                        if (effectivePower(mv) < floor) {
+                            filler.add(mv);
+                        }
+                    }
+                }
+                if (attackCount - filler.size() >= 4) {
+                    result.removeAll(filler);
+                }
             }
         }
 
-        // 3. right category: incremental from chosen base level (default 26, around Gym 3) -> full by +20 levels
-        // (starts matching extreme specialists at start level, reaches full 1.25/0.80 matching by +20 levels)
-        int statStart = yao == null ? 26 : yao.getMovesetsMatchStatsStartLevel();
-        if (matchStats && level >= statStart) {
-            double ramp = Math.max(0.0, Math.min(1.0, (level - statStart) / 20.0));
+        // 3. right category: 0 = auto (Gym 3 / base Lv 26 on progLevel), 1..100 = exact actualLevel
+        int customStat = yao == null ? 0 : yao.getMovesetsMatchStatsStartLevel();
+        int statEvalLv = customStat > 0 ? actualLevel : progLevel;
+        int statStart = customStat > 0 ? customStat : 26;
+        if (matchStats && statEvalLv >= statStart) {
+            double ramp = Math.max(0.0, Math.min(1.0, (statEvalLv - statStart) / 20.0));
             double physThresh = 1.60 - 0.35 * ramp; // 1.60 -> 1.25
             double specThresh = 1.0 / physThresh;   // 0.625 -> 0.80
             MoveCategory wanted = atkSpatkRatio >= physThresh ? MoveCategory.PHYSICAL

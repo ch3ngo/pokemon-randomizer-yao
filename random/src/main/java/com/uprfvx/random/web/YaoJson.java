@@ -169,13 +169,13 @@ final class YaoJson {
             yao.setMovesetsMatchStats(in.bool("movesetsMatchStats", true));
         }
         if (in.has("movesetsMatchStatsStartLevel")) {
-            yao.setMovesetsMatchStatsStartLevel(in.integer("movesetsMatchStatsStartLevel", 26));
+            yao.setMovesetsMatchStatsStartLevel(in.integer("movesetsMatchStatsStartLevel", 0));
         }
         if (in.has("movesetsDropWeakLate")) {
             yao.setMovesetsDropWeakLate(in.bool("movesetsDropWeakLate", true));
         }
         if (in.has("movesetsDropWeakStartLevel")) {
-            yao.setMovesetsDropWeakStartLevel(in.integer("movesetsDropWeakStartLevel", 26));
+            yao.setMovesetsDropWeakStartLevel(in.integer("movesetsDropWeakStartLevel", 0));
         }
         if (in.has("movesetsAllowStatus")) {
             yao.setMovesetsAllowStatus(in.bool("movesetsAllowStatus", true));
@@ -330,6 +330,12 @@ final class YaoJson {
         Json.Obj scale = in.object("evolutionScale");
         if (scale.has("percent") && scale.integer("percent", 0) > 0) {
             yao.setEvolutionLevelScale(scale.integer("minLevel", 30), scale.integer("percent", 0));
+        }
+        if (scale.has("scope")) {
+            yao.setEvolutionScaleScope(scale.string("scope", "all"));
+        }
+        if (scale.has("minGap")) {
+            yao.setEvolutionScaleMinGap(scale.integer("minGap", 10));
         }
         Json.Obj sprites = in.object("playerSprites");
         if (sprites.has("male") || sprites.has("female")) {
@@ -539,6 +545,8 @@ final class YaoJson {
         Map<String, Object> scale = new LinkedHashMap<>();
         scale.put("minLevel", yao.getEvolutionScaleMinLevel());
         scale.put("percent", yao.getEvolutionScalePercent());
+        scale.put("scope", yao.getEvolutionScaleScope().name().toLowerCase(Locale.ROOT));
+        scale.put("minGap", yao.getEvolutionScaleMinGap());
         out.put("evolutionScale", scale);
         Map<String, Object> sprites = new LinkedHashMap<>();
         sprites.put("male", yao.getPlayerSpriteMale());

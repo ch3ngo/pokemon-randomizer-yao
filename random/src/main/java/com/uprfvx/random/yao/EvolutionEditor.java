@@ -371,29 +371,74 @@ public final class EvolutionEditor {
 
         int percent = yao.getEvolutionScalePercent();
         int minLevel = yao.getEvolutionScaleMinLevel();
+        YaoSettings.EvolutionScaleScope scope = yao.getEvolutionScaleScope();
+        int minGap = yao.getEvolutionScaleMinGap();
         if (percent > 0) {
             int changed = 0;
             List<String> examples = new ArrayList<>();
             Set<Species> seen = new HashSet<>();
+            java.util.Map<Evolution, Integer> originalLevels = new java.util.IdentityHashMap<>();
+            List<Species> orderedSpecies = new ArrayList<>();
             for (int number = 1; number <= 2000; number++) {
                 Species from = world.species(number);
                 if (from == null || !seen.add(from)) {
                     continue;
                 }
+                orderedSpecies.add(from);
+            }
+            // Pass 1: scale eligible evolutions according to stage scope.
+            for (Species from : orderedSpecies) {
                 for (Evolution evo : from.getEvolutionsFrom()) {
                     if (!evo.getType().usesLevelThreshold()
                             || editedPairs.contains(pair(from.getNumber(), evo.getTo().getNumber()))) {
                         continue; // the user's own choices are never scaled
                     }
+                    boolean targetEvolvesFurther = hasRealEvolution(evo.getTo());
+                    if (scope == YaoSettings.EvolutionScaleScope.NON_FINAL && !targetEvolvesFurther) {
+                        continue;
+                    }
+                    if (scope == YaoSettings.EvolutionScaleScope.FINAL_ONLY && targetEvolvesFurther) {
+                        continue;
+                    }
                     int level = evo.getExtraInfo();
                     if (level >= minLevel) {
                         int scaled = Math.max(2, (int) Math.round(level * (100 - percent) / 100.0));
                         if (scaled < level) {
+                            originalLevels.put(evo, level);
                             evo.updateEvolutionMethod(evo.getType(), scaled);
-                            changed++;
-                            if (examples.size() < 5) {
-                                examples.add(from.getFullName() + " " + level + " to " + scaled);
-                            }
+                        }
+                    }
+                }
+            }
+            // Pass 2: enforce minimum level gap between consecutive stages in multi-stage lines
+            // so scaling never crams stage 2 and stage 3 right next to each other (never raises above original).
+            if (minGap > 0) {
+                for (Species mid : orderedSpecies) {
+                    int prevMax = 0;
+                    for (Evolution in : mid.getEvolutionsTo()) {
+                        if (in.getType().usesLevelThreshold()) {
+                            prevMax = Math.max(prevMax, in.getExtraInfo());
+                        }
+                    }
+                    if (prevMax <= 0) continue;
+                    for (Evolution out : mid.getEvolutionsFrom()) {
+                        Integer orig = originalLevels.get(out);
+                        if (orig == null) continue;
+                        int cur = out.getExtraInfo();
+                        int floored = Math.min(orig, prevMax + minGap);
+                        if (cur < floored) {
+                            out.updateEvolutionMethod(out.getType(), floored);
+                        }
+                    }
+                }
+            }
+            for (Species from : orderedSpecies) {
+                for (Evolution evo : from.getEvolutionsFrom()) {
+                    Integer orig = originalLevels.get(evo);
+                    if (orig != null && evo.getExtraInfo() < orig) {
+                        changed++;
+                        if (examples.size() < 5) {
+                            examples.add(from.getFullName() + " " + orig + " to " + evo.getExtraInfo());
                         }
                     }
                 }
@@ -403,6 +448,24 @@ public final class EvolutionEditor {
                     + String.join(", ", examples) + ")") + ".");
         }
         return notes;
+    }
+
+    /** Re-applies manual user level edits after any post-scale ceiling cap so user numbers always win. */
+    public void reapplyManualLevels() {
+        for (int i = 0; i < editedLevelEvolutions.size(); i++) {
+            Evolution evo = editedLevelEvolutions.get(i);
+            if (evo.getType().usesLevelThreshold() && evo.getExtraInfo() != editedLevels.get(i)) {
+                evo.updateEvolutionMethod(evo.getType(), editedLevels.get(i));
+            }
+        }
+    }
+
+    private static boolean hasRealEvolution(Species sp) {
+        if (sp == null) return false;
+        for (Evolution e : sp.getEvolutionsFrom()) {
+            if (e.getType() != EvolutionType.NONE) return true;
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- checks
