@@ -1884,7 +1884,7 @@ function buildYaoCards() {
     };
     const vanillaHardCaps = () => {
       const romName = String(S.rom?.name || '').toLowerCase();
-      if (romName.includes('boundless')) return [15, 21, 28, 34, 38, 45, 53, 58, 74];
+      if (romName.includes('boundless')) return [14, 20, 27, 33, 37, 44, 53, 57, 74];
       const gyms = (S.progress || []).filter((b) => b.tier === 'gym').map((b) => b.level).sort((a, b) => a - b);
       const uniq = [];
       gyms.forEach((lv) => { if (!uniq.length || lv > uniq[uniq.length - 1]) uniq.push(lv); });

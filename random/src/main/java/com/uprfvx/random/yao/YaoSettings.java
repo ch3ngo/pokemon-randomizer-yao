@@ -1175,6 +1175,25 @@ public class YaoSettings {
     private java.util.List<Integer> levelCustomCaps = new java.util.ArrayList<>();
     private boolean levelScaleWildAndStatic = true;
     private boolean removeNativeLevelCaps = false;
+    /** Transient runtime anchor detected from the loaded ROM (not serialized). */
+    private transient int runtimeVanillaLeagueLevel = 0;
+    private transient java.util.List<Integer> runtimeVanillaHardCaps = null;
+
+    public int getRuntimeVanillaLeagueLevel() {
+        return runtimeVanillaLeagueLevel;
+    }
+
+    public void setRuntimeVanillaLeagueLevel(int level) {
+        this.runtimeVanillaLeagueLevel = level;
+    }
+
+    public java.util.List<Integer> getRuntimeVanillaHardCaps() {
+        return runtimeVanillaHardCaps;
+    }
+
+    public void setRuntimeVanillaHardCaps(java.util.List<Integer> caps) {
+        this.runtimeVanillaHardCaps = caps;
+    }
     /** -1 = off; 0..10 = max level gap below a trainer's ace. */
     private int trainerMaxLevelSpread = -1;
     private TrainerSpreadScope trainerSpreadScope = TrainerSpreadScope.ALL;

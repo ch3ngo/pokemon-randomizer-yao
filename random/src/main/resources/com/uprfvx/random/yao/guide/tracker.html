@@ -698,11 +698,38 @@ const secondaryCpTrIds = new Set();
   if (tids.length) primaryCpByTrId.set(tids[0], cp);
   for (let i = 1; i < tids.length; i++) secondaryCpTrIds.add(tids[i]);
 });
-const CAPS = (RAND.trainers || []).filter(tr => {
+const _rawTrs = (RAND.trainers || []).filter(tr => {
   if (!tr || !tr.party || !tr.party.length || secondaryCpTrIds.has(tr.id)) return false;
   if ((tr.lv || 0) <= 1 && tr.party.length <= 1) return false;
   return true;
-}).map(tr => {
+});
+// Compute first-visit baseline level per place so locked revisit/secret trainers (e.g. Upper Route 20 Lv 15
+// or Castelia City Lv 78) do not appear during the player's first visit, while normal post-Gym route dips
+// stay strictly in story walkthrough order after the Gym Leader.
+const _placeLvs = new Map();
+_rawTrs.forEach(tr => {
+  if (tr.ord != null && tr.phase !== 'post' && tr.place) {
+    if (!_placeLvs.has(tr.place)) _placeLvs.set(tr.place, []);
+    _placeLvs.get(tr.place).push(tr.lv || 0);
+  }
+});
+const _placeBase = new Map();
+_placeLvs.forEach((arr, pl) => {
+  arr.sort((a, b) => a - b);
+  _placeBase.set(pl, arr[Math.min(Math.floor(arr.length / 4), arr.length - 1)]);
+});
+const _mainPts = _rawTrs
+  .filter(tr => tr.ord != null && tr.phase !== 'post' && (tr.lv || 0) <= (_placeBase.get(tr.place) ?? (tr.lv || 0)) + 5)
+  .map(tr => [Number(tr.ord), tr.lv || 0])
+  .sort((a, b) => a[0] - b[0]);
+function _interpOrdForLv(lv) {
+  let best = 0;
+  for (let i = 0; i < _mainPts.length; i++) {
+    if (_mainPts[i][1] <= lv) best = _mainPts[i][0];
+  }
+  return best + 0.5 + (lv * 0.001);
+}
+const CAPS = _rawTrs.map(tr => {
   const cp = primaryCpByTrId.get(tr.id) || null;
   const tag = String(tr.tag || '').toUpperCase();
   const enCls = String(tr.enClass || '').toLowerCase();
@@ -714,11 +741,21 @@ const CAPS = (RAND.trainers || []).filter(tr => {
   const isCap = Boolean(cp);
   const hard = Boolean(cp && META.hardLevelCaps);
   const stage = cp ? (cp.stage || 999) : 1000;
+  const lv = cp ? cp.level : (tr.lv || 0);
   const hasDocOrd = tr.ord != null;
   const isPost = tr.phase === 'post';
-  const order = hasDocOrd ? ((isPost ? 10000 : 0) + Number(tr.ord)) : (50000 + (tr.n != null ? tr.n : (tr.lv * 1000 + tr.id)));
-  return { id: 'tr-' + tr.id, tr, cp, stage, order, isPost, lv: cp ? cp.level : (tr.lv || 0), kind, isCap, hard, peek: null };
-}).sort((a, b) => (a.isCap && b.isCap ? (a.stage - b.stage) : (a.order - b.order)) || (a.lv - b.lv) || (a.tr.id - b.tr.id));
+  let sortKey;
+  if (isPost) {
+    sortKey = 100000 + (hasDocOrd ? Number(tr.ord) : (lv * 100));
+  } else if (hasDocOrd) {
+    const base = _placeBase.get(tr.place) ?? lv;
+    const isRevisit = !isGym && !isE4 && lv > base + 5;
+    sortKey = isRevisit ? _interpOrdForLv(lv) : Number(tr.ord);
+  } else {
+    sortKey = _mainPts.length ? _interpOrdForLv(lv) : (lv * 1000 + tr.id);
+  }
+  return { id: 'tr-' + tr.id, tr, cp, stage, sortKey, isPost, lv, kind, isCap, hard, peek: null };
+}).sort((a, b) => (a.sortKey - b.sortKey) || (a.lv - b.lv) || (a.tr.id - b.tr.id));
 const POOL = (RAND.species || []).filter(s => s && !s.mega);
 const ROUTES = sortedWildList(RAND.wild).map(({ w, origIdx }) => ({ id: 'r-' + origIdx, w }));
 let capPage = 1;

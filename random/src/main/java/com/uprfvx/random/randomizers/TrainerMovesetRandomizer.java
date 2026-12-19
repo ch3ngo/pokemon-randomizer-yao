@@ -70,7 +70,8 @@ public class TrainerMovesetRandomizer extends Randomizer {
                         romHandler.getROMType());
                 if (incremental) {
                     var yao = settings.getYaoSettings();
-                    movesAtLevel = TrainerMoveProgression.narrow(movesAtLevel, tp.getLevel(), tier,
+                    int progLevel = com.uprfvx.random.yao.GlobalLevelModifier.unscale(tp.getLevel(), yao);
+                    movesAtLevel = TrainerMoveProgression.narrow(movesAtLevel, progLevel, tier,
                             getAtkSpatkRatio(tp, tp.getSpecies()),
                             yao.isMovesetsMatchStats(), yao.isMovesetsDropWeakLate(), yao.isMovesetsAllowStatus(), yao);
                     movesAtLevel = ensureMovesWithinCeiling(movesAtLevel, tp, tier, yao);
@@ -189,7 +190,8 @@ public class TrainerMovesetRandomizer extends Randomizer {
                 // Modified for YAO (14/10/2026): weight the pool by the power curve of the stage of the game. Done
                 // after every synergy step so STAB, ability and stat biases are multiplied, not replaced.
                 if (incremental) {
-                    movesAtLevel = TrainerMoveProgression.applyWeights(movesAtLevel, tp.getLevel(), tier);
+                    int progLevelW = com.uprfvx.random.yao.GlobalLevelModifier.unscale(tp.getLevel(), settings.getYaoSettings());
+                    movesAtLevel = TrainerMoveProgression.applyWeights(movesAtLevel, progLevelW, tier);
                 }
 
                 // Pick moves
@@ -335,7 +337,8 @@ public class TrainerMovesetRandomizer extends Randomizer {
     private List<Move> ensureMovesWithinCeiling(List<Move> pool, TrainerPokemon tp,
                                                 TrainerGroups.Group tier,
                                                 com.uprfvx.random.yao.YaoSettings yao) {
-        double ceiling = TrainerMoveProgression.powerCeiling(tp.getLevel(), tier,
+        int progLevel = com.uprfvx.random.yao.GlobalLevelModifier.unscale(tp.getLevel(), yao);
+        double ceiling = TrainerMoveProgression.powerCeiling(progLevel, tier,
                 yao.getMovesetCurveMode(), yao.getMovesetEarlyCeiling(), yao.getMovesetLateCeiling());
         boolean hasOverpowered = false;
         int legalAttacks = 0;
@@ -388,7 +391,8 @@ public class TrainerMovesetRandomizer extends Randomizer {
             boolean trainerModified = false;
 
             for (TrainerPokemon tp : t.getPokemon()) {
-                double ceiling = TrainerMoveProgression.powerCeiling(tp.getLevel(), tier,
+                int progLevel = com.uprfvx.random.yao.GlobalLevelModifier.unscale(tp.getLevel(), yao);
+        double ceiling = TrainerMoveProgression.powerCeiling(progLevel, tier,
                         yao.getMovesetCurveMode(), yao.getMovesetEarlyCeiling(), yao.getMovesetLateCeiling());
 
                 int[] currentIds = resolveCurrentMoves(tp, romLearnsets);

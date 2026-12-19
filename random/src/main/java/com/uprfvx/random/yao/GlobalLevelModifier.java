@@ -161,6 +161,33 @@ public final class GlobalLevelModifier {
         return Math.clamp((int) Math.round(scaled), 1, 100);
     }
 
+    /**
+     * Added 19/12/2026: inverse of {@link #modify(int, YaoSettings, int, List)} so difficulty curves
+     * (Incremental Difficulty BST bands, Trainer Move Progression power floor/ceiling, Early-Game Team Caps)
+     * evaluate at the slot's true story progression level even when the player scales endgame to Lv 100.
+     */
+    public static int unscale(int scaledLevel, YaoSettings yao) {
+        if (yao == null || !yao.isGlobalLevelModifierActive() || scaledLevel <= 1) {
+            return Math.clamp(scaledLevel, 1, 100);
+        }
+        int anchor = yao.getRuntimeVanillaLeagueLevel() > 0
+                ? yao.getRuntimeVanillaLeagueLevel()
+                : DEFAULT_VANILLA_LEAGUE_LEVEL;
+        List<Integer> hardCaps = yao.getRuntimeVanillaHardCaps();
+        int bestV = Math.clamp(scaledLevel, 1, 100);
+        int bestDiff = Integer.MAX_VALUE;
+        for (int v = 1; v <= 100; v++) {
+            int mapped = modify(v, yao, anchor, hardCaps);
+            int diff = Math.abs(mapped - scaledLevel);
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                bestV = v;
+                if (diff == 0) break;
+            }
+        }
+        return bestV;
+    }
+
     /** True if the active modifier raises levels (used to keep the first rival fight beatable). */
     public static boolean isPositiveBoost(YaoSettings yao, int vanillaLeagueLevel) {
         if (yao == null || !yao.isGlobalLevelModifierActive()) return false;

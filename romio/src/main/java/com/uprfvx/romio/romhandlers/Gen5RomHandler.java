@@ -5506,12 +5506,44 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
         }
         if (!confirmed) return null;
 
+        // Updated 19/12/2026: when scaling (not removing to 100), substitute the 9 ARM9 hard level cap bytes
+        // directly with the actual final scaled Gym 1..8 + first-clear Champion ace levels so the unskippable
+        // in-game hard cap matches the real Gym/League caps 1-to-1.
+        int[] actualBossCaps = null;
+        if (label == null || !label.contains("removed")) {
+            List<Trainer> trs = getTrainers();
+            if (trs != null && !trs.isEmpty()) {
+                int[] gymMax = new int[8];
+                int minChamp = Integer.MAX_VALUE;
+                for (Trainer t : trs) {
+                    String tag = t.getTag();
+                    if (tag == null || t.getPokemon().isEmpty()) continue;
+                    int maxLvl = t.getHighestLevel();
+                    if (tag.startsWith("GYM") && tag.endsWith("-LEADER") && tag.length() >= 11) {
+                        int g = tag.charAt(3) - '1';
+                        if (g >= 0 && g < 8 && maxLvl > 0) {
+                            gymMax[g] = gymMax[g] == 0 ? maxLvl : Math.min(gymMax[g], maxLvl);
+                        }
+                    } else if (tag.equals("CHAMPION") && maxLvl >= 20 && maxLvl < minChamp) {
+                        minChamp = maxLvl;
+                    }
+                }
+                boolean allFound = minChamp != Integer.MAX_VALUE;
+                for (int g = 0; g < 8; g++) if (gymMax[g] <= 0) allFound = false;
+                if (allFound) {
+                    actualBossCaps = new int[]{gymMax[0], gymMax[1], gymMax[2], gymMax[3], gymMax[4], gymMax[5], gymMax[6], gymMax[7], minChamp};
+                }
+            }
+        }
+
         StringBuilder before = new StringBuilder();
         StringBuilder after = new StringBuilder();
         boolean anyChanged = false;
         for (int j = 0; j < 9; j++) {
             int orig = sig[j] & 0xFF;
-            int scaled = Math.clamp(scaler.applyAsInt(orig), 1, 100);
+            int scaled = actualBossCaps != null
+                    ? Math.clamp(actualBossCaps[j], 1, 100)
+                    : Math.clamp(scaler.applyAsInt(orig), 1, 100);
             if (scaled != orig) anyChanged = true;
             arm9[match + j] = (byte) scaled;
             if (j > 0) { before.append(','); after.append(','); }

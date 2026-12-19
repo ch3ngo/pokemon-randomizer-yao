@@ -156,6 +156,10 @@ public class GameRandomizer {
         this.customPlayerGraphics = customPlayerGraphics;
         this.romHandler = romHandler;
         this.saveAsDirectory = saveAsDirectory;
+        if (romHandler != null && settings.getYaoSettings().isGlobalLevelModifierActive()) {
+            getVanillaLeagueLevel();
+            getVanillaHardCaps();
+        }
 
         this.speciesBSUpdater = new SpeciesBaseStatUpdater(romHandler);
         this.moveUpdater = new MoveUpdater(romHandler);
@@ -693,6 +697,7 @@ public class GameRandomizer {
     private int getVanillaLeagueLevel() {
         if (cachedVanillaLeagueLevel <= 0) {
             cachedVanillaLeagueLevel = com.uprfvx.random.yao.GlobalLevelModifier.detectVanillaLeagueLevel(romHandler);
+            settings.getYaoSettings().setRuntimeVanillaLeagueLevel(cachedVanillaLeagueLevel);
         }
         return cachedVanillaLeagueLevel;
     }
@@ -700,6 +705,7 @@ public class GameRandomizer {
     private java.util.List<Integer> getVanillaHardCaps() {
         if (cachedVanillaHardCaps == null) {
             cachedVanillaHardCaps = com.uprfvx.random.yao.GlobalLevelModifier.detectVanillaHardCaps(romHandler);
+            settings.getYaoSettings().setRuntimeVanillaHardCaps(cachedVanillaHardCaps);
         }
         return cachedVanillaHardCaps;
     }

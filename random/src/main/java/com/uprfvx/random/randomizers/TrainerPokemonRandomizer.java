@@ -1062,15 +1062,19 @@ public class TrainerPokemonRandomizer extends Randomizer {
             if (maxPokemon < Math.min(baseMaxPokemon, originalSize + additional)) {
                 gauntletLimitedCount++;
             }
-            // Added (16/12/2026): cap early-game extra Pokemon by unscaled progression level so trainers never
-            // outnumber what the player can realistically catch from available routes before that battle.
+            // Added (16/12/2026; updated 19/12/2026): cap early-game extra Pokemon by unscaled progression level
+            // across all GlobalLevelModifier modes (Target League, Flat, Percent) and individual trainer modifier.
             int unscaledHighest = highest;
-            if (activeLevelMod != 0
-                    && com.uprfvx.random.yao.GlobalLevelModifier.hasStoredTrainerLevels(romHandler, t)
-                    && !(t.isFirstRivalOrFriend() && activeLevelMod > 0)) {
-                double factor = 1.0 + activeLevelMod / 100.0;
-                if (factor > 0.05) {
-                    unscaledHighest = Math.clamp((int) Math.round(highest / factor), 1, 100);
+            if (com.uprfvx.random.yao.GlobalLevelModifier.hasStoredTrainerLevels(romHandler, t)) {
+                if (yao.isGlobalLevelModifierActive()) {
+                    if (!(t.isFirstRivalOrFriend() && com.uprfvx.random.yao.GlobalLevelModifier.isPositiveBoost(yao, yao.getRuntimeVanillaLeagueLevel()))) {
+                        unscaledHighest = com.uprfvx.random.yao.GlobalLevelModifier.unscale(highest, yao);
+                    }
+                } else if (activeLevelMod != 0 && !(t.isFirstRivalOrFriend() && activeLevelMod > 0)) {
+                    double factor = 1.0 + activeLevelMod / 100.0;
+                    if (factor > 0.05) {
+                        unscaledHighest = Math.clamp((int) Math.round(highest / factor), 1, 100);
+                    }
                 }
             }
             int earlyCapMax = com.uprfvx.random.yao.GauntletRules.earlyGameMaxPokemon(

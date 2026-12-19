@@ -82,7 +82,10 @@ public final class IncrementalDifficulty {
 
     public static SpeciesSet filter(SpeciesSet pool, int level, boolean isBoss, YaoSettings yao) {
         if (yao == null) return pool;
-        return filter(pool, level, isBoss, yao.getIncrementalDifficulty(), yao.getIncrementalDifficultyBands());
+        // Added 19/12/2026: evaluate BST bands on the unscaled story progression level so raising
+        // overall levels (e.g. Target League = 100) never prematurely unlocks endgame BSTs/legendaries.
+        int progLevel = GlobalLevelModifier.unscale(level, yao);
+        return filter(pool, progLevel, isBoss, yao.getIncrementalDifficulty(), yao.getIncrementalDifficultyBands());
     }
 
     public static SpeciesSet filter(SpeciesSet pool, int level, boolean isBoss,
