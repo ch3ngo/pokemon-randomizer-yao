@@ -151,12 +151,12 @@ function defaultYao() {
   return {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
     boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
-    incrementalMovesets: true, movesetCurveMode: 'balanced', movesetCurveScope: 'all', movesetEarlyCeiling: 64, movesetLateCeiling: 155, movesetEarlyFloor: 25, movesetLateFloor: 65, movesetCustomCurve: [
+    incrementalMovesets: true, movesetCurveMode: 'balanced', movesetCurveBoss: true, movesetCurveImportant: true, movesetCurveRegular: true, movesetEarlyCeiling: 64, movesetLateCeiling: 155, movesetEarlyFloor: 25, movesetLateFloor: 65, movesetCustomCurve: [
       { level: 14, floor: 28, ceiling: 66 },
       { level: 26, floor: 42, ceiling: 88 },
       { level: 42, floor: 58, ceiling: 124 },
       { level: 60, floor: 65, ceiling: 155 },
-    ], movesetsMatchStats: true, movesetsMatchStatsStartGym: 3, movesetsDropWeakLate: true, movesetsDropWeakStartGym: 3, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
+    ], movesetsMatchStats: true, movesetsMatchStatsStartLevel: 26, movesetsDropWeakLate: true, movesetsDropWeakStartLevel: 26, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
     typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, earlyGameTeamCap: true, earlyGameTeamCapMode: 'safe', earlyGameProtectRival1: true, earlyGameCustomSteps: [
       { maxBaseLevel: 6, maxPokemon: 3 },
       { maxBaseLevel: 14, maxPokemon: 4 },
@@ -909,6 +909,63 @@ function fmtScaledLv(baseLv) {
   const sc = scaleLevelGlobal(baseLv);
   return (globalLevelsOn() && sc !== baseLv) ? ('Lv ' + sc + ' (base ' + baseLv + ')') : ('Lv ' + baseLv);
 }
+function unscaleLevelGlobal(scaledLv) {
+  const target = clamp(scaledLv, 1, 100);
+  if (!globalLevelsOn()) return target;
+  let lo = 1, hi = 100;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (scaleLevelGlobal(mid) < target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+function gymContextLabel(scaledLv) {
+  const caps = vanillaHardCapsGlobal().map(scaleLevelGlobal);
+  if (!caps.length) return '';
+  const gymCount = Math.max(1, caps.length - 1);
+  if (scaledLv < caps[0]) return 'Before Gym 1';
+  if (scaledLv >= caps[caps.length - 1]) return 'At League / Endgame';
+  for (let i = 0; i < gymCount; i++) {
+    if (scaledLv === caps[i]) return 'At Gym ' + (i + 1);
+    if (scaledLv > caps[i] && scaledLv < caps[i + 1]) {
+      return i + 1 < gymCount ? ('After Gym ' + (i + 1) + ' / Before Gym ' + (i + 2)) : ('After Gym ' + (i + 1) + ' / Before League');
+    }
+  }
+  return 'At League / Endgame';
+}
+const BST_EXAMPLES = [
+  [195, 'Caterpie / Sunkern'],
+  [250, 'Magikarp / Zigzagoon'],
+  [280, 'Ralts / Gastly'],
+  [310, 'Charmander / Bulbasaur'],
+  [350, 'Ivysaur / Bagon'],
+  [370, 'Eevee / Vulpix'],
+  [405, 'Wartortle / Haunter'],
+  [420, 'Gabite / Kadabra'],
+  [440, 'Zweilous / Murkrow'],
+  [460, 'Scyther / Absol'],
+  [490, 'Rhydon / Miltank'],
+  [510, 'Aerodactyl / Gengar'],
+  [525, 'Lucario / Milotic'],
+  [540, 'Gyarados / Snorlax'],
+  [555, 'Arcanine / Lapras'],
+  [570, 'Volcarona / Togekiss'],
+  [585, 'Archeops / Florges'],
+  [600, 'Dragonite / Garchomp'],
+  [615, 'Slaking / Regigigas'],
+  [680, 'Mewtwo / Rayquaza'],
+];
+function bstExampleFor(bst) {
+  if (!bst || bst <= 0) return 'Any';
+  if (bst >= 9999) return 'Dragonite / Mewtwo';
+  let best = BST_EXAMPLES[0], bestDiff = Math.abs(bst - best[0]);
+  for (const entry of BST_EXAMPLES) {
+    const d = Math.abs(bst - entry[0]);
+    if (d < bestDiff) { best = entry; bestDiff = d; }
+  }
+  return best[1];
+}
 function globalOverridesField(f) { return globalLevelsOn() && INDIVIDUAL_LEVEL_FIELDS.has(f.key); }
 function clearIndividualLevelFlags() { INDIVIDUAL_LEVEL_FLAGS.forEach(key => { S.values[key] = false; }); }
 
@@ -1077,17 +1134,21 @@ const SUBGROUPS = {
   trainermoves: {
     intro: true,
     blocks: [
-      { title: 'Moveset control & tuning', desc: 'Control both the early-game power ceiling and late-game floor for each trainer tier (including multi-hit effective power like Tachyon Cutter 50x2 = 100). Enable for Regular trainers too so early routes do not roll broken moves.',
-        info: 'For each enabled trainer tier, builds the pool of moves the Pokemon can learn at its level and picks 4 synergistic moves (STAB, ability, and stat biases).\n\nWhen "Moves grow with level and stage" is on, YAO enforces both a tight early-game power ceiling (e.g. ~64 BP at Lv 5, ~86 BP at Gym 1, counting all hits of multi-hit moves) and a rising late-game floor (~85 center at the Elite Four).\n\nEnable for Regular trainers as well if you want early route trainers to respect the power ceiling.',
-        movesetCurve: true,
+      { title: 'Better trainer movesets', desc: 'Build synergistic 4-move sets (STAB, ability, and stat biases) for each trainer tier you turn on.',
+        info: 'For each enabled trainer tier, builds the pool of moves the Pokemon can learn at its level and picks 4 synergistic moves (STAB, ability, and stat biases).',
+        tiers: ['betterBossTrainerMovesets', 'betterImportantTrainerMovesets', 'betterRegularTrainerMovesets'],
+        yaoTogglesTitle: 'Moveset tuning',
         yaoToggles: [
-          ['movesetsMatchStats', 'Match Physical, Special and Mixed stats', 'Physical attackers (Attack >= 1.25x Sp. Atk) stick to physical attacks, special attackers to special attacks, and mixed attackers keep both (when at least 2 matching moves exist).'],
-          ['movesetsDropWeakLate', 'Drop low-power moves in later stages', 'Removes weak filler moves below the active stage floor whenever at least 4 stronger attacks remain.'],
+          ['movesetsMatchStats', 'Match Physical, Special and Mixed stats', 'Physical attackers (Attack >= 1.25x Sp. Atk) stick to physical attacks, special attackers to special attacks, and mixed attackers keep both (when at least 2 matching moves exist). Ramps smoothly from the start level over +20 levels.'],
+          ['movesetsDropWeakLate', 'Drop low-power moves in later stages', 'Removes weak filler moves below the active stage floor whenever at least 4 stronger attacks remain. Ramps smoothly from the start level over +20 levels.'],
           ['movesetsAllowStatus', 'Allow status moves (max 2, min 2 attacks)', 'On: trainers can carry up to 2 status moves (e.g. Swords Dance, Spore) while always keeping at least 2 attacks. Off: attacking moves only whenever possible.'],
-        ],
-        tiers: ['betterBossTrainerMovesets', 'betterImportantTrainerMovesets', 'betterRegularTrainerMovesets'] },
+        ] },
+      { title: 'Power floor & ceiling curve', desc: 'Cap overpowered early moves (counting all hits of multi-hit & always-crit moves) and raise the late-game floor independently of Better movesets.',
+        info: 'Progressively interpolates attacking power across every level from early routes to the League (counting all hits of multi-hit moves like Triple Axel = 120 and always-crit moves x1.5), auto-scaled with your Overall level modifier.',
+        movesetCurve: true },
       { title: 'Held items', desc: 'Trainer Pokemon get a held item in battle (or a different one than before). Turn on the tiers you want, then narrow down what kind of items they may get.',
         tiers: ['randomizeHeldItemsForBossTrainerPokemon', 'randomizeHeldItemsForImportantTrainerPokemon', 'randomizeHeldItemsForRegularTrainerPokemon'],
+        extrasTitle: 'Item filters',
         extras: [
           ['consumableItemsOnlyForTrainerPokemon', 'Only items that are used up (berries and the like), never items that stay equipped.'],
           ['sensibleItemsOnlyForTrainerPokemon', 'Only items that suit the Pokemon, chosen from its species and moves instead of at random.'],
@@ -1121,7 +1182,7 @@ function renderSubgroups(g, rerender) {
       : h('h4', { text: block.title });
     const el = h('div', { class: 'subblock stack', style: { gap: '10px' } }, h('div', null, titleRow, h('div', { class: 'faint', style: { fontSize: '13px' }, text: block.desc })));
     if (block.movesetCurve) {
-      const curveBox = h('div', { class: 'stack', style: { gap: '6px' } });
+      const curveBox = h('div', { class: 'stack', style: { gap: '10px' } });
       const CURVE_MODES = [
         { value: 'off', label: 'Off' },
         { value: 'gentle', label: 'Gentle' },
@@ -1129,17 +1190,10 @@ function renderSubgroups(g, rerender) {
         { value: 'challenging', label: 'Challenging' },
         { value: 'custom', label: 'Custom' },
       ];
-      const CURVE_DESC = {
-        off: 'Off: no power ceiling or floor curve; trainers pick freely from any move they can learn at their level.',
-        gentle: 'Gentle: tight early ceiling (58 BP at Lv 5, ~78 at Gym 1, 130 at League) and softer floor (20 -> 55). Multi-hit moves count all hits.',
-        balanced: 'Balanced (recommended): fair early ceiling (64 BP at Lv 5, ~86 at Gym 1, 155 at League) and steady late floor (25 -> 65). Multi-hit moves count all hits.',
-        challenging: 'Challenging: higher ceiling (75 BP at Lv 5, ~98 at Gym 1, 165 at League) and tougher floor (35 -> 75). Multi-hit moves count all hits.',
-        custom: 'Custom: set your own early/late power ceiling and floor (counting all hits of multi-hit moves like 50x2 = 100).',
-      };
-      const CURVE_SCOPE_MODES = [
-        { value: 'all', label: 'All trainers' },
-        { value: 'bosses_important', label: 'Bosses & important' },
-        { value: 'follow_better_movesets', label: 'Follow Better movesets' },
+      const CURVE_TIERS = [
+        ['movesetCurveBoss', 'Boss', 'Apply the power ceiling & floor curve to Gym Leaders, Kahunas, team leaders, Elite Four and Champions.'],
+        ['movesetCurveImportant', 'Important', 'Apply the power ceiling & floor curve to rivals, admins, and key story battles.'],
+        ['movesetCurveRegular', 'Regular', 'Apply the power ceiling & floor curve to every other route and building trainer.'],
       ];
       const curveBounds = (cm) => {
         if (cm === 'gentle') return [58, 130, 20, 55];
@@ -1149,7 +1203,6 @@ function renderSubgroups(g, rerender) {
       };
       const drawCurve = () => {
         const cm = S.yao.incrementalMovesets === false ? 'off' : (S.yao.movesetCurveMode || 'balanced');
-        const sc = S.yao.movesetCurveScope || 'all';
         const [eC, lC, eF, lF] = curveBounds(cm);
         const caps = vanillaHardCapsGlobal();
         const g1Lv = caps[0] || 14;
@@ -1202,28 +1255,27 @@ function renderSubgroups(g, rerender) {
             S.yao.movesetCustomCurve = presetStagesFor(preset);
             persist(); drawCurve();
           };
-          const rowGrid = { display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 32px', gap: '8px', alignItems: 'center' };
+          const rowGrid = { display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 32px', gap: '8px', alignItems: 'center' };
           const hdr = h('div', { style: rowGrid },
-            h('span', { class: 'faint', style: { fontSize: '11.5px' }, text: 'Base Lv' }),
+            h('span', { class: 'faint', style: { fontSize: '11.5px' }, text: 'Level' }),
             h('span', { class: 'faint', style: { fontSize: '11.5px' }, text: 'Min BP (floor)' }),
             h('span', { class: 'faint', style: { fontSize: '11.5px' }, text: 'Max BP (ceiling)' }),
             h('span'));
           const rows = stages.map((st, idx) => {
+            const sLv = scaleLevelGlobal(st.level);
             const lvInp = h('input', {
-              type: 'number', min: 1, max: 100, value: st.level,
-              style: { width: '64px', padding: '5px 7px' },
+              type: 'number', min: 1, max: 100, value: sLv,
+              style: { width: '68px', padding: '5px 7px' },
               onchange: () => {
-                st.level = clamp(parseInt(lvInp.value, 10) || st.level, 1, 100);
+                const entered = clamp(parseInt(lvInp.value, 10) || sLv, 1, 100);
+                st.level = unscaleLevelGlobal(entered);
                 stages.sort((a, b) => a.level - b.level);
                 persist(); drawCurve();
               },
             });
-            const sLv = scaleLevelGlobal(st.level);
             const lvCell = h('div', { class: 'row', style: { gap: '6px', alignItems: 'center' } },
               lvInp,
-              globalLevelsOn() && sLv !== st.level
-                ? h('span', { class: 'faint', style: { fontSize: '11.5px', fontFamily: 'var(--mono)' }, 'data-no-i18n': true, text: '-> Lv ' + sLv })
-                : null);
+              h('span', { class: 'faint', style: { fontSize: '11.5px' }, 'data-no-i18n': true, text: gymContextLabel(sLv) }));
             const flrInp = h('input', {
               type: 'number', min: 0, max: 200, step: 5, value: st.floor,
               style: { width: '100%', padding: '5px 7px' },
@@ -1242,23 +1294,24 @@ function renderSubgroups(g, rerender) {
               },
             });
             const delBtn = stages.length > 2
-              ? h('button', { type: 'button', class: 'chip', style: { padding: '4px 8px' }, title: 'Remove stage', text: '×', onclick: () => { stages.splice(idx, 1); persist(); drawCurve(); } })
+              ? h('button', { type: 'button', class: 'btn', style: { padding: '4px 0', width: '32px', textAlign: 'center' }, title: 'Remove stage', text: '×', onclick: () => { stages.splice(idx, 1); persist(); drawCurve(); } })
               : h('span');
             return h('div', { style: rowGrid }, lvCell, flrInp, ceilInp, delBtn);
           });
-          const addBtn = stages.length < 8
-            ? h('button', {
-              type: 'button', class: 'chip', text: '+ Add stage',
-              onclick: () => {
-                const last = stages[stages.length - 1] || { level: 50, floor: 60, ceiling: 150 };
-                const prev = stages[stages.length - 2] || { level: 25, floor: 40, ceiling: 90 };
-                const midLv = Math.min(100, Math.max(prev.level + 1, Math.round((prev.level + last.level) / 2)));
-                stages.push({ level: midLv === last.level ? Math.min(100, last.level + 5) : midLv, floor: Math.round((prev.floor + last.floor) / 2), ceiling: Math.round((prev.ceiling + last.ceiling) / 2) });
-                stages.sort((a, b) => a.level - b.level);
-                persist(); drawCurve();
-              },
-            })
-            : null;
+          const addBtn = h('button', {
+            type: 'button', class: 'btn', text: '+ Add stage',
+            disabled: stages.length >= 8,
+            style: { marginLeft: 'auto', padding: '5px 10px', fontSize: '12.5px' },
+            onclick: () => {
+              if (stages.length >= 8) return;
+              const last = stages[stages.length - 1] || { level: 50, floor: 60, ceiling: 150 };
+              const prev = stages[stages.length - 2] || { level: 25, floor: 40, ceiling: 90 };
+              const midLv = Math.min(100, Math.max(prev.level + 1, Math.round((prev.level + last.level) / 2)));
+              stages.push({ level: midLv === last.level ? Math.min(100, last.level + 5) : midLv, floor: Math.round((prev.floor + last.floor) / 2), ceiling: Math.round((prev.ceiling + last.ceiling) / 2) });
+              stages.sort((a, b) => a.level - b.level);
+              persist(); drawCurve();
+            },
+          });
           customEl = h('div', {
             class: 'stack',
             style: { gap: '8px', padding: '10px 12px', border: '1px solid var(--border)', borderRadius: '10px', background: 'var(--bg-soft, rgba(255,255,255,0.02))' }
@@ -1272,15 +1325,25 @@ function renderSubgroups(g, rerender) {
             hdr,
             ...rows);
         }
-        const scopeRow = cm === 'off' ? null : h('div', { class: 'opt', style: { marginTop: '4px' } },
-          h('div', { class: 'name' },
-            h('span', { class: 't', text: 'Apply power curve to' }),
-            infoButton('Choose whether the progressive power ceiling & floor curve protects All trainers (recommended, independent of Better movesets), Bosses & important trainers only, or only tiers enabled under Better movesets.', 'options/difficulty.html')),
-          segControl(CURVE_SCOPE_MODES, sc, (v) => { S.yao.movesetCurveScope = v; persist(); drawCurve(); }, false));
+        let tierSection = null;
+        if (cm !== 'off') {
+          const cells = CURVE_TIERS.map(([k, lbl, tip]) => {
+            const checked = S.yao[k] !== false;
+            const inp = h('input', { type: 'checkbox', 'aria-label': 'Power curve for ' + lbl + ' trainers' });
+            inp.checked = checked;
+            inp.addEventListener('change', () => { S.yao[k] = inp.checked; persist(); drawCurve(); });
+            return h('div', { class: 'tier-cell' + (checked ? ' on' : '') },
+              h('div', { class: 'name' }, h('span', { class: 't', text: lbl }), infoButton(tip, 'options/difficulty.html')),
+              h('label', { class: 'switch' }, inp, h('span', { class: 'track' }), h('span', { class: 'thumb' })));
+          });
+          const onFor = CURVE_TIERS.filter(([k]) => S.yao[k] !== false).map(([, lbl]) => lbl);
+          tierSection = h('div', { class: 'stack', style: { gap: '8px' } },
+            h('div', { class: 'subblock-divider' }),
+            h('div', { class: 'subblock-label', text: 'Apply power curve to' }),
+            h('div', { class: 'tier-row' }, ...cells),
+            h('div', { class: 'now' + (onFor.length ? ' on' : ''), text: onFor.length ? 'On for: ' + onFor.join(', ') + ' trainers.' : 'Off: no trainer tier is capped.' }));
+        }
         curveBox.replaceChildren(
-          h('div', { class: 'name' },
-            h('span', { class: 't', text: 'Power floor & ceiling curve' }),
-            infoButton('Progressively interpolates attacking power across every level from early routes to Lv 50+ (counting all hits of multi-hit moves like Triple Axel = 120 and always-crit moves x1.5), auto-scaled with your Overall level modifier.', 'options/difficulty.html')),
           segControl(CURVE_MODES, cm, (v) => {
             S.yao.movesetCurveMode = v;
             S.yao.incrementalMovesets = (v !== 'off');
@@ -1288,81 +1351,30 @@ function renderSubgroups(g, rerender) {
             updateSideCounts();
             drawCurve();
           }, false),
-          h('div', { class: 'muted', style: { fontSize: '13px' }, text: cm === 'off' ? CURVE_DESC.off : 'Smoothly interpolates floor and ceiling across every single level (auto-scaled with your Overall level modifier):' }),
+          h('div', { class: 'muted', style: { fontSize: '12.5px' }, text: cm === 'off' ? 'Off: no power ceiling or floor curve; trainers pick freely from any move they can learn.' : 'Smoothly interpolates floor and ceiling across every single level:' }),
           milestonePills,
-          scopeRow,
-          customEl);
+          customEl,
+          tierSection);
       };
       drawCurve();
       el.append(curveBox);
-    }
-    if (block.yaoToggles) {
-      const START_KEYS = {
-        movesetsMatchStats: ['movesetsMatchStatsStartGym', 3],
-        movesetsDropWeakLate: ['movesetsDropWeakStartGym', 3],
-      };
-      const GYM_OPTS = [
-        [0, 'From start'],
-        [1, 'Gym 1'],
-        [2, 'Gym 2'],
-        [3, 'Gym 3 (recommended)'],
-        [4, 'Gym 4'],
-        [5, 'Gym 5'],
-        [6, 'Gym 6'],
-      ];
-      for (const [key, label, tip] of block.yaoToggles) {
-        const wrap = h('div', { class: 'stack', style: { gap: '4px' } });
-        const drawToggle = () => {
-          const on = S.yao[key] !== false;
-          const i = h('input', { type: 'checkbox', 'aria-label': label }); i.checked = on;
-          i.addEventListener('change', () => { S.yao[key] = i.checked; persist(); updateSideCounts(); drawToggle(); });
-          let startRow = null;
-          if (on && START_KEYS[key]) {
-            const [sKey, defGym] = START_KEYS[key];
-            const curGym = clamp(parseInt(S.yao[sKey] ?? defGym, 10) || 0, 0, 6);
-            const sel = h('select', {
-              style: { padding: '4px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-2, #121526)', color: 'var(--text)', fontSize: '12.5px' },
-            }, ...GYM_OPTS.map(([val, lbl]) => {
-              const o = h('option', { value: String(val), text: lbl });
-              if (val === curGym) o.selected = true;
-              return o;
-            }));
-            const hint = h('span', { class: 'faint', style: { fontSize: '12px' }, 'data-no-i18n': true });
-            const updHint = (gIdx) => {
-              const bLv = gymMilestoneBaseLevel(gIdx);
-              const s1 = scaleLevelGlobal(bLv), s2 = scaleLevelGlobal(Math.min(100, bLv + 20));
-              hint.textContent = 'Lv ' + s1 + ' -> full by Lv ' + s2;
-            };
-            updHint(curGym);
-            sel.addEventListener('change', () => {
-              const v = clamp(parseInt(sel.value, 10) || 0, 0, 6);
-              S.yao[sKey] = v; updHint(v); persist();
-            });
-            startRow = h('div', { class: 'row wrap', style: { gap: '8px', alignItems: 'center', paddingLeft: '12px', paddingBottom: '4px' } },
-              h('span', { class: 'muted', style: { fontSize: '12.5px' }, text: 'Starts scaling at' }), sel, hint);
-          }
-          wrap.replaceChildren(
-            h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: label }), infoButton(tip, 'options/difficulty.html')), h('label', { class: 'switch' }, i, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
-            startRow);
-        };
-        drawToggle();
-        el.append(wrap);
-      }
     }
     if (block.tiers) {
       const fields = block.tiers.map(fieldByKey);
       const cells = fields.map((f, i) => {
         if (!f) return null;
+        const checked = !!S.values[f.key];
         const input = h('input', { type: 'checkbox', 'aria-label': block.title + ' for ' + tierNames[i] + ' trainers' });
-        input.checked = !!S.values[f.key];
+        input.checked = checked;
         input.addEventListener('change', () => setVal(f.key, input.checked, rerender));
-        return h('div', { class: 'tier-cell' }, h('div', { class: 'name' }, h('span', { class: 't', text: tierNames[i] }), infoButton(f.tooltip, wikiForKey(f.key))), h('label', { class: 'switch' }, input, h('span', { class: 'track' }), h('span', { class: 'thumb' })));
+        return h('div', { class: 'tier-cell' + (checked ? ' on' : '') }, h('div', { class: 'name' }, h('span', { class: 't', text: tierNames[i] }), infoButton(f.tooltip, wikiForKey(f.key))), h('label', { class: 'switch' }, input, h('span', { class: 'track' }), h('span', { class: 'thumb' })));
       });
       el.append(h('div', { class: 'tier-row' }, ...cells));
       const onFor = fields.map((f, i) => (f && S.values[f.key] ? tierNames[i] : null)).filter(Boolean);
       el.append(h('div', { class: 'now' + (onFor.length ? ' on' : ''), text: onFor.length ? 'On for: ' + onFor.join(', ') + ' trainers.' : 'Off: nobody is changed.' }));
       if (block.extras) {
         const anyOn = fields.some((f) => f && S.values[f.key]);
+        if (block.extrasTitle) el.append(h('div', { class: 'subblock-divider' }), h('div', { class: 'subblock-label', text: block.extrasTitle }));
         const extras = block.extras.map(([k, text]) => {
           const f = fieldByKey(k); if (!f) return null;
           const input = h('input', { type: 'checkbox', 'aria-label': f.label || k, disabled: !anyOn });
@@ -1372,7 +1384,55 @@ function renderSubgroups(g, rerender) {
         });
         el.append(h('div', { class: 'stack', style: { gap: '2px' } }, ...extras));
       }
-    } else {
+    }
+    if (block.yaoToggles) {
+      if (block.yaoTogglesTitle) el.append(h('div', { class: 'subblock-divider' }), h('div', { class: 'subblock-label', text: block.yaoTogglesTitle }));
+      const START_KEYS = {
+        movesetsMatchStats: ['movesetsMatchStatsStartLevel', 26],
+        movesetsDropWeakLate: ['movesetsDropWeakStartLevel', 26],
+      };
+      for (const [key, label, tip] of block.yaoToggles) {
+        const wrap = h('div', { class: 'stack', style: { gap: '4px' } });
+        const drawToggle = () => {
+          const on = S.yao[key] !== false;
+          const i = h('input', { type: 'checkbox', 'aria-label': label }); i.checked = on;
+          i.addEventListener('change', () => { S.yao[key] = i.checked; persist(); updateSideCounts(); drawToggle(); });
+          let startRow = null;
+          if (on && START_KEYS[key]) {
+            const [sKey, defBase] = START_KEYS[key];
+            const curBase = clamp(parseInt(S.yao[sKey] ?? defBase, 10) || defBase, 1, 100);
+            const curScaled = scaleLevelGlobal(curBase);
+            const inp = h('input', {
+              type: 'number', min: 1, max: 100, value: curScaled,
+              style: { width: '68px', padding: '4px 8px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-2, #121526)', color: 'var(--text)', fontFamily: 'var(--mono)' },
+            });
+            const hint = h('span', { class: 'faint', style: { fontSize: '12px' }, 'data-no-i18n': true });
+            const updHint = (scaledLv) => {
+              const bLv = unscaleLevelGlobal(scaledLv);
+              const fullLv = scaleLevelGlobal(Math.min(100, bLv + 20));
+              const ctx = gymContextLabel(scaledLv);
+              hint.textContent = ctx + ' · full by Lv ' + fullLv;
+            };
+            updHint(curScaled);
+            inp.addEventListener('change', () => {
+              const sVal = clamp(parseInt(inp.value, 10) || curScaled, 1, 100);
+              inp.value = sVal;
+              S.yao[sKey] = unscaleLevelGlobal(sVal);
+              updHint(sVal);
+              persist();
+            });
+            startRow = h('div', { class: 'row wrap', style: { gap: '8px', alignItems: 'center', paddingLeft: '12px', paddingBottom: '4px' } },
+              h('span', { class: 'muted', style: { fontSize: '12.5px' }, text: 'Starts scaling at Lv' }), inp, hint);
+          }
+          wrap.replaceChildren(
+            h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: label }), infoButton(tip, 'options/difficulty.html')), h('label', { class: 'switch' }, i, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
+            startRow);
+        };
+        drawToggle();
+        el.append(wrap);
+      }
+    }
+    if (!block.tiers && !block.movesetCurve && !block.yaoToggles) {
       const parts = (block.keys || []).map(fieldByKey).filter(Boolean).map((f) => renderField(f, '', rerender));
       el.append(h('div', { class: 'stack', style: { gap: '2px' } }, ...parts));
     }
@@ -2626,12 +2686,32 @@ function buildYaoCards() {
       }
       return y.incrementalDifficultyBands;
     };
-    const descFor = (mode) => {
-      if (mode === 'off') return 'Off: Pokemon strength is not gated by route or trainer level.';
-      if (mode === 'gentle') return 'Gentle: Smooth early-game ramp (max BST 370 up to ' + fmtScaledLv(12) + ', 440 up to ' + fmtScaledLv(22) + ', 510 up to ' + fmtScaledLv(34) + ', 570 up to ' + fmtScaledLv(44) + '). No early Legendaries, Mythicals, or strong single-stage monsters like Aerodactyl; Legendaries unlock after ' + fmtScaledLv(44) + '.';
-      if (mode === 'standard') return 'Balanced (recommended): Keeps early routes fair (max BST 420 up to ' + fmtScaledLv(12) + ', 490 up to ' + fmtScaledLv(22) + ', 555 up to ' + fmtScaledLv(32) + ', 610 up to ' + fmtScaledLv(42) + ') with no early Legendaries/Mythicals, ramping cleanly into full threats by mid-to-late game.';
-      if (mode === 'hard') return 'Challenging: Blocks early Legendaries/Mythicals and raises both the BST ceiling (460 up to ' + fmtScaledLv(10) + ' / 525 up to ' + fmtScaledLv(20) + ' / 585 up to ' + fmtScaledLv(30) + ' / 630 up to ' + fmtScaledLv(42) + ' / uncapped) and minimum BST floor as levels climb.';
-      return 'Custom: Define your own base-level bands (automatically scaled by your Overall level modifier), minimum/maximum BST limits, and when Legendaries or Ultra Beasts unlock.';
+    const LEG_LABELS = { none: 'Blocked', no_strong: 'No strong', all: 'All' };
+    const GYM_STAGE_NAMES = ['1st Gym', '2nd Gym', '3rd Gym', '4th Gym', 'After 4th Gym'];
+    const renderStageSummary = (bands, isPreset) => {
+      const rows = bands.map((b, idx) => {
+        const sLv = scaleLevelGlobal(b.maxLevel);
+        const stageLbl = isPreset
+          ? (idx < 4 ? (GYM_STAGE_NAMES[idx] + ' (up to Lv ' + sLv + ')') : ('After 4th Gym (Lv ' + (scaleLevelGlobal(bands[3].maxLevel) + 1) + '+)'))
+          : (b.maxLevel >= 100 ? ('Final stage (up to Lv 100)') : ('Up to Lv ' + sLv + ' (' + gymContextLabel(sLv) + ')'));
+        const bstStr = b.maxBst >= 9999
+          ? (b.minBst > 0 ? (b.minBst + '+ uncapped') : 'Uncapped')
+          : ((b.minBst > 0 ? b.minBst : 0) + '–' + b.maxBst + ' BST');
+        const exMin = b.minBst > 0 ? ('Min: ' + bstExampleFor(b.minBst)) : 'Min: Any';
+        const exMax = b.maxBst >= 9999 ? 'Max: Any (Dragonite / Mewtwo)' : ('Max: ' + bstExampleFor(b.maxBst));
+        return h('div', { class: 'stage-row', 'data-no-i18n': true },
+          h('strong', { style: { color: 'var(--text)' }, text: stageLbl }),
+          h('span', { style: { color: 'var(--cyan)', fontFamily: 'var(--mono)' }, text: bstStr }),
+          h('span', { class: 'faint', text: LEG_LABELS[b.legendaries] || 'Blocked' }),
+          h('span', { class: 'muted', style: { fontSize: '12px' }, text: exMin + ' · ' + exMax }));
+      });
+      return h('div', { class: 'stage-table' },
+        h('div', { class: 'stage-row hdr' },
+          h('span', { text: 'Stage' }),
+          h('span', { text: 'BST Range' }),
+          h('span', { text: 'Legendaries' }),
+          h('span', { text: 'Examples (Min / Max)' })),
+        ...rows);
     };
     const draw = () => {
       const mode = y.incrementalDifficulty || 'off';
@@ -2642,8 +2722,12 @@ function buildYaoCards() {
           save();
           draw();
         }, false),
-        h('div', { class: 'muted', style: { fontSize: '13.5px' }, 'data-no-i18n': true, text: descFor(mode) }),
       ];
+      if (mode === 'off') {
+        nodes.push(h('div', { class: 'muted', style: { fontSize: '13.5px' }, text: 'Off: Pokemon strength is not gated by route or trainer level.' }));
+      } else if (mode !== 'custom') {
+        nodes.push(renderStageSummary(PRESET_BANDS[mode] || PRESET_BANDS.standard, true));
+      }
       if (mode === 'custom') {
         const bands = ensureBands();
         const headerRow = h('div', {
@@ -2656,11 +2740,13 @@ function buildYaoCards() {
           h('span', { text: '' }),
         );
         const rows = bands.map((b, idx) => {
+          const sLv = scaleLevelGlobal(b.maxLevel);
           const lvlIn = h('input', {
-            type: 'number', min: 1, max: 100, value: b.maxLevel,
+            type: 'number', min: 1, max: 100, value: sLv,
             style: { width: '100%', padding: '6px 8px' },
             onchange: (e) => {
-              b.maxLevel = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 1));
+              const entered = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || sLv));
+              b.maxLevel = unscaleLevelGlobal(entered);
               bands.sort((a, c) => a.maxLevel - c.maxLevel);
               save();
               draw();
@@ -2694,7 +2780,7 @@ function buildYaoCards() {
           });
           const legSel = h('select', {
             style: { width: '100%', padding: '6px 8px' },
-            onchange: (e) => { b.legendaries = e.target.value; save(); },
+            onchange: (e) => { b.legendaries = e.target.value; save(); draw(); },
           },
             h('option', { value: 'none', text: 'Blocked' }),
             h('option', { value: 'no_strong', text: 'No strong' }),
@@ -2737,7 +2823,8 @@ function buildYaoCards() {
             headerRow,
             ...rows,
             h('div', { class: 'muted', style: { fontSize: '12px' }, text: 'Leave Max BST empty for uncapped. Bands are matched from lowest level upward.' }),
-          )
+          ),
+          renderStageSummary(bands, false)
         );
       }
       if (mode !== 'off') {

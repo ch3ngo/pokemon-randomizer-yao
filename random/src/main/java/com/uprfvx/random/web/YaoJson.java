@@ -150,20 +150,32 @@ final class YaoJson {
         if (in.has("starterReroll")) {
             yao.setStarterReroll(in.integer("starterReroll", 0));
         }
-        if (in.has("movesetCurveScope")) {
-            yao.setMovesetCurveScope(in.string("movesetCurveScope", "all"));
+        if (in.has("movesetCurveBoss")) {
+            yao.setMovesetCurveBoss(in.bool("movesetCurveBoss", true));
+        }
+        if (in.has("movesetCurveImportant")) {
+            yao.setMovesetCurveImportant(in.bool("movesetCurveImportant", true));
+        }
+        if (in.has("movesetCurveRegular")) {
+            yao.setMovesetCurveRegular(in.bool("movesetCurveRegular", true));
+        }
+        if (in.has("movesetCurveScope") && !in.has("movesetCurveRegular")) {
+            String sc = in.string("movesetCurveScope", "all").trim().toLowerCase(Locale.ROOT);
+            if (sc.equals("bosses_important") || sc.equals("bosses") || sc.equals("important")) {
+                yao.setMovesetCurveRegular(false);
+            }
         }
         if (in.has("movesetsMatchStats")) {
             yao.setMovesetsMatchStats(in.bool("movesetsMatchStats", true));
         }
-        if (in.has("movesetsMatchStatsStartGym")) {
-            yao.setMovesetsMatchStatsStartGym(in.integer("movesetsMatchStatsStartGym", 3));
+        if (in.has("movesetsMatchStatsStartLevel")) {
+            yao.setMovesetsMatchStatsStartLevel(in.integer("movesetsMatchStatsStartLevel", 26));
         }
         if (in.has("movesetsDropWeakLate")) {
             yao.setMovesetsDropWeakLate(in.bool("movesetsDropWeakLate", true));
         }
-        if (in.has("movesetsDropWeakStartGym")) {
-            yao.setMovesetsDropWeakStartGym(in.integer("movesetsDropWeakStartGym", 3));
+        if (in.has("movesetsDropWeakStartLevel")) {
+            yao.setMovesetsDropWeakStartLevel(in.integer("movesetsDropWeakStartLevel", 26));
         }
         if (in.has("movesetsAllowStatus")) {
             yao.setMovesetsAllowStatus(in.bool("movesetsAllowStatus", true));
@@ -422,11 +434,13 @@ final class YaoJson {
         out.put("excludedMovesLearnsets", new ArrayList<>(yao.getExcludedMovesLearnsets()));
         out.put("independentSectionSeeds", yao.isIndependentSectionSeeds());
         out.put("starterReroll", yao.getStarterReroll());
-        out.put("movesetCurveScope", yao.getMovesetCurveScope().name().toLowerCase(Locale.ROOT));
+        out.put("movesetCurveBoss", yao.isMovesetCurveBoss());
+        out.put("movesetCurveImportant", yao.isMovesetCurveImportant());
+        out.put("movesetCurveRegular", yao.isMovesetCurveRegular());
         out.put("movesetsMatchStats", yao.isMovesetsMatchStats());
-        out.put("movesetsMatchStatsStartGym", yao.getMovesetsMatchStatsStartGym());
+        out.put("movesetsMatchStatsStartLevel", yao.getMovesetsMatchStatsStartLevel());
         out.put("movesetsDropWeakLate", yao.isMovesetsDropWeakLate());
-        out.put("movesetsDropWeakStartGym", yao.getMovesetsDropWeakStartGym());
+        out.put("movesetsDropWeakStartLevel", yao.getMovesetsDropWeakStartLevel());
         out.put("movesetsAllowStatus", yao.isMovesetsAllowStatus());
         out.put("shinyPercent", yao.getShinyChancePercent());
         out.put("locke", yao.getLockeMode().name().toLowerCase(Locale.ROOT));

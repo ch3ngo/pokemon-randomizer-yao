@@ -68,7 +68,7 @@ public class TrainerMovesetRandomizer extends Randomizer {
                 // level and the trainer's tier, see TrainerMoveProgression.
                 TrainerGroups.Group tier = TrainerGroups.tierOf(t, romHandler.generationOfPokemon(),
                         romHandler.getROMType());
-                if (incremental) {
+                if (incremental && settings.getYaoSettings().isMovesetCurveEnabledFor(t.isBoss(), t.isImportant(), t.isRegular())) {
                     var yao = settings.getYaoSettings();
                     int progLevel = com.uprfvx.random.yao.GlobalLevelModifier.unscale(tp.getLevel(), yao);
                     movesAtLevel = TrainerMoveProgression.narrow(movesAtLevel, progLevel, tier,
@@ -334,12 +334,24 @@ public class TrainerMovesetRandomizer extends Randomizer {
      * Added for YAO (17/12/2026): if a Pokemon's entire randomized learnset at low level exceeded the
      * power ceiling (so narrow() had to keep overpowered moves), replace them with legal moves within ceiling.
      */
+    private static double effectiveCeilingFor(int progLevel, TrainerGroups.Group tier,
+                                              com.uprfvx.random.yao.YaoSettings yao) {
+        if (yao.getMovesetCurveMode() == com.uprfvx.random.yao.YaoSettings.MovesetCurveMode.CUSTOM
+                && yao.hasCustomMovesetCurve()) {
+            double bonus = tier == TrainerGroups.Group.LEAGUE ? 10
+                    : tier == TrainerGroups.Group.EVIL_BOSSES || tier == TrainerGroups.Group.OTHER_BOSSES ? 6
+                    : tier == TrainerGroups.Group.GYM_LEADERS ? 4 : 0;
+            return Math.min(250.0, TrainerMoveProgression.interpolateCustomCurve(progLevel, yao.getMovesetCustomCurve(), true) + bonus);
+        }
+        return TrainerMoveProgression.powerCeiling(progLevel, tier,
+                yao.getMovesetCurveMode(), yao.getMovesetEarlyCeiling(), yao.getMovesetLateCeiling());
+    }
+
     private List<Move> ensureMovesWithinCeiling(List<Move> pool, TrainerPokemon tp,
                                                 TrainerGroups.Group tier,
                                                 com.uprfvx.random.yao.YaoSettings yao) {
         int progLevel = com.uprfvx.random.yao.GlobalLevelModifier.unscale(tp.getLevel(), yao);
-        double ceiling = TrainerMoveProgression.powerCeiling(progLevel, tier,
-                yao.getMovesetCurveMode(), yao.getMovesetEarlyCeiling(), yao.getMovesetLateCeiling());
+        double ceiling = effectiveCeilingFor(progLevel, tier, yao);
         boolean hasOverpowered = false;
         int legalAttacks = 0;
         for (Move m : pool) {
@@ -387,12 +399,7 @@ public class TrainerMovesetRandomizer extends Randomizer {
             if (alreadyProcessed) {
                 continue;
             }
-            com.uprfvx.random.yao.YaoSettings.MovesetCurveScope scope = yao.getMovesetCurveScope();
-            if (scope == com.uprfvx.random.yao.YaoSettings.MovesetCurveScope.FOLLOW_BETTER_MOVESETS) {
-                continue;
-            }
-            if (scope == com.uprfvx.random.yao.YaoSettings.MovesetCurveScope.BOSSES_IMPORTANT
-                    && !t.isBoss() && !t.isImportant()) {
+            if (!yao.isMovesetCurveEnabledFor(t.isBoss(), t.isImportant(), t.isRegular())) {
                 continue;
             }
             TrainerGroups.Group tier = TrainerGroups.tierOf(t, romHandler.generationOfPokemon(), romHandler.getROMType());
@@ -400,8 +407,7 @@ public class TrainerMovesetRandomizer extends Randomizer {
 
             for (TrainerPokemon tp : t.getPokemon()) {
                 int progLevel = com.uprfvx.random.yao.GlobalLevelModifier.unscale(tp.getLevel(), yao);
-        double ceiling = TrainerMoveProgression.powerCeiling(progLevel, tier,
-                        yao.getMovesetCurveMode(), yao.getMovesetEarlyCeiling(), yao.getMovesetLateCeiling());
+                double ceiling = effectiveCeilingFor(progLevel, tier, yao);
 
                 int[] currentIds = resolveCurrentMoves(tp, romLearnsets);
                 boolean needsCap = false;

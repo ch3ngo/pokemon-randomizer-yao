@@ -239,9 +239,8 @@ public final class TrainerMoveProgression {
         }
         result.removeAll(tooStrong);
 
-        // 2. floor: incremental from chosen Gym milestone (default Gym 3) -> +3 Gyms (~20 levels),
-        // resolved from the loaded ROM's real Gym levels and evaluated on the unscaled progression level.
-        int dropStart = resolveGymMilestoneLevel(yao == null ? 3 : yao.getMovesetsDropWeakStartGym(), yao);
+        // 2. floor: incremental from chosen base level (default 26, around Gym 3; evaluated on unscaled progression level)
+        int dropStart = yao == null ? 26 : yao.getMovesetsDropWeakStartLevel();
         if (dropWeakLate && level >= dropStart) {
             double ramp = Math.max(0.25, Math.min(1.0, (level - dropStart + 5) / 25.0));
             double baseFloor = useCustomCurve
@@ -263,9 +262,9 @@ public final class TrainerMoveProgression {
             }
         }
 
-        // 3. right category: incremental from chosen Gym milestone (default Gym 3) -> full by +20 levels
-        // (starts matching extreme specialists at Gym N, reaches full 1.25/0.80 matching by Gym N + ~3)
-        int statStart = resolveGymMilestoneLevel(yao == null ? 3 : yao.getMovesetsMatchStatsStartGym(), yao);
+        // 3. right category: incremental from chosen base level (default 26, around Gym 3) -> full by +20 levels
+        // (starts matching extreme specialists at start level, reaches full 1.25/0.80 matching by +20 levels)
+        int statStart = yao == null ? 26 : yao.getMovesetsMatchStatsStartLevel();
         if (matchStats && level >= statStart) {
             double ramp = Math.max(0.0, Math.min(1.0, (level - statStart) / 20.0));
             double physThresh = 1.60 - 0.35 * ramp; // 1.60 -> 1.25
