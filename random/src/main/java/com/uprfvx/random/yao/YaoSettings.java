@@ -352,13 +352,21 @@ public class YaoSettings {
     private boolean independentSectionSeeds = true;
     private int starterReroll = 0;
     private boolean movesetsMatchStats = true;
+    /** 0 = start (Lv 5), 1..8 = Gym 1..8 milestone (default 3 = Gym 3). */
+    private int movesetsMatchStatsStartGym = 3;
     private boolean movesetsDropWeakLate = true;
+    /** 0 = start (Lv 5), 1..8 = Gym 1..8 milestone (default 3 = Gym 3). */
+    private int movesetsDropWeakStartGym = 3;
     private boolean movesetsAllowStatus = true;
 
     public boolean isMovesetsMatchStats() { return movesetsMatchStats; }
     public void setMovesetsMatchStats(boolean value) { movesetsMatchStats = value; }
+    public int getMovesetsMatchStatsStartGym() { return movesetsMatchStatsStartGym; }
+    public void setMovesetsMatchStatsStartGym(int gym) { movesetsMatchStatsStartGym = Math.max(0, Math.min(8, gym)); }
     public boolean isMovesetsDropWeakLate() { return movesetsDropWeakLate; }
     public void setMovesetsDropWeakLate(boolean value) { movesetsDropWeakLate = value; }
+    public int getMovesetsDropWeakStartGym() { return movesetsDropWeakStartGym; }
+    public void setMovesetsDropWeakStartGym(int gym) { movesetsDropWeakStartGym = Math.max(0, Math.min(8, gym)); }
     public boolean isMovesetsAllowStatus() { return movesetsAllowStatus; }
     public void setMovesetsAllowStatus(boolean value) { movesetsAllowStatus = value; }
 
@@ -709,12 +717,68 @@ public class YaoSettings {
         OFF, GENTLE, BALANCED, CHALLENGING, CUSTOM
     }
 
+    /** Added 19/12/2026: independent trainer scope for Power floor & ceiling curve. */
+    public enum MovesetCurveScope {
+        ALL, BOSSES_IMPORTANT, FOLLOW_BETTER_MOVESETS
+    }
+
+    /** Added 19/12/2026: editable power floor/ceiling milestone for Custom moveset curve. */
+    public record MovesetMilestone(int level, int floor, int ceiling) {
+        public static MovesetMilestone sanitize(int level, int floor, int ceiling) {
+            int lv = Math.max(1, Math.min(100, level));
+            int flr = Math.max(0, Math.min(200, floor));
+            int ceil = Math.max(Math.max(40, flr), Math.min(250, ceiling));
+            return new MovesetMilestone(lv, flr, ceil);
+        }
+    }
+
+    public static List<MovesetMilestone> defaultMovesetCurve() {
+        return List.of(
+                new MovesetMilestone(14, 28, 66),
+                new MovesetMilestone(26, 42, 88),
+                new MovesetMilestone(42, 58, 124),
+                new MovesetMilestone(60, 65, 155));
+    }
+
     private boolean incrementalMovesets = true;
     private MovesetCurveMode movesetCurveMode = MovesetCurveMode.BALANCED;
+    private MovesetCurveScope movesetCurveScope = MovesetCurveScope.ALL;
+    private final List<MovesetMilestone> movesetCustomCurve = new ArrayList<>();
     private int movesetEarlyCeiling = 64;
     private int movesetLateCeiling = 155;
     private int movesetEarlyFloor = 25;
     private int movesetLateFloor = 65;
+
+    public List<MovesetMilestone> getMovesetCustomCurve() {
+        return movesetCustomCurve.isEmpty() ? defaultMovesetCurve() : Collections.unmodifiableList(movesetCustomCurve);
+    }
+    public boolean hasCustomMovesetCurve() { return !movesetCustomCurve.isEmpty(); }
+    public void setMovesetCustomCurve(List<MovesetMilestone> curve) {
+        movesetCustomCurve.clear();
+        if (curve == null || curve.isEmpty()) return;
+        List<MovesetMilestone> clean = new ArrayList<>();
+        for (MovesetMilestone m : curve) {
+            if (m == null) continue;
+            clean.add(MovesetMilestone.sanitize(m.level(), m.floor(), m.ceiling()));
+            if (clean.size() >= 10) break;
+        }
+        clean.sort(java.util.Comparator.comparingInt(MovesetMilestone::level));
+        movesetCustomCurve.addAll(clean);
+    }
+
+    public MovesetCurveScope getMovesetCurveScope() { return movesetCurveScope; }
+    public void setMovesetCurveScope(MovesetCurveScope scope) {
+        this.movesetCurveScope = scope != null ? scope : MovesetCurveScope.ALL;
+    }
+    public void setMovesetCurveScope(String name) {
+        if (name == null || name.isBlank()) { this.movesetCurveScope = MovesetCurveScope.ALL; return; }
+        switch (name.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "all" -> this.movesetCurveScope = MovesetCurveScope.ALL;
+            case "bosses_important", "bosses", "important" -> this.movesetCurveScope = MovesetCurveScope.BOSSES_IMPORTANT;
+            case "follow_better_movesets", "follow" -> this.movesetCurveScope = MovesetCurveScope.FOLLOW_BETTER_MOVESETS;
+            default -> this.movesetCurveScope = MovesetCurveScope.ALL;
+        }
+    }
 
     public MovesetCurveMode getMovesetCurveMode() {
         return incrementalMovesets ? movesetCurveMode : MovesetCurveMode.OFF;
@@ -1636,6 +1700,8 @@ public class YaoSettings {
         copy.fullyEvolvedByLevel = fullyEvolvedByLevel;
         copy.incrementalMovesets = incrementalMovesets;
         copy.movesetCurveMode = movesetCurveMode;
+        copy.movesetCurveScope = movesetCurveScope;
+        copy.movesetCustomCurve.addAll(movesetCustomCurve);
         copy.movesetEarlyCeiling = movesetEarlyCeiling;
         copy.movesetLateCeiling = movesetLateCeiling;
         copy.movesetEarlyFloor = movesetEarlyFloor;
@@ -1673,7 +1739,9 @@ public class YaoSettings {
         copy.independentSectionSeeds = independentSectionSeeds;
         copy.starterReroll = starterReroll;
         copy.movesetsMatchStats = movesetsMatchStats;
+        copy.movesetsMatchStatsStartGym = movesetsMatchStatsStartGym;
         copy.movesetsDropWeakLate = movesetsDropWeakLate;
+        copy.movesetsDropWeakStartGym = movesetsDropWeakStartGym;
         copy.movesetsAllowStatus = movesetsAllowStatus;
         copy.hardLevelCaps = hardLevelCaps;
         copy.healingMovePp = healingMovePp;
@@ -1743,6 +1811,14 @@ public class YaoSettings {
             if (movesetCurveMode == MovesetCurveMode.CUSTOM) {
                 sb.append("moves.bounds=").append(movesetEarlyCeiling).append(':').append(movesetLateCeiling)
                         .append(':').append(movesetEarlyFloor).append(':').append(movesetLateFloor).append('\n');
+                if (!movesetCustomCurve.isEmpty()) {
+                    StringBuilder mb = new StringBuilder();
+                    for (MovesetMilestone m : movesetCustomCurve) {
+                        if (mb.length() > 0) mb.append(',');
+                        mb.append(m.level()).append(':').append(m.floor()).append(':').append(m.ceiling());
+                    }
+                    sb.append("moves.milestones=").append(mb).append('\n');
+                }
             }
         }
         if (trainerItemMode != TrainerItemMode.TIERED) {
@@ -1809,8 +1885,13 @@ public class YaoSettings {
         if (!excludedMovesLearnsets.isEmpty()) sb.append("exclude.moves.learnsets=").append(joinInts(excludedMovesLearnsets)).append('\n');
         if (!independentSectionSeeds) sb.append("seed.independent=0\n");
         if (starterReroll > 0) sb.append("starter.reroll=").append(starterReroll).append('\n');
+        if (movesetCurveScope != MovesetCurveScope.ALL) {
+            sb.append("moves.scope=").append(movesetCurveScope.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
+        }
         if (!movesetsMatchStats) sb.append("moves.matchstats=0\n");
+        if (movesetsMatchStatsStartGym != 3) sb.append("moves.matchstats.gym=").append(movesetsMatchStatsStartGym).append('\n');
         if (!movesetsDropWeakLate) sb.append("moves.dropweak=0\n");
+        if (movesetsDropWeakStartGym != 3) sb.append("moves.dropweak.gym=").append(movesetsDropWeakStartGym).append('\n');
         if (!movesetsAllowStatus) sb.append("moves.allowstatus=0\n");
         if (healingMovePp > 0) sb.append("moves.healing.pp=").append(healingMovePp).append('\n');
         if (tradeAnyPokemon) sb.append("trades.any=1\n");
@@ -2055,10 +2136,18 @@ public class YaoSettings {
             } else if (key.equals("starter.reroll")) {
                 Integer rr = parseInt(value);
                 if (rr != null) settings.setStarterReroll(rr);
+            } else if (key.equals("moves.scope")) {
+                settings.setMovesetCurveScope(value);
             } else if (key.equals("moves.matchstats")) {
                 settings.movesetsMatchStats = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
+            } else if (key.equals("moves.matchstats.gym")) {
+                Integer g = parseInt(value);
+                if (g != null) settings.setMovesetsMatchStatsStartGym(g);
             } else if (key.equals("moves.dropweak")) {
                 settings.movesetsDropWeakLate = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
+            } else if (key.equals("moves.dropweak.gym")) {
+                Integer g = parseInt(value);
+                if (g != null) settings.setMovesetsDropWeakStartGym(g);
             } else if (key.equals("moves.allowstatus")) {
                 settings.movesetsAllowStatus = !("0".equals(value.strip()) || "false".equalsIgnoreCase(value.strip()));
             } else if (key.equals("earlyteamcap")) {
@@ -2159,6 +2248,19 @@ public class YaoSettings {
                         settings.warnings.add("Ignored invalid moves.bounds \"" + value + "\".");
                     }
                 }
+            } else if (key.equals("moves.milestones")) {
+                List<MovesetMilestone> parsed = new ArrayList<>();
+                for (String tok : value.trim().split(",")) {
+                    String[] f = tok.trim().split(":");
+                    if (f.length == 3) {
+                        try {
+                            parsed.add(MovesetMilestone.sanitize(
+                                    Integer.parseInt(f[0].trim()), Integer.parseInt(f[1].trim()), Integer.parseInt(f[2].trim())));
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                }
+                if (!parsed.isEmpty()) settings.setMovesetCustomCurve(parsed);
             } else if (key.equals("trainer.items")) {
                 settings.setTrainerItemMode(value);
             } else if (key.equals("trainer.items.regular")) {

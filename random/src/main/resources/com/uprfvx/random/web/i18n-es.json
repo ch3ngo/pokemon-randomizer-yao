@@ -1371,5 +1371,15 @@
   "Enforce these hard caps in-game (unskippable)": "Aplicar estos level caps duros en el juego (no saltables)",
   "Remove native in-game hard level caps (unlock Lv 100)": "Eliminar los level caps duros nativos del juego (desbloquear Nv 100)",
   "In-game hard level caps (unskippable, auto-substituted in ROM):": "Level caps duros en el juego (no saltables, sustituidos en la ROM):",
-  "In-game hard level caps (used when Strict EXP level caps is enabled):": "Level caps duros en el juego (usados al activar Levelcaps estrictos):"
+  "In-game hard level caps (used when Strict EXP level caps is enabled):": "Level caps duros en el juego (usados al activar Levelcaps estrictos):",
+  "Apply power curve to": "Aplicar curva de potencia a",
+  "Follow Better movesets": "Seguir Mejores movesets",
+  "Starts scaling at": "Empieza a escalar desde",
+  "From start": "Desde el inicio",
+  "Gym 3 (recommended)": "Gimnasio 3 (recomendado)",
+  "Base Lv": "Nv base",
+  "Min BP (floor)": "Pot. mín.",
+  "Max BP (ceiling)": "Pot. máx.",
+  "+ Add stage": "+ Añadir fase",
+  "Smoothly interpolates floor and ceiling across every single level (auto-scaled with your Overall level modifier):": "Interpola suavemente mínimo y máximo en cada nivel (autoescalado con tu Modificador de nivel global):"
 }

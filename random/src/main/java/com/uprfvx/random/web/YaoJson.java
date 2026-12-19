@@ -150,11 +150,20 @@ final class YaoJson {
         if (in.has("starterReroll")) {
             yao.setStarterReroll(in.integer("starterReroll", 0));
         }
+        if (in.has("movesetCurveScope")) {
+            yao.setMovesetCurveScope(in.string("movesetCurveScope", "all"));
+        }
         if (in.has("movesetsMatchStats")) {
             yao.setMovesetsMatchStats(in.bool("movesetsMatchStats", true));
         }
+        if (in.has("movesetsMatchStatsStartGym")) {
+            yao.setMovesetsMatchStatsStartGym(in.integer("movesetsMatchStatsStartGym", 3));
+        }
         if (in.has("movesetsDropWeakLate")) {
             yao.setMovesetsDropWeakLate(in.bool("movesetsDropWeakLate", true));
+        }
+        if (in.has("movesetsDropWeakStartGym")) {
+            yao.setMovesetsDropWeakStartGym(in.integer("movesetsDropWeakStartGym", 3));
         }
         if (in.has("movesetsAllowStatus")) {
             yao.setMovesetsAllowStatus(in.bool("movesetsAllowStatus", true));
@@ -178,6 +187,18 @@ final class YaoJson {
         if (in.has("movesetLateCeiling")) yao.setMovesetLateCeiling(in.integer("movesetLateCeiling", 155));
         if (in.has("movesetEarlyFloor")) yao.setMovesetEarlyFloor(in.integer("movesetEarlyFloor", 25));
         if (in.has("movesetLateFloor")) yao.setMovesetLateFloor(in.integer("movesetLateFloor", 65));
+        if (in.has("movesetCustomCurve")) {
+            List<YaoSettings.MovesetMilestone> curve = new ArrayList<>();
+            for (Object entry : in.list("movesetCustomCurve")) {
+                if (entry instanceof Map<?, ?> mm) {
+                    int lv = mm.get("level") instanceof Number n ? n.intValue() : 14;
+                    int flr = mm.get("floor") instanceof Number n ? n.intValue() : 25;
+                    int ceil = mm.get("ceiling") instanceof Number n ? n.intValue() : 100;
+                    curve.add(YaoSettings.MovesetMilestone.sanitize(lv, flr, ceil));
+                }
+            }
+            if (!curve.isEmpty()) yao.setMovesetCustomCurve(curve);
+        }
         yao.setTrainerItemMode(in.string("trainerItems", "tiered"));
         yao.setRegularTrainersKeepItems(in.bool("regularTrainersKeepItems", false));
         for (Object id : in.list("protectedItems")) {
@@ -401,8 +422,11 @@ final class YaoJson {
         out.put("excludedMovesLearnsets", new ArrayList<>(yao.getExcludedMovesLearnsets()));
         out.put("independentSectionSeeds", yao.isIndependentSectionSeeds());
         out.put("starterReroll", yao.getStarterReroll());
+        out.put("movesetCurveScope", yao.getMovesetCurveScope().name().toLowerCase(Locale.ROOT));
         out.put("movesetsMatchStats", yao.isMovesetsMatchStats());
+        out.put("movesetsMatchStatsStartGym", yao.getMovesetsMatchStatsStartGym());
         out.put("movesetsDropWeakLate", yao.isMovesetsDropWeakLate());
+        out.put("movesetsDropWeakStartGym", yao.getMovesetsDropWeakStartGym());
         out.put("movesetsAllowStatus", yao.isMovesetsAllowStatus());
         out.put("shinyPercent", yao.getShinyChancePercent());
         out.put("locke", yao.getLockeMode().name().toLowerCase(Locale.ROOT));
@@ -413,6 +437,15 @@ final class YaoJson {
         out.put("movesetLateCeiling", yao.getMovesetLateCeiling());
         out.put("movesetEarlyFloor", yao.getMovesetEarlyFloor());
         out.put("movesetLateFloor", yao.getMovesetLateFloor());
+        List<Map<String, Object>> customCurve = new ArrayList<>();
+        for (YaoSettings.MovesetMilestone m : yao.getMovesetCustomCurve()) {
+            Map<String, Object> mm = new LinkedHashMap<>();
+            mm.put("level", m.level());
+            mm.put("floor", m.floor());
+            mm.put("ceiling", m.ceiling());
+            customCurve.add(mm);
+        }
+        out.put("movesetCustomCurve", customCurve);
         out.put("trainerItems", yao.getTrainerItemMode().name().toLowerCase(Locale.ROOT));
         out.put("regularTrainersKeepItems", yao.isRegularTrainersKeepItems());
         out.put("protectedItems", new ArrayList<>(yao.getProtectedShopItems()));

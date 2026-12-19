@@ -44,8 +44,25 @@ public final class TrainerMoveProgression {
 
     public static final int MAX_STATUS_MOVES = 2;
     public static final int MIN_ATTACKING_MOVES = 2;
+    private static final int[] DEFAULT_GYM_LEVELS = { 5, 14, 20, 26, 32, 38, 44, 50, 56 };
 
     private TrainerMoveProgression() {
+    }
+
+    /**
+     * Resolves a story milestone (0 = Start, 1..8 = Gym 1..8) to its vanilla level for the loaded ROM.
+     * Uses {@link YaoSettings#getRuntimeVanillaHardCaps()} when available (populated from the ROM's real Gym
+     * leaders in {@code GameRandomizer}), falling back to standard progression levels in unit tests.
+     */
+    public static int resolveGymMilestoneLevel(int gym, YaoSettings yao) {
+        if (gym <= 0) {
+            return 5;
+        }
+        List<Integer> caps = yao == null ? null : yao.getRuntimeVanillaHardCaps();
+        if (caps != null && gym - 1 < caps.size()) {
+            return Math.max(5, caps.get(gym - 1));
+        }
+        return DEFAULT_GYM_LEVELS[Math.min(gym, DEFAULT_GYM_LEVELS.length - 1)];
     }
 
     /** The power an average good move has for a Pokemon of this level and trainer tier. */
@@ -95,6 +112,32 @@ public final class TrainerMoveProgression {
         }
         double t = Math.max(0.0, Math.min(1.0, (level - 5) / 40.0));
         return early + (late - early) * t;
+    }
+
+    /** Piecewise-linear interpolation across user-defined Custom power curve milestones. */
+    public static double interpolateCustomCurve(int level, List<YaoSettings.MovesetMilestone> curve, boolean isCeiling) {
+        if (curve == null || curve.isEmpty()) {
+            return isCeiling ? 155.0 : 25.0;
+        }
+        YaoSettings.MovesetMilestone first = curve.get(0);
+        if (level <= first.level()) {
+            return isCeiling ? first.ceiling() : first.floor();
+        }
+        YaoSettings.MovesetMilestone last = curve.get(curve.size() - 1);
+        if (level >= last.level()) {
+            return isCeiling ? last.ceiling() : last.floor();
+        }
+        for (int i = 0; i < curve.size() - 1; i++) {
+            YaoSettings.MovesetMilestone a = curve.get(i);
+            YaoSettings.MovesetMilestone b = curve.get(i + 1);
+            if (level <= b.level()) {
+                double t = (level - a.level()) / (double) Math.max(1, b.level() - a.level());
+                double va = isCeiling ? a.ceiling() : a.floor();
+                double vb = isCeiling ? b.ceiling() : b.floor();
+                return va + (vb - va) * t;
+            }
+        }
+        return isCeiling ? last.ceiling() : last.floor();
     }
 
     /**
@@ -167,7 +210,13 @@ public final class TrainerMoveProgression {
         int cLateCeil = yao == null ? 155 : yao.getMovesetLateCeiling();
         int cEarlyFloor = yao == null ? 25 : yao.getMovesetEarlyFloor();
         int cLateFloor = yao == null ? 65 : yao.getMovesetLateFloor();
-        double ceiling = powerCeiling(level, tier, mode, cEarlyCeil, cLateCeil);
+        boolean useCustomCurve = mode == YaoSettings.MovesetCurveMode.CUSTOM && yao != null && yao.hasCustomMovesetCurve();
+        double tierBonus = tier == TrainerGroups.Group.LEAGUE ? 10
+                : tier == TrainerGroups.Group.EVIL_BOSSES || tier == TrainerGroups.Group.OTHER_BOSSES ? 6
+                : tier == TrainerGroups.Group.GYM_LEADERS ? 4 : 0;
+        double ceiling = useCustomCurve
+                ? Math.min(250.0, interpolateCustomCurve(level, yao.getMovesetCustomCurve(), true) + tierBonus)
+                : powerCeiling(level, tier, mode, cEarlyCeil, cLateCeil);
 
         // 1. ceiling
         List<Move> attacks = new ArrayList<>();
@@ -190,9 +239,15 @@ public final class TrainerMoveProgression {
         }
         result.removeAll(tooStrong);
 
-        // 2. floor: rises smoothly from early game to Lv 45+, only if four stronger attacks remain
-        if (dropWeakLate) {
-            double floor = powerFloor(level, tier, mode, cEarlyFloor, cLateFloor);
+        // 2. floor: incremental from chosen Gym milestone (default Gym 3) -> +3 Gyms (~20 levels),
+        // resolved from the loaded ROM's real Gym levels and evaluated on the unscaled progression level.
+        int dropStart = resolveGymMilestoneLevel(yao == null ? 3 : yao.getMovesetsDropWeakStartGym(), yao);
+        if (dropWeakLate && level >= dropStart) {
+            double ramp = Math.max(0.25, Math.min(1.0, (level - dropStart + 5) / 25.0));
+            double baseFloor = useCustomCurve
+                    ? interpolateCustomCurve(level, yao.getMovesetCustomCurve(), false)
+                    : powerFloor(level, tier, mode, cEarlyFloor, cLateFloor);
+            double floor = baseFloor * ramp;
             List<Move> filler = new ArrayList<>();
             int attackCount = 0;
             for (Move mv : result) {
@@ -208,10 +263,15 @@ public final class TrainerMoveProgression {
             }
         }
 
-        // 3. right category
-        if (matchStats) {
-            MoveCategory wanted = atkSpatkRatio >= 1.25 ? MoveCategory.PHYSICAL
-                    : atkSpatkRatio <= 0.8 ? MoveCategory.SPECIAL : null;
+        // 3. right category: incremental from chosen Gym milestone (default Gym 3) -> full by +20 levels
+        // (starts matching extreme specialists at Gym N, reaches full 1.25/0.80 matching by Gym N + ~3)
+        int statStart = resolveGymMilestoneLevel(yao == null ? 3 : yao.getMovesetsMatchStatsStartGym(), yao);
+        if (matchStats && level >= statStart) {
+            double ramp = Math.max(0.0, Math.min(1.0, (level - statStart) / 20.0));
+            double physThresh = 1.60 - 0.35 * ramp; // 1.60 -> 1.25
+            double specThresh = 1.0 / physThresh;   // 0.625 -> 0.80
+            MoveCategory wanted = atkSpatkRatio >= physThresh ? MoveCategory.PHYSICAL
+                    : atkSpatkRatio <= specThresh ? MoveCategory.SPECIAL : null;
             if (wanted != null) {
                 long matching = result.stream().filter(mv -> isAttack(mv) && mv.category == wanted).count();
                 if (matching >= 2) {

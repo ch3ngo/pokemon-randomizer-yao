@@ -387,6 +387,14 @@ public class TrainerMovesetRandomizer extends Randomizer {
             if (alreadyProcessed) {
                 continue;
             }
+            com.uprfvx.random.yao.YaoSettings.MovesetCurveScope scope = yao.getMovesetCurveScope();
+            if (scope == com.uprfvx.random.yao.YaoSettings.MovesetCurveScope.FOLLOW_BETTER_MOVESETS) {
+                continue;
+            }
+            if (scope == com.uprfvx.random.yao.YaoSettings.MovesetCurveScope.BOSSES_IMPORTANT
+                    && !t.isBoss() && !t.isImportant()) {
+                continue;
+            }
             TrainerGroups.Group tier = TrainerGroups.tierOf(t, romHandler.generationOfPokemon(), romHandler.getROMType());
             boolean trainerModified = false;
 

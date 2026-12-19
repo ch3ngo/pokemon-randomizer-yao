@@ -151,7 +151,12 @@ function defaultYao() {
   return {
     shinyPercent: 0, locke: 'none', keepBasicShopItems: false, protectedItems: [], shopItems: [],
     boostFloor: 0, boostPercent: 0, statEdits: [], megaFinale: { gymLeaders: false, league: false, evilBosses: false, otherBosses: false, everyone: false, replace: false, fromLevel: 0, normalPoint: false }, battleStyleRules: [], playerSprites: { male: '', female: '' }, evolutions: [], removals: [], evolutionScale: { enabled: false, minLevel: 30, percent: 20 }, fullyEvolvedByLevel: 0, stoneEvolutionsAlsoLevel: false,
-    incrementalMovesets: true, movesetCurveMode: 'balanced', movesetEarlyCeiling: 64, movesetLateCeiling: 155, movesetEarlyFloor: 25, movesetLateFloor: 65, movesetsMatchStats: true, movesetsDropWeakLate: true, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
+    incrementalMovesets: true, movesetCurveMode: 'balanced', movesetCurveScope: 'all', movesetEarlyCeiling: 64, movesetLateCeiling: 155, movesetEarlyFloor: 25, movesetLateFloor: 65, movesetCustomCurve: [
+      { level: 14, floor: 28, ceiling: 66 },
+      { level: 26, floor: 42, ceiling: 88 },
+      { level: 42, floor: 58, ceiling: 124 },
+      { level: 60, floor: 65, ceiling: 155 },
+    ], movesetsMatchStats: true, movesetsMatchStatsStartGym: 3, movesetsDropWeakLate: true, movesetsDropWeakStartGym: 3, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
     typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, earlyGameTeamCap: true, earlyGameTeamCapMode: 'safe', earlyGameProtectRival1: true, earlyGameCustomSteps: [
       { maxBaseLevel: 6, maxPokemon: 3 },
       { maxBaseLevel: 14, maxPokemon: 4 },
@@ -847,6 +852,63 @@ function globalLevelsOn() {
     || (m === 'flat' && (S.yao.levelFlatDelta || 0) !== 0)
     || (m === 'percent' && (S.yao.levelModifier || 0) !== 0);
 }
+function vanillaLeagueAnchorGlobal() {
+  const bosses = (S.progress || []);
+  let minChamp = Infinity, maxFirstLeague = 0, bossAny = 0;
+  bosses.forEach((b) => {
+    const nm = String(b.name || '').toLowerCase();
+    if (b.tier === 'league') {
+      if ((nm.includes('champion') || nm.includes('campe')) && b.level >= 20 && b.level < minChamp) minChamp = b.level;
+      if (b.level <= 80 && b.level > maxFirstLeague) maxFirstLeague = b.level;
+    }
+    if ((b.tier === 'gym' || b.tier === 'boss' || b.tier === 'evil' || b.tier === 'league') && b.level <= 80 && b.level > bossAny) bossAny = b.level;
+  });
+  if (minChamp !== Infinity) return minChamp;
+  if (maxFirstLeague >= 20) return maxFirstLeague;
+  if (bossAny >= 20) return bossAny;
+  return 60;
+}
+function vanillaHardCapsGlobal() {
+  const romName = String(S.rom?.name || '').toLowerCase();
+  if (romName.includes('boundless')) return [14, 20, 27, 33, 37, 44, 53, 57, 74];
+  const gyms = (S.progress || []).filter((b) => b.tier === 'gym').map((b) => b.level).sort((a, b) => a - b);
+  const uniq = [];
+  gyms.forEach((lv) => { if (!uniq.length || lv > uniq[uniq.length - 1]) uniq.push(lv); });
+  const ch = vanillaLeagueAnchorGlobal();
+  if (ch >= 20 && (!uniq.length || ch > uniq[uniq.length - 1])) uniq.push(ch);
+  return uniq.length ? uniq : [14, 20, 26, 32, 38, 44, 50, 56, 65];
+}
+function gymMilestoneBaseLevel(gym) {
+  if (!gym || gym <= 0) return 5;
+  const caps = vanillaHardCapsGlobal();
+  if (gym - 1 < caps.length) return Math.max(5, caps[gym - 1]);
+  const def = [5, 14, 20, 26, 32, 38, 44, 50, 56];
+  return def[Math.min(gym, def.length - 1)];
+}
+function scaleLevelGlobal(level) {
+  const lv = clamp(level, 1, 100);
+  if (!globalLevelsOn()) return lv;
+  const y = S.yao;
+  const m = y.levelModifierMode || 'percent';
+  if (m === 'target_league') {
+    if (lv <= 5) return lv;
+    const a = clamp(vanillaLeagueAnchorGlobal(), 20, 99);
+    const tgt = clamp(y.levelTargetLeague ?? 85, 30, 100);
+    if (lv <= a) {
+      const t = (lv - 5) / (a - 5);
+      const exp = y.levelCurveShape === 'steep' ? 0.7 : y.levelCurveShape === 'balanced' ? 1.0 : 1.5;
+      return clamp(Math.round(lv + (tgt - a) * Math.pow(t, exp)), 1, 100);
+    }
+    const u = (lv - a) / Math.max(1, 100 - a);
+    return clamp(Math.round(tgt + u * (100 - tgt)), 1, 100);
+  }
+  if (m === 'flat') return clamp(lv + (y.levelFlatDelta || 0), 1, 100);
+  return clamp(Math.round(lv * (1 + (y.levelModifier || 0) / 100)), 1, 100);
+}
+function fmtScaledLv(baseLv) {
+  const sc = scaleLevelGlobal(baseLv);
+  return (globalLevelsOn() && sc !== baseLv) ? ('Lv ' + sc + ' (base ' + baseLv + ')') : ('Lv ' + baseLv);
+}
 function globalOverridesField(f) { return globalLevelsOn() && INDIVIDUAL_LEVEL_FIELDS.has(f.key); }
 function clearIndividualLevelFlags() { INDIVIDUAL_LEVEL_FLAGS.forEach(key => { S.values[key] = false; }); }
 
@@ -1074,41 +1136,151 @@ function renderSubgroups(g, rerender) {
         challenging: 'Challenging: higher ceiling (75 BP at Lv 5, ~98 at Gym 1, 165 at League) and tougher floor (35 -> 75). Multi-hit moves count all hits.',
         custom: 'Custom: set your own early/late power ceiling and floor (counting all hits of multi-hit moves like 50x2 = 100).',
       };
+      const CURVE_SCOPE_MODES = [
+        { value: 'all', label: 'All trainers' },
+        { value: 'bosses_important', label: 'Bosses & important' },
+        { value: 'follow_better_movesets', label: 'Follow Better movesets' },
+      ];
+      const curveBounds = (cm) => {
+        if (cm === 'gentle') return [58, 130, 20, 55];
+        if (cm === 'challenging') return [75, 165, 35, 75];
+        if (cm === 'custom') return [S.yao.movesetEarlyCeiling ?? 64, S.yao.movesetLateCeiling ?? 155, S.yao.movesetEarlyFloor ?? 25, S.yao.movesetLateFloor ?? 65];
+        return [64, 155, 25, 65];
+      };
       const drawCurve = () => {
         const cm = S.yao.incrementalMovesets === false ? 'off' : (S.yao.movesetCurveMode || 'balanced');
+        const sc = S.yao.movesetCurveScope || 'all';
+        const [eC, lC, eF, lF] = curveBounds(cm);
+        const caps = vanillaHardCapsGlobal();
+        const g1Lv = caps[0] || 14;
+        const g3Lv = caps[Math.min(2, Math.max(0, caps.length - 2))] || 26;
+        const g6Lv = caps[Math.min(5, Math.max(0, caps.length - 2))] || 42;
+        const lgLv = caps[caps.length - 1] || vanillaLeagueAnchorGlobal();
+        const presetStagesFor = (preset) => {
+          const [peC, plC, peF, plF] = curveBounds(preset);
+          return [g1Lv, g3Lv, g6Lv, lgLv].map((baseLv) => {
+            const tC = clamp((baseLv - 5) / 45, 0, 1);
+            const tF = clamp((baseLv - 5) / 40, 0, 1);
+            return {
+              level: baseLv,
+              floor: Math.round(peF + (plF - peF) * tF),
+              ceiling: Math.round(peC + (plC - peC) * Math.pow(tC, 1.4)),
+            };
+          });
+        };
+        if (cm === 'custom' && (!Array.isArray(S.yao.movesetCustomCurve) || !S.yao.movesetCustomCurve.length)) {
+          S.yao.movesetCustomCurve = presetStagesFor('balanced');
+        }
+        const stagePills = cm === 'custom'
+          ? (S.yao.movesetCustomCurve || []).slice().sort((a, b) => a.level - b.level).map((st, idx) => ({
+            tag: 'Stage ' + (idx + 1), baseLv: st.level, flr: st.floor, ceil: st.ceiling,
+          }))
+          : [
+            { tag: 'Early (Gym 1)', baseLv: g1Lv },
+            { tag: 'First Evos (Gym 3)', baseLv: g3Lv },
+            { tag: 'Final Evos (Gym 6)', baseLv: g6Lv },
+            { tag: 'Endgame (League)', baseLv: lgLv },
+          ].map(({ tag, baseLv }) => {
+            const tC = clamp((baseLv - 5) / 45, 0, 1);
+            const tF = clamp((baseLv - 5) / 40, 0, 1);
+            return {
+              tag, baseLv,
+              flr: Math.round(eF + (lF - eF) * tF),
+              ceil: Math.round(eC + (lC - eC) * Math.pow(tC, 1.4)),
+            };
+          });
+        const milestonePills = cm === 'off' ? null : h('div', { class: 'row wrap', style: { gap: '6px' } },
+          ...stagePills.map(({ tag, baseLv, flr, ceil }) => {
+            const sLv = scaleLevelGlobal(baseLv);
+            const lbl = tag + ' · Lv ' + sLv + ': ' + flr + '–' + ceil + ' BP';
+            return h('span', { class: 'pill', style: { fontSize: '11.5px', borderColor: 'rgba(38,230,255,0.35)', color: 'var(--cyan)' }, 'data-no-i18n': true, text: lbl });
+          }));
         let customEl = null;
         if (cm === 'custom') {
-          const numField = (label, key, min, max, fallback) => {
-            const inp = h('input', {
-              type: 'number', min, max, step: 5, value: S.yao[key] ?? fallback,
-              style: { width: '100%', padding: '6px 8px' },
-              onchange: (e) => {
-                S.yao[key] = Math.max(min, Math.min(max, parseInt(e.target.value, 10) || fallback));
-                persist();
+          const stages = S.yao.movesetCustomCurve;
+          const loadPreset = (preset) => {
+            S.yao.movesetCustomCurve = presetStagesFor(preset);
+            persist(); drawCurve();
+          };
+          const rowGrid = { display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 32px', gap: '8px', alignItems: 'center' };
+          const hdr = h('div', { style: rowGrid },
+            h('span', { class: 'faint', style: { fontSize: '11.5px' }, text: 'Base Lv' }),
+            h('span', { class: 'faint', style: { fontSize: '11.5px' }, text: 'Min BP (floor)' }),
+            h('span', { class: 'faint', style: { fontSize: '11.5px' }, text: 'Max BP (ceiling)' }),
+            h('span'));
+          const rows = stages.map((st, idx) => {
+            const lvInp = h('input', {
+              type: 'number', min: 1, max: 100, value: st.level,
+              style: { width: '64px', padding: '5px 7px' },
+              onchange: () => {
+                st.level = clamp(parseInt(lvInp.value, 10) || st.level, 1, 100);
+                stages.sort((a, b) => a.level - b.level);
+                persist(); drawCurve();
               },
             });
-            return h('div', { class: 'stack', style: { gap: '3px' } },
-              h('span', { class: 'muted', style: { fontSize: '12px' }, text: label }), inp);
-          };
+            const sLv = scaleLevelGlobal(st.level);
+            const lvCell = h('div', { class: 'row', style: { gap: '6px', alignItems: 'center' } },
+              lvInp,
+              globalLevelsOn() && sLv !== st.level
+                ? h('span', { class: 'faint', style: { fontSize: '11.5px', fontFamily: 'var(--mono)' }, 'data-no-i18n': true, text: '-> Lv ' + sLv })
+                : null);
+            const flrInp = h('input', {
+              type: 'number', min: 0, max: 200, step: 5, value: st.floor,
+              style: { width: '100%', padding: '5px 7px' },
+              onchange: () => {
+                st.floor = clamp(parseInt(flrInp.value, 10) || 0, 0, 200);
+                if (st.ceiling < st.floor) st.ceiling = st.floor;
+                persist(); drawCurve();
+              },
+            });
+            const ceilInp = h('input', {
+              type: 'number', min: 40, max: 250, step: 5, value: st.ceiling,
+              style: { width: '100%', padding: '5px 7px' },
+              onchange: () => {
+                st.ceiling = clamp(parseInt(ceilInp.value, 10) || 60, Math.max(40, st.floor), 250);
+                persist(); drawCurve();
+              },
+            });
+            const delBtn = stages.length > 2
+              ? h('button', { type: 'button', class: 'chip', style: { padding: '4px 8px' }, title: 'Remove stage', text: '×', onclick: () => { stages.splice(idx, 1); persist(); drawCurve(); } })
+              : h('span');
+            return h('div', { style: rowGrid }, lvCell, flrInp, ceilInp, delBtn);
+          });
+          const addBtn = stages.length < 8
+            ? h('button', {
+              type: 'button', class: 'chip', text: '+ Add stage',
+              onclick: () => {
+                const last = stages[stages.length - 1] || { level: 50, floor: 60, ceiling: 150 };
+                const prev = stages[stages.length - 2] || { level: 25, floor: 40, ceiling: 90 };
+                const midLv = Math.min(100, Math.max(prev.level + 1, Math.round((prev.level + last.level) / 2)));
+                stages.push({ level: midLv === last.level ? Math.min(100, last.level + 5) : midLv, floor: Math.round((prev.floor + last.floor) / 2), ceiling: Math.round((prev.ceiling + last.ceiling) / 2) });
+                stages.sort((a, b) => a.level - b.level);
+                persist(); drawCurve();
+              },
+            })
+            : null;
           customEl = h('div', {
             class: 'stack',
             style: { gap: '8px', padding: '10px 12px', border: '1px solid var(--border)', borderRadius: '10px', background: 'var(--bg-soft, rgba(255,255,255,0.02))' }
           },
             h('div', { class: 'row wrap', style: { gap: '6px', alignItems: 'center' } },
               h('span', { class: 'muted', style: { fontSize: '12.5px' }, text: 'Start from preset:' }),
-              h('button', { type: 'button', class: 'chip', text: 'Gentle', onclick: () => { S.yao.movesetEarlyCeiling = 58; S.yao.movesetLateCeiling = 130; S.yao.movesetEarlyFloor = 20; S.yao.movesetLateFloor = 55; persist(); drawCurve(); } }),
-              h('button', { type: 'button', class: 'chip', text: 'Balanced', onclick: () => { S.yao.movesetEarlyCeiling = 64; S.yao.movesetLateCeiling = 155; S.yao.movesetEarlyFloor = 25; S.yao.movesetLateFloor = 65; persist(); drawCurve(); } }),
-              h('button', { type: 'button', class: 'chip', text: 'Challenging', onclick: () => { S.yao.movesetEarlyCeiling = 75; S.yao.movesetLateCeiling = 165; S.yao.movesetEarlyFloor = 35; S.yao.movesetLateFloor = 75; persist(); drawCurve(); } })),
-            h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px' } },
-              numField('Early ceiling (Lv 5)', 'movesetEarlyCeiling', 40, 250, 64),
-              numField('Late ceiling (Lv 50+)', 'movesetLateCeiling', 60, 250, 155),
-              numField('Early floor (Lv 5)', 'movesetEarlyFloor', 0, 100, 25),
-              numField('Late floor (Lv 45+)', 'movesetLateFloor', 0, 120, 65)));
+              h('button', { type: 'button', class: 'chip', text: 'Gentle', onclick: () => loadPreset('gentle') }),
+              h('button', { type: 'button', class: 'chip', text: 'Balanced', onclick: () => loadPreset('balanced') }),
+              h('button', { type: 'button', class: 'chip', text: 'Challenging', onclick: () => loadPreset('challenging') }),
+              addBtn),
+            hdr,
+            ...rows);
         }
+        const scopeRow = cm === 'off' ? null : h('div', { class: 'opt', style: { marginTop: '4px' } },
+          h('div', { class: 'name' },
+            h('span', { class: 't', text: 'Apply power curve to' }),
+            infoButton('Choose whether the progressive power ceiling & floor curve protects All trainers (recommended, independent of Better movesets), Bosses & important trainers only, or only tiers enabled under Better movesets.', 'options/difficulty.html')),
+          segControl(CURVE_SCOPE_MODES, sc, (v) => { S.yao.movesetCurveScope = v; persist(); drawCurve(); }, false));
         curveBox.replaceChildren(
           h('div', { class: 'name' },
             h('span', { class: 't', text: 'Power floor & ceiling curve' }),
-            infoButton('Sets both the maximum attacking power early trainers can roll (counting multi-hit totals like 50x2 = 100) and the minimum power floor as levels climb.', 'options/difficulty.html')),
+            infoButton('Progressively interpolates attacking power across every level from early routes to Lv 50+ (counting all hits of multi-hit moves like Triple Axel = 120 and always-crit moves x1.5), auto-scaled with your Overall level modifier.', 'options/difficulty.html')),
           segControl(CURVE_MODES, cm, (v) => {
             S.yao.movesetCurveMode = v;
             S.yao.incrementalMovesets = (v !== 'off');
@@ -1116,17 +1288,65 @@ function renderSubgroups(g, rerender) {
             updateSideCounts();
             drawCurve();
           }, false),
-          h('div', { class: 'muted', style: { fontSize: '13px' }, text: CURVE_DESC[cm] || CURVE_DESC.balanced }),
+          h('div', { class: 'muted', style: { fontSize: '13px' }, text: cm === 'off' ? CURVE_DESC.off : 'Smoothly interpolates floor and ceiling across every single level (auto-scaled with your Overall level modifier):' }),
+          milestonePills,
+          scopeRow,
           customEl);
       };
       drawCurve();
       el.append(curveBox);
     }
     if (block.yaoToggles) {
+      const START_KEYS = {
+        movesetsMatchStats: ['movesetsMatchStatsStartGym', 3],
+        movesetsDropWeakLate: ['movesetsDropWeakStartGym', 3],
+      };
+      const GYM_OPTS = [
+        [0, 'From start'],
+        [1, 'Gym 1'],
+        [2, 'Gym 2'],
+        [3, 'Gym 3 (recommended)'],
+        [4, 'Gym 4'],
+        [5, 'Gym 5'],
+        [6, 'Gym 6'],
+      ];
       for (const [key, label, tip] of block.yaoToggles) {
-        const i = h('input', { type: 'checkbox', 'aria-label': label }); i.checked = S.yao[key] !== false;
-        i.addEventListener('change', () => { S.yao[key] = i.checked; persist(); updateSideCounts(); });
-        el.append(h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: label }), infoButton(tip)), h('label', { class: 'switch' }, i, h('span', { class: 'track' }), h('span', { class: 'thumb' }))));
+        const wrap = h('div', { class: 'stack', style: { gap: '4px' } });
+        const drawToggle = () => {
+          const on = S.yao[key] !== false;
+          const i = h('input', { type: 'checkbox', 'aria-label': label }); i.checked = on;
+          i.addEventListener('change', () => { S.yao[key] = i.checked; persist(); updateSideCounts(); drawToggle(); });
+          let startRow = null;
+          if (on && START_KEYS[key]) {
+            const [sKey, defGym] = START_KEYS[key];
+            const curGym = clamp(parseInt(S.yao[sKey] ?? defGym, 10) || 0, 0, 6);
+            const sel = h('select', {
+              style: { padding: '4px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-2, #121526)', color: 'var(--text)', fontSize: '12.5px' },
+            }, ...GYM_OPTS.map(([val, lbl]) => {
+              const o = h('option', { value: String(val), text: lbl });
+              if (val === curGym) o.selected = true;
+              return o;
+            }));
+            const hint = h('span', { class: 'faint', style: { fontSize: '12px' }, 'data-no-i18n': true });
+            const updHint = (gIdx) => {
+              const bLv = gymMilestoneBaseLevel(gIdx);
+              const s1 = scaleLevelGlobal(bLv), s2 = scaleLevelGlobal(Math.min(100, bLv + 20));
+              hint.textContent = 'Lv ' + s1 + ' -> full by Lv ' + s2;
+            };
+            updHint(curGym);
+            sel.addEventListener('change', () => {
+              const v = clamp(parseInt(sel.value, 10) || 0, 0, 6);
+              S.yao[sKey] = v; updHint(v); persist();
+            });
+            startRow = h('div', { class: 'row wrap', style: { gap: '8px', alignItems: 'center', paddingLeft: '12px', paddingBottom: '4px' } },
+              h('span', { class: 'muted', style: { fontSize: '12.5px' }, text: 'Starts scaling at' }), sel, hint);
+          }
+          wrap.replaceChildren(
+            h('div', { class: 'opt' }, h('div', { class: 'name' }, h('span', { class: 't', text: label }), infoButton(tip, 'options/difficulty.html')), h('label', { class: 'switch' }, i, h('span', { class: 'track' }), h('span', { class: 'thumb' }))),
+            startRow);
+        };
+        drawToggle();
+        el.append(wrap);
       }
     }
     if (block.tiers) {
@@ -2406,12 +2626,12 @@ function buildYaoCards() {
       }
       return y.incrementalDifficultyBands;
     };
-    const DESC = {
-      off: 'Off: Pokemon strength is not gated by route or trainer level.',
-      gentle: 'Gentle: Smooth early-game ramp (max BST 370 up to Lv 12, 440 up to Lv 22, 510 up to Lv 34, 570 up to Lv 44). No early Legendaries, Mythicals, or strong single-stage monsters like Aerodactyl; Legendaries unlock at Lv 45+.',
-      standard: 'Balanced (recommended): Keeps early routes fair (max BST 420 up to Lv 12, 490 up to Lv 22, 555 up to Lv 32, 610 up to Lv 42) with no early Legendaries/Mythicals, ramping cleanly into full threats by mid-to-late game.',
-      hard: 'Challenging: Blocks early Legendaries/Mythicals and raises both the BST ceiling (460 / 525 / 585 / 630 / uncapped) and minimum BST floor as levels climb (bosses Lv 31+ pull from 500+ BST, Lv 43+ pull from 535+ BST) so late fights stay tough.',
-      custom: 'Custom: Define your own level bands, minimum and maximum BST limits, and when Legendaries or Ultra Beasts unlock.',
+    const descFor = (mode) => {
+      if (mode === 'off') return 'Off: Pokemon strength is not gated by route or trainer level.';
+      if (mode === 'gentle') return 'Gentle: Smooth early-game ramp (max BST 370 up to ' + fmtScaledLv(12) + ', 440 up to ' + fmtScaledLv(22) + ', 510 up to ' + fmtScaledLv(34) + ', 570 up to ' + fmtScaledLv(44) + '). No early Legendaries, Mythicals, or strong single-stage monsters like Aerodactyl; Legendaries unlock after ' + fmtScaledLv(44) + '.';
+      if (mode === 'standard') return 'Balanced (recommended): Keeps early routes fair (max BST 420 up to ' + fmtScaledLv(12) + ', 490 up to ' + fmtScaledLv(22) + ', 555 up to ' + fmtScaledLv(32) + ', 610 up to ' + fmtScaledLv(42) + ') with no early Legendaries/Mythicals, ramping cleanly into full threats by mid-to-late game.';
+      if (mode === 'hard') return 'Challenging: Blocks early Legendaries/Mythicals and raises both the BST ceiling (460 up to ' + fmtScaledLv(10) + ' / 525 up to ' + fmtScaledLv(20) + ' / 585 up to ' + fmtScaledLv(30) + ' / 630 up to ' + fmtScaledLv(42) + ' / uncapped) and minimum BST floor as levels climb.';
+      return 'Custom: Define your own base-level bands (automatically scaled by your Overall level modifier), minimum/maximum BST limits, and when Legendaries or Ultra Beasts unlock.';
     };
     const draw = () => {
       const mode = y.incrementalDifficulty || 'off';
@@ -2422,7 +2642,7 @@ function buildYaoCards() {
           save();
           draw();
         }, false),
-        h('div', { class: 'muted', style: { fontSize: '13.5px' }, text: DESC[mode] || DESC.off }),
+        h('div', { class: 'muted', style: { fontSize: '13.5px' }, 'data-no-i18n': true, text: descFor(mode) }),
       ];
       if (mode === 'custom') {
         const bands = ensureBands();
