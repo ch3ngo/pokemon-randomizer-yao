@@ -144,12 +144,12 @@ public final class GauntletRules {
             case "bw2" -> List.of(
                     new ProgressionStep(6, 3),   // R20: Starter + R19 + R20
                     new ProgressionStep(13, 4),  // Floccesy Ranch Rival (Lv 8) through Cheren (Lv 13): + Floccesy Ranch (no rod)
-                    new ProgressionStep(15, 5)   // Virbank Complex Outer: +1 area; Inner & Roxie (Lv 18) = 6
+                    new ProgressionStep(18, 5)   // Virbank Complex (1 route) through Roxie (Lv 18): 5 areas; Castelia Sewers Lv 19+ = 6
             );
             case "boundless_bw2" -> List.of(
                     new ProgressionStep(6, 3),   // R20: Starter + R19 + R20
                     new ProgressionStep(14, 4),  // Floccesy Ranch Rival (Lv 8), Kalos door fight (Lv 12), Cheren (Lv 14): 4 areas
-                    new ProgressionStep(16, 5)   // Virbank Complex Outer (Lv 15-16): 5 areas; Inner & Roxie (Lv 20) = 6
+                    new ProgressionStep(20, 5)   // Virbank Complex (1 route) through Lt. Surge (Lv 18) & Roxie (Lv 20): 5 areas; Castelia Lv 21+ = 6
             );
             case "xy" -> List.of(
                     new ProgressionStep(6, 3),   // R2 + Santalune Forest: Starter + 2

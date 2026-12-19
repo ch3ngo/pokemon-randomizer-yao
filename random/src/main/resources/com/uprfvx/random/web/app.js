@@ -160,7 +160,7 @@ function defaultYao() {
     typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, earlyGameTeamCap: true, earlyGameTeamCapMode: 'safe', earlyGameProtectRival1: true, earlyGameCustomSteps: [
       { maxBaseLevel: 6, maxPokemon: 3 },
       { maxBaseLevel: 14, maxPokemon: 4 },
-      { maxBaseLevel: 16, maxPokemon: 5 },
+      { maxBaseLevel: 20, maxPokemon: 5 },
     ], stoneEvolutionLearnsets: false, earlyPlayerMega: false, earlyPlayerMegaMilestone: 'start', disableEnemyMegas: false, npcGiftItemsMode: 'tms_only', allowBerriesInBadItems: false, lockeReviveReplacements: [25], noPrematureEvosWild: true, noPrematureEvosRegularTrainers: true, noPrematureEvosBossTrainers: true, noPrematureEvosStatic: false, incrementalDifficulty: 'off', incrementalDifficultyWild: true, incrementalDifficultyRegularTrainers: true, incrementalDifficultyBossTrainers: true, incrementalDifficultyStatic: false, incrementalDifficultyBands: [
       { maxLevel: 12, minBst: 0, maxBst: 420, legendaries: 'none' },
       { maxLevel: 22, minBst: 0, maxBst: 490, legendaries: 'none' },
@@ -3421,8 +3421,8 @@ function buildYaoCards() {
       };
       const defaultEarlySteps = () => {
         const rn = String((S.rom && S.rom.name) || '').toLowerCase();
-        if (rn.includes('boundless')) return [{ maxBaseLevel: 6, maxPokemon: 3 }, { maxBaseLevel: 14, maxPokemon: 4 }, { maxBaseLevel: 16, maxPokemon: 5 }];
-        if (rn.includes('black 2') || rn.includes('white 2') || rn.includes('negro 2') || rn.includes('blanco 2')) return [{ maxBaseLevel: 6, maxPokemon: 3 }, { maxBaseLevel: 13, maxPokemon: 4 }, { maxBaseLevel: 15, maxPokemon: 5 }];
+        if (rn.includes('boundless')) return [{ maxBaseLevel: 6, maxPokemon: 3 }, { maxBaseLevel: 14, maxPokemon: 4 }, { maxBaseLevel: 20, maxPokemon: 5 }];
+        if (rn.includes('black 2') || rn.includes('white 2') || rn.includes('negro 2') || rn.includes('blanco 2')) return [{ maxBaseLevel: 6, maxPokemon: 3 }, { maxBaseLevel: 13, maxPokemon: 4 }, { maxBaseLevel: 18, maxPokemon: 5 }];
         if (rn.includes('black') || rn.includes('white') || rn.includes('negro') || rn.includes('blanco')) return [{ maxBaseLevel: 7, maxPokemon: 2 }, { maxBaseLevel: 8, maxPokemon: 3 }, { maxBaseLevel: 14, maxPokemon: 4 }];
         if (rn.includes('heartgold') || rn.includes('soulsilver')) return [{ maxBaseLevel: 6, maxPokemon: 4 }, { maxBaseLevel: 10, maxPokemon: 5 }];
         if (rn.includes('gold') || rn.includes('silver') || rn.includes('crystal')) return [{ maxBaseLevel: 6, maxPokemon: 4 }, { maxBaseLevel: 8, maxPokemon: 5 }];
