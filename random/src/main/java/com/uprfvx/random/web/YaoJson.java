@@ -111,6 +111,7 @@ final class YaoJson {
         yao.setHardLevelCaps(in.bool("hardLevelCaps", false));
         yao.setSpoilerFreeAbilityCapsule(in.bool("spoilerFreeAbilityCapsule", false));
         yao.setBoostingMovePp(in.integer("boostingMovePp", 0));
+        yao.setProtectingMovePp(in.integer("protectingMovePp", 0));
         // Added (03/12/2026): pool exclusions, independent per-section RNG seeds, and starter reroll nonce.
         for (Object id : in.list("excludedAbilities")) {
             if (id instanceof Number n) {
@@ -440,6 +441,7 @@ final class YaoJson {
         out.put("hardLevelCaps", yao.isHardLevelCaps());
         out.put("spoilerFreeAbilityCapsule", yao.isSpoilerFreeAbilityCapsule());
         out.put("boostingMovePp", yao.getBoostingMovePp());
+        out.put("protectingMovePp", yao.getProtectingMovePp());
         out.put("excludedAbilities", new ArrayList<>(yao.getExcludedAbilities()));
         out.put("excludedMovesAll", new ArrayList<>(yao.getExcludedMovesAll()));
         out.put("excludedMovesTms", new ArrayList<>(yao.getExcludedMovesTms()));

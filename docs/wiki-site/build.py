@@ -181,12 +181,12 @@ YAO_SECTION_OPTIONS = {
         },
         {
             "key": "healingMovePp",
-            "en_label": "Recovery & boosting move PP caps",
-            "es_label": "Limites de PP para curacion y boosteo",
-            "default": "0 (Off)",
-            "type": "int (0 = Off, 1 to 40)",
-            "en_desc": "Sets a separate base PP cap for recovery moves (Recover, Roost, Synthesis...) and strong stat-boosting moves (Swords Dance, Dragon Dance, Quiver Dance...).",
-            "es_desc": "Establece un limite global de PP base para movimientos de curacion (Recuperacion, Respiro, Sintesis...) y de boosteo fuerte (Danza Espada, Danza Dragon, Danza Aleteo...).",
+            "en_label": "Recovery, boosting & protecting move PP caps",
+            "es_label": "Limites de PP para curacion, boosteo y proteccion",
+            "default": "0 (Off; defaults to 5 PP when toggled on)",
+            "type": "int (0 = Off, 1 to 63)",
+            "en_desc": "Sets separate base PP caps for recovery moves (Recover, Roost, Synthesis...), strong stat-boosting moves (Swords Dance, Dragon Dance, Quiver Dance...), and protecting moves (Protect, Detect, Endure, King's Shield, Spiky Shield, Baneful Bunker, Obstruct, Wide Guard, Quick Guard, Crafty Shield, Mat Block). Individual move PP edits take priority.",
+            "es_desc": "Establece limites independientes de PP base para movimientos de curacion (Recuperacion, Respiro, Sintesis...), de boosteo fuerte (Danza Espada, Danza Dragon, Danza Aleteo...) y de proteccion (Proteccion, Deteccion, Aguante, Escudo Real, Barrera Espinosa, Bunker, Obstruccion, Vastaguardia, Anticipo, Escudo Tatami y Truco Defensa). Los cambios individuales de PP tienen prioridad.",
         },
     ],
     "difficulty": [

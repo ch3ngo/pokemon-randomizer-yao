@@ -157,7 +157,7 @@ function defaultYao() {
       { level: 42, floor: 58, ceiling: 124 },
       { level: 60, floor: 65, ceiling: 155 },
     ], movesetsMatchStats: true, movesetsMatchStatsStartLevel: 0, movesetsDropWeakLate: true, movesetsDropWeakStartLevel: 0, movesetsAllowStatus: true, trainerItems: 'tiered', regularTrainersKeepItems: false,
-    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, earlyGameTeamCap: true, earlyGameTeamCapMode: 'safe', earlyGameProtectRival1: true, earlyGameTrimOversized: true, earlyGameCustomSteps: [
+    typeEdits: [], moveEdits: [], healingMovePp: 0, boostingMovePp: 0, protectingMovePp: 0, tradeAnyPokemon: false, staticNoLegendaries: false, staticNoUltraBeasts: false, tradeNoLegendaries: false, tradeNoUltraBeasts: false, gauntletMode: 'cap', gauntletCap: 3, earlyGameTeamCap: true, earlyGameTeamCapMode: 'safe', earlyGameProtectRival1: true, earlyGameTrimOversized: true, earlyGameCustomSteps: [
       { maxBaseLevel: 6, maxPokemon: 2 },
       { maxBaseLevel: 14, maxPokemon: 3 },
       { maxBaseLevel: 20, maxPokemon: 4 },
@@ -269,6 +269,7 @@ function yaoCount() {
   if (y.hardLevelCaps) n++;
   if (y.spoilerFreeAbilityCapsule) n++;
   if (y.boostingMovePp > 0) n++;
+  if (y.protectingMovePp > 0) n++;
   if (y.shopItemCount > 0 || y.tmScope !== 'follow' || globalLevelsOn() || y.removeNativeLevelCaps || (y.trainerMaxLevelSpread != null && y.trainerMaxLevelSpread >= 0)) n++;
   if (y.evolutions.length || y.removals.length || y.evolutionScale.percent > 0 || y.fullyEvolvedByLevel > 0 || y.stoneEvolutionsAlsoLevel) n++;
   if (y.excludedAbilities && y.excludedAbilities.length) n++;
@@ -2541,6 +2542,7 @@ function buildYaoCards() {
       box.replaceChildren(...[
         ['healingMovePp', 'Recovery move PP', 'Direct, delayed and conditional self-healing moves (including Rest). Draining attacks and team healing are excluded.'],
         ['boostingMovePp', 'Strong boosting move PP', 'Status moves that raise the user by at least two stat stages in total, plus Belly Drum and Acupressure.'],
+        ['protectingMovePp', 'Protecting move PP', 'Blocking and guarding moves such as Protect, Detect, Endure, King\'s Shield, Spiky Shield, Baneful Bunker, Obstruct, Wide Guard, Quick Guard, Crafty Shield and Mat Block.'],
       ].map(([key, label, tip]) => {
         const enabled = h('input', { type: 'checkbox', 'aria-label': label });
         enabled.checked = y[key] > 0;

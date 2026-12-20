@@ -460,11 +460,14 @@ public class YaoSettings {
         };
     }
     private int boostingMovePp = 0;
+    private int protectingMovePp = 0;
 
     public int getHealingMovePp() { return healingMovePp; }
     public int getBoostingMovePp() { return boostingMovePp; }
+    public int getProtectingMovePp() { return protectingMovePp; }
     public void setHealingMovePp(int value) { healingMovePp = repairPp(value); }
     public void setBoostingMovePp(int value) { boostingMovePp = repairPp(value); }
+    public void setProtectingMovePp(int value) { protectingMovePp = repairPp(value); }
 
     private int repairPp(int value) {
         int fixed = Math.max(0, Math.min(63, value));
@@ -1693,7 +1696,7 @@ public class YaoSettings {
                 && typeEdits.isEmpty() && moveEdits.isEmpty() && shopItemCount == 0 && tmShopItemCount == 0
                 && !isGlobalLevelModifierActive() && levelScaleWildAndStatic && !removeNativeLevelCaps && trainerMaxLevelSpread < 0
                 && trainerSpreadScope == TrainerSpreadScope.ALL
-                && tmScope == TmScope.FOLLOW_ITEMS && healingMovePp == 0 && boostingMovePp == 0 && !tradeAnyPokemon
+                && tmScope == TmScope.FOLLOW_ITEMS && healingMovePp == 0 && boostingMovePp == 0 && protectingMovePp == 0 && !tradeAnyPokemon
                 && !staticNoLegendaries && !staticNoUltraBeasts && !tradeNoLegendaries && !tradeNoUltraBeasts
                 && gauntletMode == GauntletMode.CAP && gauntletCap == GauntletRules.DEFAULT_CAP
                 && !stoneEvolutionLearnsets && !earlyPlayerMega && !disableEnemyMegas && !hardLevelCaps && !megaNormalPoint && !spoilerFreeAbilityCapsule
@@ -1796,6 +1799,7 @@ public class YaoSettings {
         copy.gauntletMode = gauntletMode;
         copy.gauntletCap = gauntletCap;
         copy.boostingMovePp = boostingMovePp;
+        copy.protectingMovePp = protectingMovePp;
         copy.playerSpriteMale = playerSpriteMale;
         copy.playerSpriteFemale = playerSpriteFemale;
         copy.megaFinaleReplace = megaFinaleReplace;
@@ -1949,6 +1953,7 @@ public class YaoSettings {
         if (gauntletMode != GauntletMode.CAP) sb.append("gauntlet.mode=").append(gauntletMode.name().toLowerCase(java.util.Locale.ROOT)).append('\n');
         if (gauntletCap != GauntletRules.DEFAULT_CAP) sb.append("gauntlet.cap=").append(gauntletCap).append('\n');
         if (boostingMovePp > 0) sb.append("moves.boosting.pp=").append(boostingMovePp).append('\n');
+        if (protectingMovePp > 0) sb.append("moves.protecting.pp=").append(protectingMovePp).append('\n');
         if (fullyEvolvedByLevel != 0) {
             sb.append("fullyevolved=").append(fullyEvolvedByLevel).append('\n');
         }
@@ -2170,10 +2175,11 @@ public class YaoSettings {
                 } else {
                     settings.setGauntletCap(cap);
                 }
-            } else if (key.equals("moves.healing.pp") || key.equals("moves.boosting.pp")) {
+            } else if (key.equals("moves.healing.pp") || key.equals("moves.boosting.pp") || key.equals("moves.protecting.pp")) {
                 Integer pp = parseInt(value);
                 if (pp == null) settings.addWarning("Unreadable move group PP skipped: " + abbreviate(line));
                 else if (key.equals("moves.healing.pp")) settings.setHealingMovePp(pp);
+                else if (key.equals("moves.protecting.pp")) settings.setProtectingMovePp(pp);
                 else settings.setBoostingMovePp(pp);
             } else if (key.equals("levels.hard")) {
                 settings.hardLevelCaps = value.equals("1") || value.equalsIgnoreCase("true");

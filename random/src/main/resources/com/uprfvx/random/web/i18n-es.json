@@ -22,6 +22,8 @@
   "Optional base PP values. Individual move PP edits take priority.": "Valores opcionales de PP base. Los cambios individuales de PP tienen prioridad.",
   "Recovery move PP": "PP de movimientos de recuperación",
   "Strong boosting move PP": "PP de movimientos de mejora potente",
+  "Protecting move PP": "PP de movimientos de protección",
+  "Blocking and guarding moves such as Protect, Detect, Endure, King's Shield, Spiky Shield, Baneful Bunker, Obstruct, Wide Guard, Quick Guard, Crafty Shield and Mat Block.": "Movimientos de bloqueo y protección como Protección, Detección, Aguante, Escudo Real, Barrera Espinosa, Búnker, Obstrucción, Vastaguardia, Anticipo, Escudo Tatami y Truco Defensa.",
   "Recovery includes direct, delayed and conditional self-healing, including Rest. Draining attacks and team healing are excluded. Strong boosting includes status moves that raise the user by at least two stat stages in total, plus Belly Drum and Acupressure. PP Ups still work normally.": "La recuperación incluye curación propia directa, diferida y condicional, incluido Descanso. Se excluyen los ataques que absorben PS y la curación del equipo. Las mejoras potentes incluyen movimientos de estado que suben las características del usuario al menos dos niveles en total, además de Tambor y Acupresión. Los Más PP siguen funcionando con normalidad.",
   "Maximum level-based evolution threshold": "Nivel máximo para evoluciones por nivel",
   "Evolution level ceiling": "Límite del nivel de evolución",

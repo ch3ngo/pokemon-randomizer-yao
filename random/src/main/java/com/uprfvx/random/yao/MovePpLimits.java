@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-/** Optional base PP values for recovery and strong setup moves, 19/10/2026. */
+/** Optional base PP values for recovery, strong setup and protecting moves, 19/10/2026 (updated 20/12/2026). */
 public final class MovePpLimits {
     private MovePpLimits() { }
 
@@ -17,6 +17,15 @@ public final class MovePpLimits {
     private static final Set<Integer> RECOVERY = Set.of(MoveIDs.recover, MoveIDs.softBoiled, MoveIDs.rest,
             MoveIDs.milkDrink, MoveIDs.morningSun, MoveIDs.synthesis, MoveIDs.moonlight, MoveIDs.swallow,
             MoveIDs.wish, MoveIDs.slackOff, MoveIDs.roost, MoveIDs.healOrder, MoveIDs.shoreUp);
+
+    // Blocking/guarding moves across Gen 1-7 and Boundless Black 2.
+    private static final Set<Integer> PROTECTING = Set.of(MoveIDs.protect, MoveIDs.detect, MoveIDs.endure,
+            MoveIDs.wideGuard, MoveIDs.quickGuard, MoveIDs.matBlock, MoveIDs.craftyShield,
+            MoveIDs.kingsShield, MoveIDs.spikyShield, MoveIDs.banefulBunker, MoveIDs.obstruct);
+
+    public static boolean isProtecting(Move move) {
+        return move != null && PROTECTING.contains(move.number);
+    }
 
     public static boolean isStrongBoost(Move move) {
         if (move.category != MoveCategory.STATUS) return false;
@@ -36,6 +45,7 @@ public final class MovePpLimits {
         for (Move move : moves) {
             if (move == null || explicitPp.contains(move.number)) continue;
             int pp = RECOVERY.contains(move.number) ? settings.getHealingMovePp()
+                    : isProtecting(move) ? settings.getProtectingMovePp()
                     : isStrongBoost(move) ? settings.getBoostingMovePp() : 0;
             if (pp > 0 && move.pp != pp) {
                 notes.add("Move group PP: " + move.name + " " + move.pp + " to " + pp + ".");

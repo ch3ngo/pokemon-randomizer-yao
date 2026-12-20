@@ -379,6 +379,7 @@ public class CliRandomizer {
         String shopSizeArgument = null;
         String healingPpArgument = null;
         String boostingPpArgument = null;
+        String protectingPpArgument = null;
         String levelModifierArgument = null;
         String tmScopeArgument = null;
         String eggBoxArgument = null;
@@ -419,7 +420,7 @@ public class CliRandomizer {
                 "--egg-basic-only", "--egg-duplicates", "--mega-finale", "--mega-finale-replace",
                 "--mega-finale-evil-bosses", "--mega-from-level", "--mega-normal-point", "--battle-style-rule",
                 "--fully-evolved-by-level", "--trainer-items", "--regular-trainers-keep-items", "--stone-evolutions-level", "--no-incremental-movesets", "--player-sprite", "--player-sprite-female", "--export-player-sprites",
-                "--type-edit", "--move-edit", "--shop-size", "--level-modifier", "--tm-scope", "--healing-pp", "--boosting-pp", "--trade-any-pokemon", "--stone-evolution-learnsets", "--early-player-mega",
+                "--type-edit", "--move-edit", "--shop-size", "--level-modifier", "--tm-scope", "--healing-pp", "--boosting-pp", "--protecting-pp", "--trade-any-pokemon", "--stone-evolution-learnsets", "--early-player-mega",
                 "--static-no-legendaries", "--static-no-ultrabeasts", "--trade-no-legendaries", "--trade-no-ultrabeasts",
                 "--gauntlet-extras", "--gauntlet-cap", "--spoiler-free-capsule", "--hard-level-caps");
         for (int i = 0; i < args.length; i++) {
@@ -528,6 +529,7 @@ public class CliRandomizer {
                     case "--move-edit":
                     case "--healing-pp":
                     case "--boosting-pp":
+                    case "--protecting-pp":
                     case "--shop-size":
                     case "--level-modifier":
                     case "--tm-scope":
@@ -537,6 +539,7 @@ public class CliRandomizer {
                                 case "--move-edit" -> moveEditArguments.add(args[i + 1]);
                                 case "--healing-pp" -> healingPpArgument = args[i + 1];
                                 case "--boosting-pp" -> boostingPpArgument = args[i + 1];
+                                case "--protecting-pp" -> protectingPpArgument = args[i + 1];
                                 case "--shop-size" -> shopSizeArgument = args[i + 1];
                                 case "--level-modifier" -> levelModifierArgument = args[i + 1];
                                 default -> tmScopeArgument = args[i + 1];
@@ -764,6 +767,10 @@ public class CliRandomizer {
         if (boostingPpArgument != null) {
             try { settings.getYaoSettings().setBoostingMovePp(Integer.parseInt(boostingPpArgument.strip())); }
             catch (NumberFormatException e) { printWarning("--boosting-pp needs a whole number; ignored."); }
+        }
+        if (protectingPpArgument != null) {
+            try { settings.getYaoSettings().setProtectingMovePp(Integer.parseInt(protectingPpArgument.strip())); }
+            catch (NumberFormatException e) { printWarning("--protecting-pp needs a whole number; ignored."); }
         }
         if (shopSizeArgument != null) {
             try {
@@ -993,7 +1000,8 @@ public class CliRandomizer {
                            "                     What the game cannot store is skipped with a note. The in-game move\n" +
                            "                     description is rewritten in English and Spanish to match.");
         System.out.println("--healing-pp <n>   : Base PP for self-recovery moves (1 to 63, 0 = unchanged).\n" +
-                           "--boosting-pp <n>  : Base PP for strong setup moves. Individual move PP edits take priority.");
+                           "--boosting-pp <n>  : Base PP for strong setup moves.\n" +
+                           "--protecting-pp <n>: Base PP for protecting moves (Protect, Detect, King's Shield, etc.). Individual move PP edits take priority.");
         System.out.println("--shop-size <n>    : Every fully randomized shop holds exactly n items (0 = leave as it is).");
         System.out.println("--level-modifier <percent>\n" +
                            "                   : Change the level of every trainer, wild, static and gift Pokemon by this percent\n" +

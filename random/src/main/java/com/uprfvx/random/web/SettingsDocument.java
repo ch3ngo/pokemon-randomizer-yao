@@ -59,6 +59,7 @@ public final class SettingsDocument {
         m.put("moveEdits", new String[]{"moves", "moveModifier"});
         m.put("healingMovePp", new String[]{"moves", "movePpCaps"});
         m.put("boostingMovePp", new String[]{"moves", "movePpCaps"});
+        m.put("protectingMovePp", new String[]{"moves", "movePpCaps"});
         m.put("excludedMovesAll", new String[]{"moves", "exclusions"});
         m.put("excludedMovesTms", new String[]{"moves", "exclusions"});
         m.put("excludedMovesTutors", new String[]{"moves", "exclusions"});
