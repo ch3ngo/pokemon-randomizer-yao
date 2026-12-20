@@ -15,13 +15,15 @@ public class SpeciesMovesetRandomizer extends Randomizer {
         super(romHandler, settings, random);
     }
 
-    // Modified from FVX, 24/10/2026: independently drawn stone-evolution moves use the same legal move pool.
+    // Modified from FVX, 24/10/2026 (updated 20/12/2026): independently drawn stone-evolution moves use the same legal move pool
+    // and respect the game engine's per-species learnset buffer limit (Gen 4: 20, Gen 5: 25).
     public com.uprfvx.random.yao.StoneEvolutionLearnsets.Expansion expandStoneEvolutionLearnsets(
             Map<Integer, List<MoveLearnt>> learnsets, List<com.uprfvx.random.yao.StoneEvolutionLearnsets.Route> routes) {
         List<Move> valid = new ArrayList<>();
         createSetsOfMoves(settings.isBlockBrokenMovesetMoves(), valid, new ArrayList<>(), new HashMap<>(), new HashMap<>());
+        int cap = com.uprfvx.random.yao.StoneEvolutionLearnsets.maxLearnsetEntriesForGeneration(romHandler.generationOfPokemon());
         return com.uprfvx.random.yao.StoneEvolutionLearnsets.expand(learnsets, routes,
-                valid.stream().map(m -> m.number).toList(), random);
+                valid.stream().map(m -> m.number).toList(), random, cap);
     }
 
     public void randomizeMovesLearnt() {

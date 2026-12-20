@@ -61,6 +61,25 @@ class StoneEvolutionLearnsetsTest {
         assertTrue(notes.stream().anyMatch(n->n.contains("skipped species 3")));
     }
     @Test
+    void respectsGen5MaxLearnsetCapByTrimmingExcessLv1Moves() {
+        List<MoveLearnt> parent = new ArrayList<>();
+        for (int i = 0; i < 19; i++) parent.add(new MoveLearnt(100 + i, 3 + i * 3));
+        List<MoveLearnt> stoneEvo = new ArrayList<>();
+        for (int i = 0; i < 22; i++) stoneEvo.add(new MoveLearnt(200 + i, 1));
+        stoneEvo.add(new MoveLearnt(250, 19));
+        stoneEvo.add(new MoveLearnt(251, 49));
+        var source = Map.of(1, parent, 2, stoneEvo);
+        var bigPool = java.util.stream.IntStream.rangeClosed(1, 90).boxed().toList();
+        var exp = StoneEvolutionLearnsets.expand(source, List.of(new StoneEvolutionLearnsets.Route(1, 2)),
+                bigPool, new Random(7), StoneEvolutionLearnsets.maxLearnsetEntriesForGeneration(5));
+        var out = exp.learnsets().get(2);
+        assertEquals(25, out.size());
+        assertEquals(4, out.stream().filter(m -> m.level <= 1).count());
+        assertTrue(out.contains(new MoveLearnt(250, 19)));
+        assertTrue(out.contains(new MoveLearnt(251, 49)));
+    }
+
+    @Test
     void settingsPersistIndependentlyOfEvolutionMethods() {
         var settings=new YaoSettings();settings.setStoneEvolutionLearnsets(true);
         for(var saved:List.of(settings.copy(),YaoSettings.fromText(settings.toText()),YaoSettings.fromBase64(settings.toBase64()))) {

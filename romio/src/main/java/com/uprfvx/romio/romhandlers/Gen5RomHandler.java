@@ -2051,6 +2051,24 @@ public class Gen5RomHandler extends AbstractDSRomHandler {
                 if (pkmn == null) continue;
                 List<MoveLearnt> learnt = movesets.get(pkmn.getNumber());
                 if (learnt == null) continue;
+                // Modified from FVX (20/12/2026): Gen 5's in-game learnset loader allocates 25 entries + 1 terminator.
+                // Writing > 25 entries overflows the buffer on evolution/level-up and crashes to a black screen.
+                if (learnt.size() > 25) {
+                    List<MoveLearnt> trimmed = new ArrayList<>(learnt);
+                    int lv1Count = 0;
+                    for (MoveLearnt ml : trimmed) if (ml.level <= 1) lv1Count++;
+                    int toTrim = Math.min(trimmed.size() - 25, Math.max(0, lv1Count - 4));
+                    for (int idx = trimmed.size() - 1; idx >= 0 && toTrim > 0; idx--) {
+                        if (trimmed.get(idx).level <= 1) {
+                            trimmed.remove(idx);
+                            toTrim--;
+                        }
+                    }
+                    while (trimmed.size() > 25) {
+                        trimmed.remove(trimmed.size() - 1);
+                    }
+                    learnt = trimmed;
+                }
                 int sizeNeeded = learnt.size() * 4 + 4;
                 byte[] moveset = new byte[sizeNeeded];
                 int j = 0;

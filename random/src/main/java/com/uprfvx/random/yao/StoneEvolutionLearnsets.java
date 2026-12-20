@@ -27,8 +27,25 @@ public final class StoneEvolutionLearnsets {
         return result.stream().distinct().sorted(Comparator.comparingInt(Route::to).thenComparingInt(Route::from)).toList();
     }
 
+    /**
+     * Added 20/12/2026: fixed-size in-game level-up learnset buffers in DS engines
+     * (Gen 4: 20 entries, Gen 5 BW/BW2/Boundless Black 2: 25 entries + 0xFFFF terminator).
+     * Writing more entries overflows the stack/heap buffer on evolution or level-up and
+     * crashes the game to a black screen.
+     */
+    public static int maxLearnsetEntriesForGeneration(int generation) {
+        if (generation == 4) return 20;
+        if (generation == 5) return 25;
+        return 0;
+    }
+
     public static Expansion expand(Map<Integer, List<MoveLearnt>> original, List<Route> routes,
                                    List<Integer> allowedMoves, Random random) {
+        return expand(original, routes, allowedMoves, random, 0);
+    }
+
+    public static Expansion expand(Map<Integer, List<MoveLearnt>> original, List<Route> routes,
+                                   List<Integer> allowedMoves, Random random, int maxEntriesPerSpecies) {
         Map<Integer, List<MoveLearnt>> result = new TreeMap<>();
         original.forEach((id, moves) -> result.put(id, moves.stream().map(MoveLearnt::new)
                 .collect(java.util.stream.Collectors.toCollection(ArrayList::new))));
@@ -56,13 +73,33 @@ public final class StoneEvolutionLearnsets {
             List<Integer> pool = new ArrayList<>(new TreeSet<>(allowedMoves));
             pool.removeIf(id -> id <= 0 || excluded.contains(id));
             Collections.shuffle(pool, random);
-            int used = 0, skipped = 0;
+            int needed = required.values().stream().mapToInt(Integer::intValue).sum();
+            if (maxEntriesPerSpecies > 0 && own.size() + needed > maxEntriesPerSpecies) {
+                // Trim excess Lv 1 relearner moves (keeping at least 4 starting moves) so
+                // stone evolutions like Shiftry (22 Lv 1 moves in Boundless Black 2) can gain
+                // pre-evolution level-up moves without overflowing the engine's learnset buffer.
+                int lv1Count = 0;
+                for (MoveLearnt m : own) if (m.level <= 1) lv1Count++;
+                int toTrim = Math.min((own.size() + needed) - maxEntriesPerSpecies, Math.max(0, lv1Count - 4));
+                if (toTrim > 0) {
+                    for (int idx = own.size() - 1; idx >= 0 && toTrim > 0; idx--) {
+                        if (own.get(idx).level <= 1) {
+                            own.remove(idx);
+                            toTrim--;
+                        }
+                    }
+                }
+            }
+            int used = 0, skipped = 0, capped = 0;
             for (var slot : required.entrySet()) for (int n = 0; n < slot.getValue(); n++) {
+                if (maxEntriesPerSpecies > 0 && own.size() >= maxEntriesPerSpecies) { capped++; continue; }
                 if (used >= pool.size()) { skipped++; continue; }
                 own.add(new MoveLearnt(pool.get(used++), slot.getKey()));
             }
             if (skipped > 0) notes.add("Stone-evolution learnsets: species " + target + " skipped " + skipped
                     + " learning slot(s), no distinct legal move remained.");
+            if (capped > 0) notes.add("Stone-evolution learnsets: species " + target + " capped " + capped
+                    + " slot(s) to stay within the game's " + maxEntriesPerSpecies + "-move learnset limit.");
             own.sort(Comparator.comparingInt(move -> move.level));
         }
         return new Expansion(result, List.copyOf(notes));
